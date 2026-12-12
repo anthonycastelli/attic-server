@@ -6,6 +6,7 @@
     <a class="nav #if(section == "files"):current#endif" href="/browse">My Attic</a>
     <a class="nav #if(section == "links"):current#endif" href="/links">Links</a>
     <a class="nav #if(section == "trash"):current#endif" href="/trash">Trash</a>
+    <a class="nav #if(section == "account"):current#endif" href="/account">Account</a>
     #if(user.isAdmin):
     <a class="nav #if(section == "admin"):current#endif" href="/admin">Admin</a>
     #endif

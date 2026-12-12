@@ -5,6 +5,7 @@
   <a class="button #if(tab == "storage"):primary#endif" href="/admin/storage">Storage</a>
   <a class="button #if(tab == "links"):primary#endif" href="/admin/links">Links</a>
   <a class="button #if(tab == "health"):primary#endif" href="/admin/health">Health</a>
+  <a class="button" href="/admin/sign-in">Sign-in</a>
   <div class="grow"></div>
   #if(tab == "people"):<button class="accent" data-action="invite">Invite person</button>#endif
 </div>

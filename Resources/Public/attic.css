@@ -54,6 +54,28 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .brand .mark { width: 26px; height: 26px; }
 .brand .lockup { height: 30px; width: auto; }
 
+/* Google and Apple buttons */
+.divider { display: flex; align-items: center; gap: 10px; color: var(--ink-4); font-size: 12px; margin: 16px 0; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.providers { display: grid; gap: 8px; }
+.providers.inline { display: flex; flex-wrap: wrap; }
+.button.provider { justify-content: center; gap: 8px; height: 36px; font-weight: 500; }
+.button.provider .logo { width: 16px; height: 16px; flex: none; }
+.button.provider.apple { background: #000; color: #fff; border-color: #000; }
+.button.provider.apple:hover { background: #1f1f1f; }
+@media (prefers-color-scheme: dark) {
+  .button.provider.apple { background: #fff; color: #000; border-color: #fff; }
+  .button.provider.apple:hover { background: #e9e9ee; }
+}
+.button.provider.google { background: #fff; color: #1f1f1f; border-color: #747775; }
+.button.provider.google:hover { background: #f2f2f2; }
+
+/* Settings forms */
+form.settings { max-width: 560px; }
+form.settings .hint { color: var(--ink-3); font-size: 13px; margin: -6px 0 14px; }
+form.settings code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font: 12px var(--mono); word-break: break-all; }
+.check-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 14px; }
+
 /* App shell: sidebar and content */
 .shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
 .sidebar { border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--panel); }

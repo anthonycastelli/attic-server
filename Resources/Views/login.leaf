@@ -1,6 +1,17 @@
 #extend("base"):
 #export("body"):
 <main class="center">
+  #if(pending):
+  <form class="card" method="post" action="/auth/two-factor">
+    <div class="brand"><picture><source srcset="/mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img class="mark" src="/mark.svg" alt=""></picture>#(serverName)</div>
+    <h1>Two-Factor Code</h1>
+    <p class="lede" style="margin-bottom:18px">Enter the code from your authenticator app to finish signing in.</p>
+    #if(error):<p class="error">#(error)</p>#endif
+    <input type="hidden" name="pending" value="#(pending)">
+    <label class="field">Two-factor code<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus required></label>
+    <button class="primary" type="submit" style="width:100%;justify-content:center">Continue</button>
+  </form>
+  #else:
   <form class="card" method="post" action="/login">
     <div class="brand"><picture><source srcset="/mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img class="mark" src="/mark.svg" alt=""></picture>#(serverName)</div>
     <h1>Sign In</h1>
@@ -13,7 +24,16 @@
     <label class="field">Two-factor code<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
     #endif
     <button class="primary" type="submit" style="width:100%;justify-content:center">Sign In</button>
+    #if(appleOnWeb || google):
+    <div class="divider"><span>or</span></div>
+    <div class="providers">
+      #if(appleOnWeb):<a class="button provider apple" href="/auth/apple/start?next=#(nextQuery)">#extend("apple-logo")Sign in with Apple</a>#endif
+      #if(google):<a class="button provider google" href="/auth/google/start?next=#(nextQuery)">#extend("google-logo")Sign in with Google</a>#endif
+    </div>
+    <p class="small muted" style="margin:12px 0 0">Connect Google or Apple to your account first, from Account after you sign in.</p>
+    #endif
   </form>
+  #endif
 </main>
 #endexport
 #endextend

@@ -35,6 +35,42 @@ struct WebController: RouteCollection {
         var username: String
         var error: String?
         var needsCode: Bool
+        /// Google and Apple buttons, when the owner set them up.
+        var appleOnWeb = false
+        var google = false
+        /// `next`, ready to go in a query string.
+        var nextQuery = "%2Fbrowse"
+        /// A Google or Apple sign-in waiting for its two-factor code.
+        var pending: String?
+
+        init(serverName: String, next: String, username: String, error: String? = nil, needsCode: Bool,
+             settings: ServerSettings? = nil, pending: String? = nil)
+        {
+            self.serverName = serverName
+            self.next = next
+            self.username = username
+            self.error = error
+            self.needsCode = needsCode
+            self.nextQuery = next.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "%2Fbrowse"
+            self.pending = pending
+            if let availability = settings?.signInAvailability {
+                self.appleOnWeb = availability.appleOnWeb
+                self.google = availability.google
+            }
+        }
+    }
+
+    /// The web session is the device's refresh token, kept in an HttpOnly cookie.
+    static func setSession(_ tokens: TokenResponse, on response: Response, req: Request) {
+        response.cookies[AuthenticateMiddleware.sessionCookie] = HTTPCookies.Value(
+            string: tokens.refreshToken,
+            expires: Date().addingTimeInterval(30 * 86400),
+            maxAge: 30 * 86400,
+            path: "/",
+            isSecure: !req.application.attic.isDevelopment,
+            isHTTPOnly: true,
+            sameSite: .lax,
+        )
     }
 
     struct LoginForm: Content {
@@ -58,6 +94,7 @@ struct WebController: RouteCollection {
             next: Self.safeNext(req.query[String.self, at: "next"]),
             username: "",
             needsCode: false,
+            settings: settings,
         ))
     }
 
@@ -65,7 +102,8 @@ struct WebController: RouteCollection {
     func login(req: Request) async throws -> Response {
         let form = try req.content.decode(LoginForm.self)
         let settings = try await req.settings.current()
-        var context = LoginContext(serverName: settings.name, next: Self.safeNext(form.next), username: form.username, needsCode: false)
+        var context = LoginContext(serverName: settings.name, next: Self.safeNext(form.next), username: form.username,
+                                   needsCode: false, settings: settings)
         do {
             let agent = req.headers.first(name: .userAgent).map(Self.browserName) ?? "Web browser"
             let tokens = try await req.accounts.login(
@@ -74,16 +112,7 @@ struct WebController: RouteCollection {
                 ip: req.clientIP,
             )
             let response = req.redirect(to: context.next)
-            // The web session is the device's refresh token, kept in an HttpOnly cookie.
-            response.cookies[AuthenticateMiddleware.sessionCookie] = HTTPCookies.Value(
-                string: tokens.refreshToken,
-                expires: Date().addingTimeInterval(30 * 86400),
-                maxAge: 30 * 86400,
-                path: "/",
-                isSecure: !req.application.attic.isDevelopment,
-                isHTTPOnly: true,
-                sameSite: .lax,
-            )
+            Self.setSession(tokens, on: response, req: req)
             return response
         } catch let error as AtticError {
             context.error = error.code == .twoFactorRequired ? nil : error.reason

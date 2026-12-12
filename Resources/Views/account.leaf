@@ -1,0 +1,32 @@
+#extend("shell"):
+#export("content"):
+<h1>Account</h1>
+<p class="lede">#(displayName) · #(username)</p>
+#if(notice):<p class="notice" style="margin-top:16px">#(notice)</p>#endif
+#if(error):<p class="error" style="margin-top:16px">#(error)</p>#endif
+<h2>Sign-in methods</h2>
+<p class="muted small" style="margin-bottom:10px">Your password always works. Connect Google or Apple to sign in with them too, here and in the Attic apps.</p>
+<table class="list">
+  <thead><tr><th>Method</th><th>Email</th><th class="hide-narrow">Connected</th><th class="hide-narrow">Last used</th><th></th></tr></thead>
+  <tbody>
+    <tr><td>Password</td><td class="muted">—</td><td class="hide-narrow muted">—</td><td class="hide-narrow muted">—</td><td></td></tr>
+    #for(identity in identities):
+    <tr>
+      <td>#(identity.provider)</td>
+      <td>#(identity.email)</td>
+      <td class="hide-narrow">#(identity.connected)</td>
+      <td class="hide-narrow">#(identity.lastUsed)</td>
+      <td class="actions"><form method="post" action="/account/identities/#(identity.id)/remove" style="display:inline"><button class="danger" type="submit">Remove</button></form></td>
+    </tr>
+    #endfor
+  </tbody>
+</table>
+#if(canConnectApple || canConnectGoogle):
+<div class="providers inline" style="margin-top:16px">
+  #if(canConnectApple):<a class="button provider apple" href="/auth/apple/start?intent=link">#extend("apple-logo")Connect Apple</a>#endif
+  #if(canConnectGoogle):<a class="button provider google" href="/auth/google/start?intent=link">#extend("google-logo")Connect Google</a>#endif
+</div>
+#endif
+#if(setUpHint):<p class="muted small" style="margin-top:16px">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Admin › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
+#endexport
+#endextend

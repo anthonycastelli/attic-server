@@ -25,6 +25,7 @@ struct ServerInfoController: RouteCollection {
             publicLinksEnabled: settings.publicLinksEnabled,
             mcpEnabled: settings.mcpEnabled,
             lanCertificatePin: settings.lanCertificatePin,
+            signInProviders: settings.signInAvailability.apiProviders,
         )
     }
 

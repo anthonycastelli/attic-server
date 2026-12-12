@@ -1,0 +1,31 @@
+#extend("shell"):
+#export("content"):
+<div class="toolbar">
+  <a class="button" href="/admin">People</a>
+  <a class="button" href="/admin/storage">Storage</a>
+  <a class="button" href="/admin/links">Links</a>
+  <a class="button" href="/admin/health">Health</a>
+  <a class="button primary" href="/admin/sign-in">Sign-in</a>
+</div>
+<h1>Sign-in</h1>
+<p class="lede">Let people sign in with Google or Apple. They connect their account first, from Account; a Google or Apple account never creates an Attic account by itself.</p>
+#if(saved):<p class="notice" style="margin-top:16px">Saved.</p>#endif
+#if(error):<p class="error">#(error)</p>#endif
+#if(!baseURL):<p class="notice" style="margin-top:16px">Google, and Sign in with Apple on the web, need a public https address to send people back to. Set up remote access first (a Cloudflare Tunnel or your own domain).</p>#endif
+<form class="settings" method="post" action="/admin/sign-in">
+  <h2>Sign in with Apple</h2>
+  <label class="check-row"><input type="checkbox" name="appleInApps" #if(appleInApps):checked#endif> Allow Sign in with Apple in the Mac and iPhone apps</label>
+  <p class="hint">Works without any setup: the apps get the sign-in from the system.</p>
+  <label class="field">Services ID, for the web pages (optional)<input type="text" name="appleServicesID" value="#(appleServicesID)" placeholder="com.example.attic.web"></label>
+  #if(baseURL):<p class="hint">In Certificates, Identifiers &amp; Profiles, create a Services ID with Sign in with Apple turned on. Domain: <code>#(appleDomain)</code>. Return URL: <code>#(appleRedirect)</code>.</p>#endif
+
+  <h2>Google</h2>
+  <label class="field">Client ID<input type="text" name="googleClientID" value="#(googleClientID)" placeholder="1234-abc.apps.googleusercontent.com"></label>
+  <label class="field">Client secret<input type="password" name="googleClientSecret" autocomplete="off" placeholder="#if(hasGoogleSecret):Saved. Leave blank to keep it.#else:From the Google Cloud console#endif"></label>
+  #if(hasGoogleSecret):<label class="check-row"><input type="checkbox" name="removeGoogleSecret"> Remove the saved secret</label>#endif
+  #if(baseURL):<p class="hint">In the Google Cloud console, create an OAuth client of type Web application. Authorized redirect URI: <code>#(googleRedirect)</code>.</p>#endif
+
+  <div class="setup-actions"><span></span><button class="primary" type="submit">Save</button></div>
+</form>
+#endexport
+#endextend

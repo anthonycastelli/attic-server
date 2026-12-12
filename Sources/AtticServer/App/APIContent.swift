@@ -3,6 +3,11 @@ import Vapor
 
 // The shared models travel as JSON request and response bodies.
 extension ServerInfo: @retroactive Content {}
+extension IdentityDTO: @retroactive Content {}
+extension BrowserSignInStart: @retroactive Content {}
+extension AppleSignInRequest: @retroactive Content {}
+extension LinkAppleRequest: @retroactive Content {}
+extension ExchangeCodeRequest: @retroactive Content {}
 extension ItemDTO: @retroactive Content {}
 extension ChildrenPage: @retroactive Content {}
 extension CreateFolderRequest: @retroactive Content {}
