@@ -17,10 +17,10 @@ struct PreviewTests {
             try await app.testing().test(.GET, "item/\(notes.id.uuidString)", headers: self.web.cookieHeaders(cookie)) { res in
                 let body = res.body.string
                 #expect(res.status == .ok)
-                #expect(body.contains("stage-text"))
+                #expect(body.contains("stage-markdown"))
                 #expect(body.contains("Sunscreen &lt;b&gt;"))
                 #expect(body.contains("<dt>Lines</dt><dd >4</dd>") || body.contains("<dt>Lines</dt><dd>4</dd>"))
-                #expect(body.contains("MD text"))
+                #expect(body.contains("Markdown document"))
                 #expect(body.contains("href=\"/download/\(notes.id.uuidString)\""))
             }
         }

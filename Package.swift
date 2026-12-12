@@ -21,6 +21,7 @@ let package = Package(
         .package(url: "https://github.com/vapor/leaf.git", from: "4.4.0"),
         .package(url: "https://github.com/vapor/jwt.git", from: "5.0.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"6.0.0"),
+        .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.7.0"),
     ],
     targets: [
         .target(name: "CAtticSystem"),
@@ -35,6 +36,7 @@ let package = Package(
                 .product(name: "Leaf", package: "leaf"),
                 .product(name: "JWT", package: "jwt"),
                 .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "Markdown", package: "swift-markdown"),
             ],
             swiftSettings: settings,
         ),

@@ -15,6 +15,18 @@
     </div>
   #elseif(preview.kind == "pdf"):
     <iframe class="stage-pdf" src="#(preview.inlineHref)\#view=FitH" title="#(preview.name)" data-media></iframe>
+  #elseif(preview.kind == "markdown"):
+    <div class="stage-text stage-markdown" data-markdown data-mode="preview">
+      <div class="md-bar">
+        <div class="segmented" role="group" aria-label="Show">
+          <button type="button" data-md-mode="preview" aria-pressed="true">Preview</button>
+          <button type="button" data-md-mode="source" aria-pressed="false">Source</button>
+        </div>
+      </div>
+      <article class="markdown">#unsafeHTML(preview.html)</article>
+      <pre class="md-source">#(preview.text)</pre>
+      #if(preview.textTruncated):<p class="stage-note">Showing the start of this file. Download it to see the rest.</p>#endif
+    </div>
   #elseif(preview.kind == "text"):
     <div class="stage-text">
       <pre>#(preview.text)</pre>

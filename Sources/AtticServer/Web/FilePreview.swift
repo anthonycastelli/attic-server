@@ -15,6 +15,8 @@ struct FilePreview: Encodable {
     var downloadHref: String?
     var text: String?
     var textTruncated: Bool
+    /// Markdown files: the rendered page, shown first, with the source a click away.
+    var html: String?
     var details: [Detail]
 
     struct Detail: Encodable {
@@ -64,20 +66,26 @@ struct FilePreview: Encodable {
             }
         }
 
+        var html: String?
+        if kind == "text", text != nil, ["md", "markdown", "mdown", "mkd"].contains(ext), let text {
+            kind = "markdown"
+            html = MarkdownHTML.render(text)
+        }
+
         var details = [
             Detail(label: "Kind", value: Web.kindDescription(name)),
             Detail(label: "Size", value: size < 1024 ? Web.size(size) : "\(Web.size(size)) (\(size.formatted(.number)) bytes)"),
         ]
         if kind == "image" || kind == "video" { details.append(Detail(label: "Dimensions", value: "", probe: "dimensions")) }
         if kind == "audio" || kind == "video" { details.append(Detail(label: "Duration", value: "", probe: "duration")) }
-        if kind == "text", let text, !truncated {
+        if kind == "text" || kind == "markdown", let text, !truncated {
             let lines = text.isEmpty ? 0 : text.split(separator: "\n", omittingEmptySubsequences: false).count
             details.append(Detail(label: "Lines", value: lines.formatted(.number)))
         }
         details += [
             Detail(label: "Created", value: Web.date(createdAt, timeZone: timeZone)),
             Detail(label: "Modified", value: Web.date(modifiedAt, timeZone: timeZone)),
-            Detail(label: "Format", value: HTTPMediaType.fileExtension(ext)?.serialize() ?? "application/octet-stream", mono: true),
+            Detail(label: "Format", value: Self.mediaType(ext), mono: true),
         ]
         if let contentHash { details.append(Detail(label: "SHA-256", value: contentHash, mono: true)) }
         details += extra
@@ -92,8 +100,20 @@ struct FilePreview: Encodable {
             downloadHref: downloadHref,
             text: text,
             textTruncated: truncated,
+            html: html,
             details: details,
         )
+    }
+
+    static func mediaType(_ ext: String) -> String {
+        switch ext {
+        case "md", "markdown", "mdown", "mkd": "text/markdown"
+        case "heic": "image/heic"
+        case "heif": "image/heif"
+        case "mkv": "video/x-matroska"
+        case "m4a": "audio/mp4"
+        default: HTTPMediaType.fileExtension(ext)?.serialize() ?? "application/octet-stream"
+        }
     }
 
     /// The start of a file as text, or nil when it looks binary.

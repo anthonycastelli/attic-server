@@ -245,3 +245,12 @@
     }
   });
 })();
+
+// Markdown previews: switch between the rendered page and its source.
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-md-mode]");
+  if (!button) return;
+  const box = button.closest("[data-markdown]");
+  box.dataset.mode = button.dataset.mdMode;
+  box.querySelectorAll("[data-md-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+});

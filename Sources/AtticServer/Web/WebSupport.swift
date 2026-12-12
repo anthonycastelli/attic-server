@@ -91,6 +91,7 @@ enum Web {
         case .video: return "\(ext) video"
         case .audio: return "\(ext) audio"
         case .pdf: return "PDF document"
+        case .text where ["MD", "MARKDOWN"].contains(ext): return "Markdown document"
         case .text: return ext == "TXT" ? "Plain text" : "\(ext) text"
         case .document: return "\(ext) document"
         case .archive: return "\(ext) archive"
