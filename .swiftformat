@@ -1,0 +1,26 @@
+# Attic code style
+#
+# Explicit `self.` everywhere it is legal. This is enforced by tooling rather
+# than review comments, so `redundantSelf` runs in reverse.
+
+--self insert
+--selfrequired log,logger,assert,precondition
+
+--swiftversion 6.2
+
+# Formatting
+--indent 4
+--maxwidth 110
+--wraparguments before-first
+--wrapparameters before-first
+--wrapcollections preserve
+--closingparen balanced
+--commas always
+--trimwhitespace always
+--stripunusedargs closure-only
+
+# Imports
+--importgrouping testable-bottom
+
+# Leave the rest to SwiftFormat's defaults.
+--exclude .build,**/.build,DerivedData,apple/build
