@@ -50,7 +50,14 @@ provisioning is tested with a fake API client; nothing in the tests reaches the 
 ## Continuous integration
 
 `.github/workflows/server.yml` tests the server and AtticAPI on Linux, then builds and pushes the
-image to GitHub Packages. AtticAPI is a private repo, and a workflow's own token can't read other
+image to GitHub Packages as `latest`, its commit, and the version you give. Nothing runs on push:
+start it from the Actions tab (Server › Run workflow), or with
+
+```bash
+gh workflow run server.yml -R anthonycastelli/attic-server -f version=0.1.0
+```
+
+Pass `-f publish=false` to run the tests alone. AtticAPI is a private repo, and a workflow's own token can't read other
 repos, so the workflow checks it out with a read-only deploy key:
 
 1. Make a key pair: `ssh-keygen -t ed25519 -N "" -C attic-server-ci -f attic-api-ci`
