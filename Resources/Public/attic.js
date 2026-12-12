@@ -63,8 +63,23 @@ const attic = (() => {
     location.reload();
   }
 
+  // The Clipboard API needs a secure page (HTTPS or localhost). At home over plain
+  // http://<nas>:8080, fall back to copying from a hidden, selected text field.
   async function copy(text) {
-    await navigator.clipboard.writeText(text);
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    document.body.append(field);
+    field.select();
+    const copied = document.execCommand("copy");
+    field.remove();
+    if (!copied) throw new Error("Couldn't copy. Select the text and copy it instead.");
   }
 
   function wireFolderPage() {
@@ -296,12 +311,14 @@ document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-copy]');
   if (!button) return;
   event.preventDefault();
+  const label = button.textContent;
   try {
-    await navigator.clipboard.writeText(button.dataset.copy);
-    const label = button.textContent;
+    await attic.copy(button.dataset.copy);
     button.textContent = 'Copied';
-    setTimeout(() => { button.textContent = label; }, 1500);
-  } catch { /* Clipboard needs HTTPS; the text stays selectable. */ }
+  } catch {
+    button.textContent = 'Select and copy the text';
+  }
+  setTimeout(() => { button.textContent = label; }, 1500);
 });
 
 // Appearance (system, light, dark) and the list or grid view, remembered in this browser.

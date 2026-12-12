@@ -97,8 +97,8 @@ struct SystemCheck: Sendable {
                 detail: enoughWatches
                     ? "Attic sees changes made over SMB right away."
                     : "Raise the limit so Attic notices changes made over SMB right away. Until then it rescans every 6 hours.",
-                fix: enoughWatches ? nil : "sysctl -w fs.inotify.max_user_watches=1048576",
-                fixHelp: enoughWatches ? nil : "On Synology, add it as a Triggered Task (Boot-up, user root) under Control Panel › Task Scheduler, run it once, then choose Check again.",
+                fix: enoughWatches ? nil : "sudo sysctl -w fs.inotify.max_user_watches=1048576",
+                fixHelp: enoughWatches ? nil : "Run it over SSH on the NAS, then choose Check again. It lasts until the NAS restarts. To keep it, on Synology add a Triggered Task under Control Panel › Task Scheduler (user root, event Boot-up) with the same command without sudo.",
             ))
         #endif
 
