@@ -5,5 +5,6 @@ import Vapor
 enum Migrations {
     static func register(on app: Application) {
         app.migrations.add(CreateSettings())
+        app.migrations.add(CreateCoreTables())
     }
 }
