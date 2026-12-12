@@ -98,3 +98,10 @@ table.list td.actions { text-align: right; white-space: nowrap; }
   .share .details { grid-template-columns: 1fr; }
   table.list .hide-narrow { display: none; }
 }
+
+/* OAuth consent */
+.consent .scopes { border: 0; padding: 0; margin: 16px 0; display: grid; gap: 10px; }
+.consent .scope { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.consent .scope small { display: block; color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.consent .hint { color: var(--ink-3); font-size: 13px; }
+.consent .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }

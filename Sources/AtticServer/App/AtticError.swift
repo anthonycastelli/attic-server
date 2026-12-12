@@ -64,6 +64,14 @@ struct APIErrorMiddleware: AsyncMiddleware {
             }
             let response = Response(status: status)
             try response.content.encode(body, as: .json)
+            if status == .unauthorized, request.url.path == "/mcp" {
+                // Points MCP clients at the OAuth metadata so they can sign in.
+                let base = OAuthController.issuer(for: request)
+                response.headers.replaceOrAdd(
+                    name: .wwwAuthenticate,
+                    value: "Bearer resource_metadata=\"\(base)/.well-known/oauth-protected-resource\"",
+                )
+            }
             return response
         }
     }

@@ -1,0 +1,28 @@
+#extend("base"):
+#export("body"):
+<main class="auth">
+  <form class="auth-card consent" method="post" action="/oauth/authorize">
+    <div class="brand"><span class="brand-mark"></span> #(serverName)</div>
+    <h1>Connect #(clientName)?</h1>
+    <p class="lede">#(clientName) wants to use your Attic as <strong>#(username)</strong>. After you allow it, you'll go back to <strong>#(redirectHost)</strong>.</p>
+    <fieldset class="scopes">
+      #for(scope in scopes):
+      <label class="scope">
+        <input type="checkbox" name="scopes[]" value="#(scope.name)" #if(scope.checked):checked#endif #if(scope.name == "read"):disabled checked#endif>
+        <span><strong>#(scope.title)</strong><small>#(scope.detail)</small></span>
+      </label>
+      #endfor
+    </fieldset>
+    <p class="hint">You can disconnect it any time in Settings › Account › Devices.</p>
+    #for(field in query):
+    <input type="hidden" name="#(field.name)" value="#(field.value)">
+    #endfor
+    <input type="hidden" name="proof" value="#(proof)">
+    <div class="actions">
+      <button class="button" name="decision" value="deny">Don't Allow</button>
+      <button class="button primary" name="decision" value="allow">Allow</button>
+    </div>
+  </form>
+</main>
+#endexport
+#endextend
