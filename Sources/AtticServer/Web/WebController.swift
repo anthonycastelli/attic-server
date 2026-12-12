@@ -63,12 +63,20 @@ struct WebController: RouteCollection {
 
     /// The web session is the device's refresh token, kept in an HttpOnly cookie.
     static func setSession(_ tokens: TokenResponse, on response: Response, req: Request) {
+        self.setSession(token: tokens.refreshToken, on: response, req: req)
+    }
+
+    /// How long a web session lasts without being used. Each visit starts it over, so
+    /// someone who uses Attic stays signed in until they sign out or the device is removed.
+    static let sessionLifetime: TimeInterval = 180 * 86400
+
+    static func setSession(token: String, on response: Response, req: Request) {
         response.cookies[AuthenticateMiddleware.sessionCookie] = HTTPCookies.Value(
-            string: tokens.refreshToken,
-            expires: Date().addingTimeInterval(30 * 86400),
-            maxAge: 30 * 86400,
+            string: token,
+            expires: Date().addingTimeInterval(self.sessionLifetime),
+            maxAge: Int(self.sessionLifetime),
             path: "/",
-            isSecure: !req.application.attic.isDevelopment,
+            isSecure: Web.isHTTPS(req),
             isHTTPOnly: true,
             sameSite: .lax,
         )

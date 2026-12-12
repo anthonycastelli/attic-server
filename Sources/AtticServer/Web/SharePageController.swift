@@ -135,7 +135,7 @@ struct SharePageController: RouteCollection {
             string: Self.unlockProof(resolved.link, key: req.application.identity.signingKeyData),
             maxAge: 12 * 3600,
             path: "/files/\(resolved.link.token)",
-            isSecure: !req.application.attic.isDevelopment,
+            isSecure: Web.isHTTPS(req),
             isHTTPOnly: true,
             sameSite: .lax,
         )

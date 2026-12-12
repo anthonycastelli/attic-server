@@ -98,10 +98,11 @@ struct SignInWebController: RouteCollection {
         }
         let response = req.redirect(to: components.url!.absoluteString)
         // Apple comes back with a cross-site POST, which only carries SameSite=None cookies.
-        let development = req.application.attic.isDevelopment
+        // SameSite=None needs Secure, which a browser only keeps over HTTPS.
+        let secure = Web.isHTTPS(req)
         response.cookies[Self.bindingCookie] = HTTPCookies.Value(
             string: binding, maxAge: Int(SignInTickets.authorizationLifetime), path: "/auth",
-            isSecure: !development, isHTTPOnly: true, sameSite: development ? .lax : HTTPCookies.SameSitePolicy.none,
+            isSecure: secure, isHTTPOnly: true, sameSite: secure ? HTTPCookies.SameSitePolicy.none : .lax,
         )
         return response
     }

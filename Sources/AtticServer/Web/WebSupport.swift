@@ -99,6 +99,17 @@ enum Web {
         }
     }
 
+    /// Whether the browser reached Attic over HTTPS: directly, or through Cloudflare or the
+    /// built-in proxy, which say so in X-Forwarded-Proto. Cookies are marked Secure only then,
+    /// since a browser drops a Secure cookie sent over plain HTTP (`http://<address>:8080`)
+    /// and every page would ask to sign in again.
+    static func isHTTPS(_ req: Request) -> Bool {
+        if let proto = req.headers.first(name: "X-Forwarded-Proto")?.split(separator: ",").first {
+            return proto.trimmingCharacters(in: .whitespaces).lowercased() == "https"
+        }
+        return req.application.http.server.configuration.tlsConfiguration != nil
+    }
+
     /// The signed-in web user, or a redirect to the sign-in page.
     static func requireUser(_ req: Request) throws -> AuthContext {
         guard let context = req.authContext else {
