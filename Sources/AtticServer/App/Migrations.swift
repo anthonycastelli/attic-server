@@ -1,0 +1,9 @@
+import Fluent
+import Vapor
+
+/// Every schema change, in the order it was made. Migrations run automatically at start-up.
+enum Migrations {
+    static func register(on app: Application) {
+        app.migrations.add(CreateSettings())
+    }
+}
