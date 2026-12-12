@@ -1,0 +1,28 @@
+# Apps
+
+## Signing in
+
+The apps find Attic on your home network over Bonjour. If they don't, tap **Enter Server
+Address** and type the address from the setup wizard. The first time an app connects at
+home it remembers the server's certificate, and it refuses a different one later.
+
+Family members you invited open the invite link on their phone or Mac, which fills in the
+server and the invite code; they only choose a password.
+
+## Mac
+
+Attic appears in the Finder sidebar under Locations. Files download when opened and can be
+kept offline from the context menu. Right-click any item for Attic's actions:
+
+- **Copy Link** and **Private Link…** (password, expiry, download and upload settings)
+- **Share With…** for shared folders
+- **File Info** and **Version History**
+
+Choose which actions show in **Settings › Finder**. Admins also get **Settings › Admin** for
+people, storage and links.
+
+## iPhone and iPad
+
+The app has four tabs: **Files**, **Shared** (shared folders and your links), **Activity**
+and **Account**. Turn on **Show in Files** to browse and save to Attic from any app.
+Uploads, new folders, renames and deletes work in the app and in Files.
