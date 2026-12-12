@@ -1,9 +1,9 @@
-/* Attic's web pages, in the Attic brand colors: Parchment and Night Attic, Dusk Indigo for actions,
-   Lamplight for highlights. Lamplight is a fill on light backgrounds, never text. */
+/* Attic's web pages, in the Attic brand colors: clean neutral whites in light mode, Night Attic in dark,
+   Dusk Indigo for actions and Lamplight for highlights. Lamplight is a fill on light backgrounds, never text. */
 :root {
-  --bg: #FFF6E6; --panel: #FFFFFF; --soft: #F0E9E0; --line: #E2DACF;
-  --ink: #0F1228; --ink-2: #3A3B4A; --ink-3: #5C5B65; --ink-4: #8A8790;
-  --accent: #2F3F8F; --on-accent: #FFF6E6; --link: #2F3F8F;
+  --bg: #F7F7F9; --panel: #FFFFFF; --soft: #EFF0F4; --line: #E3E4EA;
+  --ink: #0F1228; --ink-2: #3A3B4A; --ink-3: #5C5D68; --ink-4: #8A8B96;
+  --accent: #2F3F8F; --on-accent: #FFFFFF; --link: #2F3F8F;
   --highlight: #FFC25A; --on-highlight: #0F1228;
   --night: #0F1228; --night-2: #1B234F; --night-ink: #FFF6E6; --night-ink-2: #B7B2AD;
   --danger: #B42318; --danger-soft: #FDE4E1; --ok: #18794E; --ok-soft: #DDF3E6; --warn: #8A5300; --warn-soft: #FFEBC7;
