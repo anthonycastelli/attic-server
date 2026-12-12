@@ -71,6 +71,8 @@ enum Backup {
         let stamp = Date().formatted(Date.ISO8601FormatStyle().year().month().day().dateSeparator(.dash).time(includingFractionalSeconds: false).timeSeparator(.omitted))
         let path = folder + "/attic-\(stamp).sqlite"
         guard let sql = app.db as? any SQLDatabase else { throw AtticError(.internalError, "Backups need SQLite.") }
+        // A second backup in the same second replaces the first.
+        try? FileManager.default.removeItem(atPath: path)
         try await sql.raw("VACUUM INTO \(literal: path)").run()
         try await app.setMarker(Markers.lastBackup, AtticJSON.format(Date()))
         // Keep the newest seven.
