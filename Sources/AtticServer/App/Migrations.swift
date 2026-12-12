@@ -7,5 +7,6 @@ enum Migrations {
         app.migrations.add(CreateSettings())
         app.migrations.add(CreateCoreTables())
         app.migrations.add(CreateOAuthTables())
+        app.migrations.add(CreateIdentities())
     }
 }

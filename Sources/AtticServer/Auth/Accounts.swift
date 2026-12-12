@@ -144,16 +144,7 @@ struct Accounts {
         guard user.status == .active else {
             throw AtticError(.forbidden, "This account is turned off. Ask the person who runs your Attic.")
         }
-        if let sealed = user.totpSecret {
-            guard let code = request.totpCode else {
-                throw AtticError(.twoFactorRequired, "Enter the code from your authenticator app.")
-            }
-            let secret = try self.app.identity.open(sealed)
-            guard TOTP.verify(code, secret: secret) else {
-                await limiter.recordFailure("user:" + username)
-                throw AtticError(.notAuthenticated, "That code isn't right.")
-            }
-        }
+        try await self.checkTwoFactor(user, code: request.totpCode, limiterKey: "user:" + username)
         await limiter.reset("user:" + username)
         await self.audit(user: user, action: "sign_in", detail: "\(request.platform.rawValue): \(request.deviceName)", ip: ip)
         return try await self.issueTokens(for: user, deviceName: request.deviceName, platform: request.platform)

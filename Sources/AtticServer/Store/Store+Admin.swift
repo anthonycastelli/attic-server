@@ -63,6 +63,7 @@ extension Store {
                 // Trashed items of theirs that are sitting in .attic/trash.
                 try await SpaceMemberRecord.query(on: db).filter(\.$user.$id == userID).delete()
                 try await DeviceRecord.query(on: db).filter(\.$user.$id == userID).delete()
+                try await IdentityRecord.query(on: db).filter(\.$user.$id == userID).delete()
                 try await UploadSessionRecord.query(on: db).filter(\.$userID == userID).delete()
                 try await user.delete(on: db)
             }

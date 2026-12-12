@@ -41,6 +41,9 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var smtp: SMTPSettings?
     public var pushMode: PushMode = .relay
 
+    // Sign-in with Google and Apple. Optional so settings saved before it still load.
+    public var signIn: SignInSettings?
+
     // Remote access
     public var tailscale: TailscaleSettings?
     public var cloudflare: CloudflareSettings?
@@ -72,6 +75,19 @@ public struct ServerSettings: Codable, Sendable, Equatable {
         public var sealedPassword: String?
         public var from: String
         public var useTLS: Bool
+    }
+
+    public struct SignInSettings: Codable, Sendable, Equatable {
+        /// Sign in with Apple from the Mac and iPhone apps.
+        public var appleInApps = true
+        /// The Services ID registered for the web pages (Sign in with Apple on the web).
+        public var appleServicesID: String?
+        /// A Google OAuth "Web application" client.
+        public var googleClientID: String?
+        /// Sealed with the server's encryption key.
+        public var sealedGoogleClientSecret: String?
+
+        public init() {}
     }
 
     public struct TailscaleSettings: Codable, Sendable, Equatable {

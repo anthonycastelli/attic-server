@@ -17,7 +17,7 @@ public struct AtticError: AbortError, DebuggableError {
     public var status: HTTPResponseStatus {
         switch self.code {
         case .badRequest, .invalidName, .hashMismatch, .uploadIncomplete: .badRequest
-        case .notAuthenticated, .twoFactorRequired, .passwordRequired: .unauthorized
+        case .notAuthenticated, .twoFactorRequired, .passwordRequired, .identityNotLinked: .unauthorized
         case .forbidden, .linksDisabled: .forbidden
         case .notFound: .notFound
         case .nameTaken, .versionConflict: .conflict
