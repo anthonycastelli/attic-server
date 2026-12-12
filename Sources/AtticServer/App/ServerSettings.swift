@@ -47,6 +47,8 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     // Remote access
     public var tailscale: TailscaleSettings?
     public var cloudflare: CloudflareSettings?
+    /// A second, short domain for share links: `https://<host>/<token>`.
+    public var shortLinks: ShortLinkSettings?
 
     // Setup
     public var setupComplete = false
@@ -112,6 +114,17 @@ public struct ServerSettings: Codable, Sendable, Equatable {
         public var lastCheckAt: Date?
         public var lastCheckProblem: String?
     }
+
+    public struct ShortLinkSettings: Codable, Sendable, Equatable {
+        /// Just the host, like `atc.li` or `go.smithfamily.net`.
+        public var host: String
+        /// Set when Attic added the DNS record and tunnel route in Cloudflare itself.
+        public var zoneID: String?
+        public var dnsRecordID: String?
+    }
+
+    /// `https://<short host>` when a short domain is set up for links.
+    public var shortLinkBaseURL: URL? { self.shortLinks.flatMap { URL(string: "https://\($0.host)") } }
 
     public var lanBaseURL: URL? { self.lanURL.flatMap(URL.init(string:)) }
     public var remoteBaseURL: URL? { self.remoteURL.flatMap(URL.init(string:)) }

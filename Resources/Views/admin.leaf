@@ -26,5 +26,26 @@
   </tbody>
 </table>
 #if(count(rows) == 0):<p class="muted" style="margin-top:12px">#(empty)</p>#endif
+#if(shortLinks):
+<section class="panel short-links">
+  <h2>Short links</h2>
+  <p class="muted">Use a second, short domain for share links. Copy Link then gives <code>#if(shortLinks.example):#(shortLinks.example)#else:https://atc.li/Xb7k2Qp9LmRt4VwZ8sYc1a#endif</code>, which opens the link's page on Attic's own address.</p>
+  #if(shortLinks.saved):<p class="notice">Saved.</p>#endif
+  #if(shortLinks.error):<p class="error">#(shortLinks.error)</p>#endif
+  #if(shortLinks.hasRemote):
+  <form class="settings" method="post" action="/admin/short-links">
+    <label class="field">Short domain<input type="text" name="host" value="#(shortLinks.host)" placeholder="atc.li or go.yourdomain.com" autocapitalize="off" spellcheck="false"></label>
+    #if(shortLinks.viaCloudflare):
+      <p class="hint">Attic adds the DNS record and the tunnel route for you. The domain has to be in the same Cloudflare account as Attic's address, and the token from setup needs DNS · Edit on it.</p>
+    #else:
+      <p class="hint">Point the domain at Attic the same way as its main address. Attic answers only <code>/&lt;link&gt;</code> on it, with a redirect.</p>
+    #endif
+    <div class="setup-actions">#if(shortLinks.host):<button type="submit" name="remove" value="1" class="danger">Stop Using It</button>#else:<span></span>#endif<button class="primary" type="submit">Save</button></div>
+  </form>
+  #else:
+  <p class="notice">Set up remote access first. Short links send people on to Attic's public address.</p>
+  #endif
+</section>
+#endif
 #endexport
 #endextend

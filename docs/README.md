@@ -6,7 +6,7 @@ app and a browser. These pages cover running it.
 | Page | For |
 | --- | --- |
 | [Install](install.md) | Running the container on a NAS or Linux box, and the setup wizard |
-| [Remote access](remote-access.md) | Reaching Attic away from home: Cloudflare Tunnel, Tailscale or your own proxy |
+| [Remote access](remote-access.md) | Reaching Attic away from home: Cloudflare Tunnel, Tailscale or your own proxy, and short links |
 | [Apps](apps.md) | The Mac and iPhone apps, Finder actions and sharing |
 | [Google and Apple sign-in](sign-in.md) | Letting people sign in with Google or Apple |
 | [AI assistants](assistants.md) | Connecting Claude and other MCP clients to your files |

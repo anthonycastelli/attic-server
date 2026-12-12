@@ -81,9 +81,13 @@ struct Sharing {
         await self.app.accounts.audit(user: context.user, action: "link_revoked", detail: link.token)
     }
 
+    /// `https://<short domain>/<token>` when a short domain is set up, otherwise
     /// `https://attic.<domain>/files/<token>`, or the home address until remote access is set up.
     func url(for token: String) async throws -> (URL, isHomeOnly: Bool) {
         let settings = try await self.app.settings.current()
+        if let short = settings.shortLinkBaseURL, settings.remoteBaseURL != nil {
+            return (short.appending(path: token), false)
+        }
         if let remote = settings.remoteBaseURL {
             return (remote.appending(path: Endpoint.sharePage(token)), false)
         }

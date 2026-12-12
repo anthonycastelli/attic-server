@@ -10,6 +10,7 @@ struct AdminWebController: RouteCollection {
         admin.get(use: self.people)
         admin.get("storage", use: self.storage)
         admin.get("links", use: self.links)
+        admin.post("short-links", use: self.saveShortLinks)
         admin.get("health", use: self.health)
         admin.get("users", ":userID", "password", use: self.passwordPage)
         admin.post("users", ":userID", "password", use: self.setPassword)
@@ -33,6 +34,17 @@ struct AdminWebController: RouteCollection {
         var columns: [String]
         var rows: [WebController.ListRow]
         var empty: String
+        var shortLinks: ShortLinkPanel?
+    }
+
+    struct ShortLinkPanel: Encodable {
+        var host: String?
+        var example: String?
+        var hasRemote: Bool
+        var viaCloudflare: Bool
+        var managedInCloudflare: Bool
+        var saved: Bool
+        var error: String?
     }
 
     func requireAdmin(_ req: Request) async throws -> (AuthContext, UserDTO, ServerSettings) {
@@ -163,7 +175,48 @@ struct AdminWebController: RouteCollection {
                 )
             },
             empty: "No active links.",
+            shortLinks: ShortLinkPanel(
+                host: settings.shortLinks?.host,
+                example: settings.shortLinkBaseURL?.appending(path: "Xb7k2Qp9LmRt4VwZ8sYc1a").absoluteString,
+                hasRemote: settings.remoteBaseURL != nil,
+                viaCloudflare: settings.cloudflare != nil,
+                managedInCloudflare: settings.shortLinks?.dnsRecordID != nil,
+                saved: req.query[String.self, at: "saved"] != nil,
+                error: req.query[String.self, at: "error"],
+            ),
         ))
+    }
+
+    struct ShortLinkForm: Content {
+        var host: String?
+        var remove: String?
+    }
+
+    @Sendable
+    func saveShortLinks(req: Request) async throws -> Response {
+        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
+        let (context, _, settings) = try await self.requireAdmin(req)
+        let form = try req.content.decode(ShortLinkForm.self)
+        let fail = { (message: String) in
+            req.redirect(to: "/admin/links?error=" + (message.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+        }
+        if let old = settings.shortLinks {
+            await ShortLinks.disconnect(old, app: req.application, client: req.client)
+            try await req.settings.update { $0.shortLinks = nil }
+        }
+        if form.remove == nil, let text = form.host, !text.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let host = ShortLinks.normalizedHost(text) else { return fail("Enter just a domain, like atc.li or go.yourdomain.com.") }
+            do {
+                let short = try await ShortLinks.connect(host: host, app: req.application, client: req.client)
+                try await req.settings.update { $0.shortLinks = short }
+            } catch let error as AtticError {
+                return fail(error.reason)
+            }
+            await req.accounts.audit(user: context.user, action: "short_links_set", detail: host, ip: req.clientIP)
+        } else {
+            await req.accounts.audit(user: context.user, action: "short_links_removed", detail: settings.shortLinks?.host ?? "", ip: req.clientIP)
+        }
+        return req.redirect(to: "/admin/links?saved=1")
     }
 
     @Sendable
