@@ -54,6 +54,13 @@ enum RandomToken {
         return String((0..<22).map { _ in alphabet[Int.random(in: 0..<alphabet.count)] })
     }
 
+    /// The code after a short domain, like bit.ly's: 62⁶, about 57 billion. Guessing is
+    /// rate limited, and a link can still have a password or need sign-in.
+    static func shortCode() -> String {
+        let alphabet = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+        return String((0..<ShortLinks.codeLength).map { _ in alphabet[Int.random(in: 0..<alphabet.count)] })
+    }
+
     /// Invite codes people may type: `ABCD-EFGH`, no look-alike letters.
     static func inviteCode() -> String {
         let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")

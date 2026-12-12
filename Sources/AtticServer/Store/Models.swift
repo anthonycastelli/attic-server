@@ -26,6 +26,8 @@ final class UserRecord: Model, @unchecked Sendable {
     @OptionalField(key: "invite_expires_at") var inviteExpiresAt: Date?
     @Timestamp(key: "created_at", on: .create) var createdAt: Date?
     @OptionalField(key: "last_seen_at") var lastSeenAt: Date?
+    /// The short domain this person's links use: a host, `off`, or `nil` for the server's default.
+    @OptionalField(key: "short_link_domain") var shortLinkDomain: String?
 
     init() {}
 
@@ -262,6 +264,8 @@ final class ShareLinkRecord: Model, @unchecked Sendable {
 
     @ID(key: .id) var id: UUID?
     @Field(key: "token") var token: String
+    /// Six letters and digits for the short domain: `https://atc.li/<code>`.
+    @OptionalField(key: "short_code") var shortCode: String?
     @Field(key: "item_id") var itemID: UUID
     @Field(key: "created_by") var createdBy: UUID
     @Field(key: "kind") var kind: ShareLinkKind

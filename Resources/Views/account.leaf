@@ -29,5 +29,19 @@
 #endif
 #if(setUpHint):<p class="muted small" style="margin-top:16px">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Admin › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
 </section>
+#if(count(shortLinks) > 0):
+<section class="panel">
+<h2>Short links</h2>
+<p class="muted small">Pick the address your share links use when you copy them. Changing it changes your existing links too; links already sent keep working.</p>
+<form method="post" action="/account/short-links">
+  <div class="short-choices">
+    #for(option in shortLinks):
+    <label><input type="radio" name="choice" value="#(option.value)"#if(option.selected): checked#endif><span>#(option.title)<span class="muted"><code>#(option.example)</code></span></span></label>
+    #endfor
+  </div>
+  <button class="primary" type="submit">Save</button>
+</form>
+</section>
+#endif
 #endexport
 #endextend

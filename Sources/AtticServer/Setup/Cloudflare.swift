@@ -105,13 +105,13 @@ struct CloudflareAPI: Sendable {
 
     /// Everything goes to Attic except the admin console, setup and dev pages, which stay
     /// home-only even if Attic itself were misconfigured.
-    /// The short link domain, when there is one, only passes `/` and `/<token>` through.
-    static func ingress(hostname: String, origin: String, shortHost: String? = nil) -> [Ingress] {
+    /// Short domains only pass `/` and `/<code>` through.
+    static func ingress(hostname: String, origin: String, shortHosts: [String] = []) -> [Ingress] {
         var rules = [
             Ingress(hostname: hostname, path: "^/(admin|setup|_dev)(/.*)?$", service: "http_status:404"),
             Ingress(hostname: hostname, path: nil, service: origin),
         ]
-        if let shortHost {
+        for shortHost in shortHosts {
             rules.append(Ingress(hostname: shortHost, path: ShortLinks.pathPattern, service: origin))
             rules.append(Ingress(hostname: shortHost, path: nil, service: "http_status:404"))
         }

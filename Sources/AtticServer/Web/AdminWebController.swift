@@ -38,13 +38,20 @@ struct AdminWebController: RouteCollection {
     }
 
     struct ShortLinkPanel: Encodable {
-        var host: String?
-        var example: String?
+        var domains: [ShortDomainRow]
         var hasRemote: Bool
         var viaCloudflare: Bool
-        var managedInCloudflare: Bool
         var saved: Bool
         var error: String?
+    }
+
+    struct ShortDomainRow: Encodable {
+        var host: String
+        var example: String
+        var isDefault: Bool
+        var managedInCloudflare: Bool
+        /// People who picked this domain, plus everyone on the default for the default one.
+        var people: String
     }
 
     func requireAdmin(_ req: Request) async throws -> (AuthContext, UserDTO, ServerSettings) {
@@ -176,20 +183,36 @@ struct AdminWebController: RouteCollection {
             },
             empty: "No active links.",
             shortLinks: ShortLinkPanel(
-                host: settings.shortLinks?.host,
-                example: settings.shortLinkBaseURL?.appending(path: "Xb7k2Qp9LmRt4VwZ8sYc1a").absoluteString,
+                domains: Self.shortDomainRows(settings: settings, choices: UserRecord.query(on: req.db).all().map(\.shortLinkDomain)),
                 hasRemote: settings.remoteBaseURL != nil,
                 viaCloudflare: settings.cloudflare != nil,
-                managedInCloudflare: settings.shortLinks?.dnsRecordID != nil,
                 saved: req.query[String.self, at: "saved"] != nil,
                 error: req.query[String.self, at: "error"],
             ),
         ))
     }
 
+    static func shortDomainRows(settings: ServerSettings, choices: [String?]) -> [ShortDomainRow] {
+        let domains = settings.shortLinkDomains
+        let hosts = Set(domains.map(\.host))
+        return domains.enumerated().map { index, domain in
+            let count = choices.filter { choice in
+                choice == domain.host || (index == 0 && choice != ShortLinks.off && !hosts.contains(choice ?? ""))
+            }.count
+            return ShortDomainRow(
+                host: domain.host,
+                example: "https://\(domain.host)/abc123",
+                isDefault: index == 0,
+                managedInCloudflare: domain.dnsRecordID != nil,
+                people: count == 1 ? "1 person" : "\(count) people",
+            )
+        }
+    }
+
     struct ShortLinkForm: Content {
+        /// `add`, `remove` or `default`.
+        var action: String
         var host: String?
-        var remove: String?
     }
 
     @Sendable
@@ -200,22 +223,32 @@ struct AdminWebController: RouteCollection {
         let fail = { (message: String) in
             req.redirect(to: "/admin/links?error=" + (message.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
         }
-        if let old = settings.shortLinks {
-            await ShortLinks.disconnect(old, app: req.application, client: req.client)
-            try await req.settings.update { $0.shortLinks = nil }
-        }
-        if form.remove == nil, let text = form.host, !text.trimmingCharacters(in: .whitespaces).isEmpty {
-            guard let host = ShortLinks.normalizedHost(text) else { return fail("Enter just a domain, like atc.li or go.yourdomain.com.") }
+        var domains = settings.shortLinkDomains
+        switch form.action {
+        case "add":
+            guard let host = form.host.flatMap(ShortLinks.normalizedHost) else {
+                return fail("Enter just a domain, like atc.li or go.yourdomain.com.")
+            }
             do {
                 let short = try await ShortLinks.connect(host: host, app: req.application, client: req.client)
-                try await req.settings.update { $0.shortLinks = short }
+                domains.append(short)
             } catch let error as AtticError {
                 return fail(error.reason)
             }
-            await req.accounts.audit(user: context.user, action: "short_links_set", detail: host, ip: req.clientIP)
-        } else {
-            await req.accounts.audit(user: context.user, action: "short_links_removed", detail: settings.shortLinks?.host ?? "", ip: req.clientIP)
+            await req.accounts.audit(user: context.user, action: "short_domain_added", detail: host, ip: req.clientIP)
+        case "remove":
+            guard let index = domains.firstIndex(where: { $0.host == form.host }) else { return fail("That short domain is already gone.") }
+            await ShortLinks.disconnect(domains[index], app: req.application, client: req.client)
+            domains.remove(at: index)
+            await req.accounts.audit(user: context.user, action: "short_domain_removed", detail: form.host ?? "", ip: req.clientIP)
+        case "default":
+            guard let index = domains.firstIndex(where: { $0.host == form.host }) else { return fail("That short domain isn't set up.") }
+            domains.insert(domains.remove(at: index), at: 0)
+            await req.accounts.audit(user: context.user, action: "short_domain_default", detail: form.host ?? "", ip: req.clientIP)
+        default:
+            throw Abort(.badRequest)
         }
+        try await req.settings.update { $0.setShortLinkDomains(domains) }
         return req.redirect(to: "/admin/links?saved=1")
     }
 

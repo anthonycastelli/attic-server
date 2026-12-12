@@ -50,19 +50,25 @@ open for a minute (the apps wait there for live updates).
 
 ## Short links
 
-Share links can use a second, shorter domain: `https://atc.li/Xb7k2Qp9LmRt4VwZ8sYc1a` instead of
-`https://attic.yourdomain.com/files/Xb7k2Qp9LmRt4VwZ8sYc1a`. Once it's set, Copy Link in the web
-pages and the apps gives the short form. Links made before still work.
+Share links can use short domains, like a bit.ly link: `https://atc.li/abc123` instead of
+`https://attic.yourdomain.com/files/Xb7k2Qp9LmRt4VwZ8sYc1a`. Each link gets its own six-character
+code. Once a domain is set, Copy Link in the web pages and the apps gives the short form.
 
-Set it in **Admin › Links › Short links**, after remote access is working.
+Add domains in **Admin › Links › Short links**, after remote access is working. You can add
+several. The first is the default, and **Make Default** moves another one to the top.
+Everyone's links use the default unless they pick another domain, or turn short links off, on
+their **Account** page. Changing the domain changes how existing links are shown, but every
+code works on every short domain, so links already sent keep working. So do short links from
+before codes, which carried the whole link token.
 
 - **With a Cloudflare Tunnel**, Attic adds the DNS record and the tunnel route itself. Add the
   short domain to the same Cloudflare account first, and give the API token from setup
   **Zone · DNS · Edit** on it as well.
 - **With Tailscale or your own proxy**, point the domain at Attic the same way as its main address.
 
-The short domain answers only `/<link>`, with a redirect to the link's page on the main address.
-Everything else on it, sign-in and the admin console included, is a 404.
+A short domain answers only `/<code>`, with a redirect to the link's page on the main address.
+Everything else on it, sign-in and the admin console included, is a 404. More than 30 codes that
+match no link from one address in 15 minutes get a 429 until the window passes.
 
-If you set up the Cloudflare Tunnel again from scratch, save the short domain again afterwards so
-its record points at the new tunnel.
+If you set up the Cloudflare Tunnel again from scratch, remove and add the short domains again
+afterwards so their records point at the new tunnel.

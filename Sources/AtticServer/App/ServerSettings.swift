@@ -47,7 +47,11 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     // Remote access
     public var tailscale: TailscaleSettings?
     public var cloudflare: CloudflareSettings?
-    /// A second, short domain for share links: `https://<host>/<token>`.
+    /// Short domains for share links: `https://<host>/<code>`. The first is the default for
+    /// accounts that haven't picked one. Optional so settings saved before it still load.
+    public var shortDomains: [ShortLinkSettings]?
+    /// The single short domain from before there could be several; read through
+    /// `shortLinkDomains`, and cleared the first time the list is saved.
     public var shortLinks: ShortLinkSettings?
 
     // Setup
@@ -123,8 +127,25 @@ public struct ServerSettings: Codable, Sendable, Equatable {
         public var dnsRecordID: String?
     }
 
-    /// `https://<short host>` when a short domain is set up for links.
-    public var shortLinkBaseURL: URL? { self.shortLinks.flatMap { URL(string: "https://\($0.host)") } }
+    /// Every short domain, the default first.
+    public var shortLinkDomains: [ShortLinkSettings] {
+        self.shortDomains ?? self.shortLinks.map { [$0] } ?? []
+    }
+
+    public mutating func setShortLinkDomains(_ domains: [ShortLinkSettings]) {
+        self.shortDomains = domains
+        self.shortLinks = nil
+    }
+
+    /// `https://<short host>` for an account's choice: its own pick while the domain is
+    /// still set up, `nil` when it turned short links off, otherwise the default domain.
+    /// Short links need remote access, since they send people on to the public address.
+    public func shortLinkBaseURL(choice: String?) -> URL? {
+        guard self.remoteBaseURL != nil, choice != ShortLinks.off else { return nil }
+        let domains = self.shortLinkDomains
+        let host = domains.first { $0.host == choice }?.host ?? domains.first?.host
+        return host.flatMap { URL(string: "https://\($0)") }
+    }
 
     public var lanBaseURL: URL? { self.lanURL.flatMap(URL.init(string:)) }
     public var remoteBaseURL: URL? { self.remoteURL.flatMap(URL.init(string:)) }

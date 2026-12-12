@@ -19,6 +19,7 @@ struct SignInWebController: RouteCollection {
         auth.post("two-factor", use: self.twoFactor)
 
         routes.get("account", use: self.account)
+        routes.post("account", "short-links", use: self.saveShortLinkChoice)
         routes.post("account", "identities", ":identityID", "remove", use: self.removeIdentity)
 
         routes.get("admin", "sign-in", use: self.adminPage)
@@ -311,8 +312,37 @@ struct SignInWebController: RouteCollection {
         var canConnectApple: Bool
         var canConnectGoogle: Bool
         var setUpHint: Bool
+        var shortLinks: [ShortLinkOption]
         var notice: String?
         var error: String?
+    }
+
+    struct ShortLinkOption: Encodable {
+        var value: String
+        var title: String
+        var example: String
+        var selected: Bool
+    }
+
+    /// One choice per short domain, then Off. Empty without short domains or remote access.
+    static func shortLinkOptions(settings: ServerSettings, choice: String?) -> [ShortLinkOption] {
+        guard let remote = settings.remoteBaseURL, !settings.shortLinkDomains.isEmpty else { return [] }
+        let current = settings.shortLinkBaseURL(choice: choice)?.host()
+        var options = settings.shortLinkDomains.enumerated().map { index, domain in
+            ShortLinkOption(
+                value: domain.host,
+                title: index == 0 ? "\(domain.host) (the server's default)" : domain.host,
+                example: "https://\(domain.host)/abc123",
+                selected: current == domain.host,
+            )
+        }
+        options.append(ShortLinkOption(
+            value: ShortLinks.off,
+            title: "Off",
+            example: remote.appending(path: "files/…").absoluteString.removingPercentEncoding ?? "",
+            selected: current == nil,
+        ))
+        return options
     }
 
     @Sendable
@@ -339,9 +369,31 @@ struct SignInWebController: RouteCollection {
             canConnectApple: availability.appleOnWeb && !identities.contains { $0.provider == .apple },
             canConnectGoogle: availability.google && !identities.contains { $0.provider == .google },
             setUpHint: !availability.appleOnWeb && !availability.google,
-            notice: connected.map { "\(Self.name($0)) is connected. You can use it to sign in from now on." },
+            shortLinks: Self.shortLinkOptions(settings: settings, choice: context.user.shortLinkDomain),
+            notice: req.query[String.self, at: "saved"] != nil ? "Saved. Your links use it from now on, old ones included."
+                : connected.map { "\(Self.name($0)) is connected. You can use it to sign in from now on." },
             error: req.query[String.self, at: "error"],
         ))
+    }
+
+    struct ShortLinkChoiceForm: Content {
+        var choice: String
+    }
+
+    @Sendable
+    func saveShortLinkChoice(req: Request) async throws -> Response {
+        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
+        let context = try Web.requireUser(req)
+        let form = try req.content.decode(ShortLinkChoiceForm.self)
+        let settings = try await req.settings.current()
+        guard form.choice == ShortLinks.off || settings.shortLinkDomains.contains(where: { $0.host == form.choice }) else {
+            throw Abort(.badRequest)
+        }
+        guard let user = try await UserRecord.find(context.userID, on: req.db) else { throw Abort(.notFound) }
+        user.shortLinkDomain = form.choice
+        try await user.update(on: req.db)
+        await req.accounts.audit(user: user, action: "short_domain_chosen", detail: form.choice, ip: req.clientIP)
+        return req.redirect(to: "/account?saved=1")
     }
 
     @Sendable

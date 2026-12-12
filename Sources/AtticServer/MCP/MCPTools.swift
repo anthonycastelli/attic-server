@@ -294,7 +294,7 @@ enum MCPTools {
                     expiresInDays: call.arguments["expires_in_days"]?.int,
                 )
                 let link = try await call.req.sharing.create(request, for: item.requireID(), by: call.context)
-                let (url, homeOnly) = try await call.req.sharing.url(for: link.token)
+                let (url, homeOnly) = try await call.req.sharing.url(for: link, shortLinkChoice: call.context.user.shortLinkDomain)
                 var text = "Link: \(url.absoluteString)"
                 if let expires = link.expiresAt { text += "\nExpires: \(ISO8601DateFormatter().string(from: expires))" }
                 if homeOnly { text += "\nThis link works only on the home network until remote access is set up." }

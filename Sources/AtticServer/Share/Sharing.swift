@@ -46,6 +46,7 @@ struct Sharing {
 
         let link = ShareLinkRecord()
         link.token = RandomToken.shareToken()
+        link.shortCode = try await ShortLinks.uniqueCode(on: self.db)
         link.itemID = itemID
         link.createdBy = context.userID
         link.kind = request.kind
@@ -81,18 +82,19 @@ struct Sharing {
         await self.app.accounts.audit(user: context.user, action: "link_revoked", detail: link.token)
     }
 
-    /// `https://<short domain>/<token>` when a short domain is set up, otherwise
-    /// `https://attic.<domain>/files/<token>`, or the home address until remote access is set up.
-    func url(for token: String) async throws -> (URL, isHomeOnly: Bool) {
+    /// `https://<short domain>/<code>` on the short domain its creator picked (or the
+    /// default one), otherwise `https://attic.<domain>/files/<token>`, or the home address
+    /// until remote access is set up.
+    func url(for link: ShareLinkRecord, shortLinkChoice: String?) async throws -> (URL, isHomeOnly: Bool) {
         let settings = try await self.app.settings.current()
-        if let short = settings.shortLinkBaseURL, settings.remoteBaseURL != nil {
-            return (short.appending(path: token), false)
+        if let short = settings.shortLinkBaseURL(choice: shortLinkChoice), let code = link.shortCode {
+            return (short.appending(path: code), false)
         }
         if let remote = settings.remoteBaseURL {
-            return (remote.appending(path: Endpoint.sharePage(token)), false)
+            return (remote.appending(path: Endpoint.sharePage(link.token)), false)
         }
         let home = settings.lanBaseURL ?? URL(string: "https://attic.local")!
-        return (home.appending(path: Endpoint.sharePage(token)), true)
+        return (home.appending(path: Endpoint.sharePage(link.token)), true)
     }
 
     func dtos(_ links: [ShareLinkRecord]) async throws -> [ShareLinkDTO] {
@@ -100,7 +102,8 @@ struct Sharing {
         let users = try await UserRecord.query(on: self.db).filter(\.$id ~~ links.map(\.createdBy)).all()
         var result: [ShareLinkDTO] = []
         for link in links {
-            let (url, homeOnly) = try await self.url(for: link.token)
+            let creator = users.first { $0.id == link.createdBy }
+            let (url, homeOnly) = try await self.url(for: link, shortLinkChoice: creator?.shortLinkDomain)
             try result.append(ShareLinkDTO(
                 id: link.requireID(),
                 token: link.token,
