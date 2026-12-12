@@ -238,26 +238,7 @@ enum MCPTools {
                 let (parent, name) = try await MCPPaths.parent(of: path, call)
                 let existing = try await call.store.liveChild(named: name, in: parent.requireID(), on: call.req.db)
                 if let existing, existing.kind == .folder { throw MCPToolError("\(path) is a folder.") }
-                let hash = SHA256.hash(data: content).map { String(format: "%02x", $0) }.joined()
-                let request = try CreateUploadRequest(
-                    itemID: existing?.requireID(),
-                    parentID: existing == nil ? parent.requireID() : nil,
-                    name: existing == nil ? name : nil,
-                    size: Int64(content.count),
-                    sha256: hash,
-                    baseContentVersion: existing?.contentVersion,
-                )
-                let session = try await call.store.createUpload(request, by: call.context.actor)
-                let sessionID = try session.requireID()
-                var index = 0
-                var offset = 0
-                repeat {
-                    let end = min(offset + session.chunkSize, content.count)
-                    _ = try await call.store.writeChunk(sessionID, index: index, data: ByteBuffer(data: content[offset ..< end]), for: call.context.userID)
-                    index += 1
-                    offset = end
-                } while offset < content.count
-                let item = try await call.store.commitUpload(sessionID, by: call.context.actor)
+                let item = try await call.store.writeFile(content, named: name, in: parent.requireID(), replacing: existing, by: call.context.actor)
                 return "\(existing == nil ? "Created" : "Updated") \(try await MCPPaths.path(of: item, call)) (\(Web.size(item.size)))."
             },
         ),
