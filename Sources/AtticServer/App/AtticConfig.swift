@@ -1,0 +1,118 @@
+import Foundation
+import Vapor
+
+/// The few settings that must be known before the database opens. Everything else lives
+/// in `ServerSettings` and is changed from the web console, not from the environment.
+public struct AtticConfig: Sendable {
+    /// Where users' files live (`/data` in the container).
+    public var dataPath: String
+    /// Where the index, logs and backups live (`/system`, ideally on NVMe).
+    public var systemPath: String
+    /// Port Vapor listens on for plain HTTP: the setup wizard and Caddy's upstream.
+    public var httpPort: Int
+    public var httpHost: String
+    /// `--dev`: fakes for every outside dependency, an in-memory database and seeded data.
+    public var isDevelopment: Bool
+    /// Tests: in-memory database, no background jobs.
+    public var isTesting: Bool
+    /// Start the inotify watcher and reconciliation scans.
+    public var watcherEnabled: Bool
+    /// Run Caddy, cloudflared and Tailscale as helper processes.
+    public var helpersEnabled: Bool
+    public var version: String
+
+    public init(
+        dataPath: String,
+        systemPath: String,
+        httpPort: Int = 8080,
+        httpHost: String = "0.0.0.0",
+        isDevelopment: Bool = false,
+        isTesting: Bool = false,
+        watcherEnabled: Bool = true,
+        helpersEnabled: Bool = true,
+        version: String = AtticConfig.currentVersion,
+    ) {
+        self.dataPath = dataPath
+        self.systemPath = systemPath
+        self.httpPort = httpPort
+        self.httpHost = httpHost
+        self.isDevelopment = isDevelopment
+        self.isTesting = isTesting
+        self.watcherEnabled = watcherEnabled
+        self.helpersEnabled = helpersEnabled
+        self.version = version
+    }
+
+    public static let currentVersion = "0.1.0"
+
+    /// Reads `ATTIC_*` variables, with the container's paths as defaults.
+    public static func fromEnvironment(isDevelopment: Bool) -> AtticConfig {
+        let env = ProcessInfo.processInfo.environment
+        func flag(_ key: String, default value: Bool) -> Bool {
+            guard let raw = env[key]?.lowercased() else { return value }
+            return ["1", "true", "yes", "on"].contains(raw)
+        }
+        if isDevelopment {
+            let root = env["ATTIC_DEV_ROOT"] ?? NSTemporaryDirectory() + "attic-dev"
+            return AtticConfig(
+                dataPath: root + "/data",
+                systemPath: root + "/system",
+                httpPort: Int(env["ATTIC_HTTP_PORT"] ?? "") ?? 8080,
+                httpHost: "127.0.0.1",
+                isDevelopment: true,
+                watcherEnabled: false,
+                helpersEnabled: false,
+            )
+        }
+        return AtticConfig(
+            dataPath: env["ATTIC_DATA_PATH"] ?? "/data",
+            systemPath: env["ATTIC_SYSTEM_PATH"] ?? "/system",
+            httpPort: Int(env["ATTIC_HTTP_PORT"] ?? "") ?? 8080,
+            httpHost: env["ATTIC_HTTP_HOST"] ?? "0.0.0.0",
+            watcherEnabled: flag("ATTIC_WATCHER", default: true),
+            helpersEnabled: flag("ATTIC_HELPERS", default: true),
+        )
+    }
+
+    // MARK: - Paths
+
+    public var usersPath: String { self.dataPath + "/users" }
+    public var sharedPath: String { self.dataPath + "/shared" }
+    /// Same volume as the files, so commits, versions and deletes are instant renames.
+    public var internalPath: String { self.dataPath + "/.attic" }
+    public var uploadsPath: String { self.internalPath + "/tmp" }
+    public var versionsPath: String { self.internalPath + "/versions" }
+    public var trashPath: String { self.internalPath + "/trash" }
+    public var databasePath: String { self.systemPath + "/attic.sqlite" }
+    public var backupsPath: String { self.systemPath + "/backups" }
+    public var logsPath: String { self.systemPath + "/logs" }
+    public var identityPath: String { self.systemPath + "/identity.json" }
+    public var helpersPath: String { self.systemPath + "/helpers" }
+
+    /// Creates every folder the server writes to.
+    public func createDirectories() throws {
+        let manager = FileManager.default
+        for path in [
+            self.usersPath, self.sharedPath, self.uploadsPath, self.versionsPath, self.trashPath,
+            self.systemPath, self.backupsPath, self.logsPath, self.helpersPath,
+        ] {
+            try manager.createDirectory(atPath: path, withIntermediateDirectories: true)
+        }
+    }
+}
+
+extension Application {
+    private struct ConfigKey: StorageKey {
+        typealias Value = AtticConfig
+    }
+
+    public var attic: AtticConfig {
+        get {
+            guard let config = self.storage[ConfigKey.self] else {
+                fatalError("AtticConfig is set in configure(_:config:)")
+            }
+            return config
+        }
+        set { self.storage[ConfigKey.self] = newValue }
+    }
+}
