@@ -203,3 +203,16 @@ const attic = (() => {
 
   return { api, upload, copy };
 })();
+
+// Copy buttons: <button data-copy="text">.
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-copy]');
+  if (!button) return;
+  event.preventDefault();
+  try {
+    await navigator.clipboard.writeText(button.dataset.copy);
+    const label = button.textContent;
+    button.textContent = 'Copied';
+    setTimeout(() => { button.textContent = label; }, 1500);
+  } catch { /* Clipboard needs HTTPS; the text stays selectable. */ }
+});

@@ -1,0 +1,490 @@
+import AtticAPI
+import Crypto
+import Fluent
+import Vapor
+
+/// The first-run wizard at `/setup`: eleven steps from the setup token to a running server.
+/// Reachable only from the home network, only until it finishes, and only with the token
+/// printed in the container log.
+struct SetupController: RouteCollection {
+    struct Step: Sendable {
+        var id: String
+        var name: String
+        var heading: String
+        var lede: String
+    }
+
+    static let steps: [Step] = [
+        Step(id: "unlock", name: "Unlock", heading: "Welcome to Attic",
+             lede: "Set up your private cloud in about ten minutes. Every choice here can be changed later in Settings."),
+        Step(id: "system-check", name: "System check", heading: "System check", lede: ""),
+        Step(id: "storage", name: "Storage", heading: "Storage and quotas",
+             lede: "Files live as ordinary files under /data, so the NAS's own tools and backups keep working."),
+        Step(id: "home-network", name: "Home network", heading: "How devices at home reach Attic",
+             lede: "HTTPS is turned on before any password is created."),
+        Step(id: "owner-account", name: "Owner account", heading: "Create the owner account",
+             lede: "The owner manages people, quotas and every server setting. You can add more admins later."),
+        Step(id: "remote-access", name: "Remote access", heading: "Reach Attic from anywhere",
+             lede: "Choose how phones and laptops reach Attic away from home. Share links need it too."),
+        Step(id: "public-address", name: "Public address", heading: "Public address", lede: ""),
+        Step(id: "email", name: "Email", heading: "Email",
+             lede: "Optional. Attic can email invitations and storage warnings. Skip it to share invite links yourself."),
+        Step(id: "features", name: "Sharing", heading: "Sharing and assistants",
+             lede: "Share links and AI assistants (MCP). Admins can change these any time."),
+        Step(id: "invite", name: "Invite", heading: "Invite your family",
+             lede: "Each person gets a one-time code to choose their own password in the app."),
+        Step(id: "complete", name: "Ready", heading: "Attic is live", lede: ""),
+    ]
+
+    static let cookieName = "attic_setup"
+
+    func boot(routes: any RoutesBuilder) throws {
+        let setup = routes.grouped("setup")
+        setup.get { req in req.redirect(to: "/setup/unlock") }
+        setup.get("settings.json", use: self.settingsBackup)
+        setup.get(":step", use: self.show)
+        setup.post(":step", use: self.submit)
+    }
+
+    // MARK: Access
+
+    static func proof(_ token: String, key: Data) -> String {
+        let mac = HMAC<SHA256>.authenticationCode(for: Data(("setup:" + token).utf8), using: SymmetricKey(data: key))
+        return Data(mac).base64EncodedString()
+    }
+
+    /// Throws a page-ending answer unless this request may use the wizard.
+    func guardAccess(_ req: Request, step: String) async throws {
+        guard try await req.application.isInSetupMode() else { throw Abort.redirect(to: "/") }
+        guard Web.isLocal(req) || req.application.attic.isDevelopment || req.application.attic.isTesting else {
+            throw Abort(.notFound)
+        }
+        guard step != "unlock" else { return }
+        let token = await req.application.setupToken.token
+        guard let token, req.cookies[Self.cookieName]?.string == Self.proof(token, key: req.application.identity.signingKeyData) else {
+            throw Abort.redirect(to: "/setup/unlock")
+        }
+    }
+
+    // MARK: Pages
+
+    struct StepLink: Encodable {
+        var id: String
+        var name: String
+        var number: String
+        var state: String
+    }
+
+    struct Context: Encodable {
+        var title: String
+        var step: String
+        var number: String
+        var total = "11"
+        var heading: String
+        var lede: String
+        var serverName: String
+        var version: String
+        var steps: [StepLink]
+        var error: String?
+        var settings: ServerSettings
+        var timeZones: [String] = []
+        var report: SystemCheck.Report?
+        var totpSecret: String?
+        var totpURL: String?
+        var ownerExists = false
+        var events: [CloudflareProvisioner.Event] = []
+        var invites: [Invite] = []
+        var endpoints: [Endpoint] = []
+        var lanAddress: String?
+        var form: [String: String] = [:]
+    }
+
+    struct Invite: Encodable, Sendable {
+        var name: String
+        var username: String
+        var code: String
+        var link: String
+    }
+
+    struct Endpoint: Encodable {
+        var k: String
+        var v: String
+    }
+
+    static func number(_ index: Int) -> String { String(format: "%02d", index + 1) }
+
+    func context(_ req: Request, step id: String, error: String? = nil) async throws -> Context {
+        guard let index = Self.steps.firstIndex(where: { $0.id == id }) else { throw Abort(.notFound) }
+        let step = Self.steps[index]
+        let settings = try await req.settings.current()
+        let done = Set(settings.setupStepsDone)
+        var context = Context(
+            title: "\(step.name) – Attic setup",
+            step: step.id,
+            number: Self.number(index),
+            heading: step.heading,
+            lede: step.lede,
+            serverName: settings.name,
+            version: req.attic.version,
+            steps: Self.steps.enumerated().map { offset, item in
+                StepLink(id: item.id, name: item.name, number: Self.number(offset),
+                         state: item.id == id ? "current" : done.contains(item.id) ? "done" : "todo")
+            },
+            error: error,
+            settings: settings,
+        )
+        switch id {
+        case "unlock":
+            context.timeZones = TimeZone.knownTimeZoneIdentifiers.sorted()
+        case "system-check":
+            let report = await SystemCheck.run(config: req.attic, helpers: req.application.helpers.states())
+            context.report = report
+            context.lede = report.summary
+        case "home-network":
+            context.lanAddress = SetupLifecycle.lanAddress()
+        case "owner-account":
+            context.ownerExists = try await UserRecord.query(on: req.db).filter(\.$role == .owner).first() != nil
+            let secret = req.method == .POST ? ((try? req.content.get(String.self, at: "totpSecret")) ?? TOTP.makeSecret()) : TOTP.makeSecret()
+            context.form["totpSecret"] = secret
+            context.totpSecret = secret.chunked(4)
+            context.totpURL = TOTP.provisioningURL(secret: secret, account: "owner", issuer: "Attic \(settings.name)")
+        case "public-address":
+            context.events = await req.application.setupEvents.all()
+            if let cloudflare = settings.cloudflare {
+                context.lede = "Attic created a tunnel and one public address: https://\(cloudflare.hostname)."
+            } else if let remote = settings.remoteURL {
+                context.lede = "Away from home, apps reach Attic at \(remote)."
+            } else {
+                context.lede = "Attic stays home-only. You can turn on remote access later in the admin console."
+            }
+        case "invite":
+            context.invites = await req.application.setupEvents.invites()
+        case "complete":
+            let users = try await UserRecord.query(on: req.db).count()
+            context.lede = "Setup is done. \(users) \(users == 1 ? "account is" : "accounts are") ready."
+            context.endpoints = [
+                Endpoint(k: "At home", v: settings.lanURL ?? "Not set"),
+                Endpoint(k: "Away from home", v: settings.remoteURL ?? "Home only"),
+                Endpoint(k: "Share links", v: settings.publicLinksEnabled ? "On" : "Off"),
+                Endpoint(k: "MCP for assistants", v: settings.mcpEnabled ? "\(settings.publicBaseURL?.absoluteString ?? "")/mcp" : "Off"),
+            ]
+        default:
+            break
+        }
+        return context
+    }
+
+    @Sendable
+    func show(req: Request) async throws -> Response {
+        let step = req.parameters.get("step") ?? "unlock"
+        try await self.guardAccess(req, step: step)
+        return try await self.render(req, step: step)
+    }
+
+    func render(_ req: Request, step: String, error: String? = nil, status: HTTPStatus = .ok) async throws -> Response {
+        let context = try await self.context(req, step: step, error: error)
+        let response = try await req.view.render("setup", context).encodeResponse(status: status, for: req)
+        response.headers.replaceOrAdd(name: .cacheControl, value: "no-store")
+        return response
+    }
+
+    // MARK: Forms
+
+    @Sendable
+    func submit(req: Request) async throws -> Response {
+        let step = req.parameters.get("step") ?? "unlock"
+        try await self.guardAccess(req, step: step)
+        do {
+            let next = try await self.save(step, req: req)
+            if step != "unlock" {
+                _ = try await req.settings.update { if !$0.setupStepsDone.contains(step) { $0.setupStepsDone.append(step) } }
+            }
+            return next
+        } catch let error as AtticError {
+            return try await self.render(req, step: step, error: error.reason, status: .badRequest)
+        } catch let error as CloudflareAPI.Failure {
+            return try await self.render(req, step: step, error: "Cloudflare: \(error.description)", status: .badRequest)
+        }
+    }
+
+    func next(after step: String) -> String {
+        guard let index = Self.steps.firstIndex(where: { $0.id == step }), index + 1 < Self.steps.count else { return "/setup/complete" }
+        return "/setup/\(Self.steps[index + 1].id)"
+    }
+
+    struct Fields: Content {
+        var token: String?
+        var name: String?
+        var timeZone: String?
+        var quotaGB: String?
+        var versions: Int?
+        var trashDays: Int?
+        var mode: String?
+        var hostname: String?
+        var port: Int?
+        var proxyURL: String?
+        var displayName: String?
+        var username: String?
+        var email: String?
+        var password: String?
+        var code: String?
+        var totpSecret: String?
+        var apiToken: String?
+        var authKey: String?
+        var smtpHost: String?
+        var smtpPort: Int?
+        var smtpUser: String?
+        var smtpPassword: String?
+        var smtpFrom: String?
+        var skip: String?
+        var links: String?
+        var linkDays: Int?
+        var mcp: String?
+        var people: String?
+    }
+
+    func save(_ step: String, req: Request) async throws -> Response {
+        // Steps with nothing to fill in post an empty form.
+        let fields = (try? req.content.decode(Fields.self)) ?? Fields()
+        let next = req.redirect(to: self.next(after: step))
+        switch step {
+        case "unlock":
+            let limiter = req.application.linkPasswordLimiter
+            let key = "setup:\(req.clientIP)"
+            try await limiter.check(key)
+            guard let token = fields.token, await req.application.setupToken.verify(token) else {
+                await limiter.recordFailure(key)
+                throw AtticError(.notAuthenticated, "That setup token isn't right. Copy it from the container log: docker logs attic")
+            }
+            let name = (fields.name ?? "").trimmingCharacters(in: .whitespaces)
+            _ = try await req.settings.update {
+                if !name.isEmpty { $0.name = String(name.prefix(60)) }
+                if let zone = fields.timeZone, TimeZone(identifier: zone) != nil { $0.timeZone = zone }
+                if !$0.setupStepsDone.contains("unlock") { $0.setupStepsDone.append("unlock") }
+            }
+            let issued = await req.application.setupToken.issue()
+            next.cookies[Self.cookieName] = HTTPCookies.Value(
+                string: Self.proof(issued, key: req.application.identity.signingKeyData),
+                maxAge: Int(SetupToken.lifetime), path: "/setup", isHTTPOnly: true, sameSite: .strict,
+            )
+            return next
+
+        case "system-check":
+            let report = await SystemCheck.run(config: req.attic, helpers: req.application.helpers.states())
+            guard report.canContinue else { throw AtticError(.badRequest, "Fix the failed checks, then choose Check again.") }
+            return next
+
+        case "storage":
+            let quota = (fields.quotaGB ?? "").trimmingCharacters(in: .whitespaces)
+            _ = try await req.settings.update {
+                $0.defaultQuotaBytes = Double(quota).map { Int64($0 * 1_000_000_000) }
+                $0.versionsToKeep = min(max(fields.versions ?? 10, 0), 100)
+                $0.trashDays = min(max(fields.trashDays ?? 30, 1), 365)
+            }
+            return next
+
+        case "home-network":
+            let port = fields.port ?? 443
+            let url: String
+            switch fields.mode {
+            case "domain":
+                guard let host = fields.hostname?.trimmingCharacters(in: .whitespaces), host.contains(".") else {
+                    throw AtticError(.badRequest, "Enter the name on your domain, like attic.yourdomain.com.")
+                }
+                url = "https://\(host)"
+            case "own-proxy":
+                guard let proxy = fields.proxyURL, let parsed = URL(string: proxy), parsed.scheme == "https" else {
+                    throw AtticError(.badRequest, "Enter the HTTPS address your proxy serves Attic at.")
+                }
+                url = parsed.absoluteString
+            default:
+                url = port == 443 ? "https://attic.local" : "https://attic.local:\(port)"
+            }
+            _ = try await req.settings.update {
+                $0.homeNetworkMode = ServerSettings.HomeNetworkMode(rawValue: fields.mode ?? "attic-local") ?? .atticLocal
+                $0.httpsPort = port
+                $0.lanURL = url
+            }
+            try? await req.application.syncHelpers()
+            return next
+
+        case "owner-account":
+            if try await UserRecord.query(on: req.db).filter(\.$role == .owner).first() != nil { return next }
+            // The key comes back from the form it was shown on; only someone past the
+            // setup token can post here.
+            guard let secret = fields.totpSecret, let code = fields.code, TOTP.verify(code, secret: secret) else {
+                throw AtticError(.badRequest, "That two-factor code isn't right. Add the key to your authenticator app, then enter the code it shows.")
+            }
+            let owner = try await req.accounts.createOwner(
+                username: fields.username ?? "",
+                displayName: (fields.displayName ?? "").isEmpty ? (fields.username ?? "") : fields.displayName!,
+                email: (fields.email ?? "").isEmpty ? nil : fields.email,
+                password: fields.password ?? "",
+            )
+            owner.totpSecret = try req.application.identity.seal(secret)
+            try await owner.update(on: req.db)
+            await req.accounts.audit(user: owner, action: "owner_created", detail: "setup", ip: req.clientIP)
+            return next
+
+        case "remote-access":
+            await req.application.setupEvents.reset()
+            switch fields.mode {
+            case "cloudflare":
+                guard let token = fields.apiToken, !token.isEmpty, let host = fields.hostname?.lowercased(), host.contains(".") else {
+                    throw AtticError(.badRequest, "Paste a Cloudflare API token and the public address, like attic.yourdomain.com.")
+                }
+                var provisioner = CloudflareProvisioner(app: req.application, api: CloudflareAPI(token: token, client: req.client))
+                do {
+                    let cloudflare = try await provisioner.provision(hostname: host)
+                    _ = try await req.settings.update {
+                        $0.cloudflare = cloudflare
+                        $0.tailscale = nil
+                        $0.remoteURL = "https://\(host)"
+                    }
+                    try? await req.application.syncHelpers()
+                    _ = await provisioner.verify(hostname: host)
+                } catch {
+                    await req.application.setupEvents.add(provisioner.events)
+                    throw error
+                }
+                await req.application.setupEvents.add(provisioner.events)
+            case "tailscale":
+                guard let key = fields.authKey, key.hasPrefix("tskey-"), let host = fields.hostname, host.contains(".") else {
+                    throw AtticError(.badRequest, "Paste a Tailscale auth key (tskey-…) and the machine's full name, like attic.tail1234.ts.net.")
+                }
+                _ = try await req.settings.update {
+                    $0.tailscale = .init(sealedAuthKey: try req.application.identity.seal(key), hostname: String(host.split(separator: ".").first ?? "attic"),
+                                         tailnetName: host.split(separator: ".").dropFirst().joined(separator: "."))
+                    $0.cloudflare = nil
+                    $0.remoteURL = "https://\(host)"
+                }
+                try? await req.application.syncHelpers()
+                let result = try? await Helpers.tailscale(["up", "--authkey=\(key)", "--hostname=\(host.split(separator: ".").first ?? "attic")"], config: req.attic)
+                await req.application.setupEvents.add([.init(time: "", area: "tailscale", text: result == nil ? "couldn't reach tailscaled" : "connected", ok: result != nil)])
+            case "own-proxy":
+                guard let proxy = fields.proxyURL, let url = URL(string: proxy), url.scheme == "https" else {
+                    throw AtticError(.badRequest, "Enter the HTTPS address your proxy serves Attic at.")
+                }
+                _ = try await req.settings.update {
+                    $0.remoteURL = url.absoluteString
+                    $0.cloudflare = nil
+                    $0.tailscale = nil
+                }
+            default:
+                _ = try await req.settings.update {
+                    $0.remoteURL = nil
+                    $0.cloudflare = nil
+                    $0.tailscale = nil
+                }
+                try? await req.application.syncHelpers()
+            }
+            return next
+
+        case "public-address":
+            return next
+
+        case "email":
+            if fields.skip != nil || (fields.smtpHost ?? "").isEmpty {
+                _ = try await req.settings.update { $0.smtp = nil }
+                return next
+            }
+            guard let host = fields.smtpHost, let from = fields.smtpFrom, from.contains("@") else {
+                throw AtticError(.badRequest, "Enter the mail server and the address mail comes from.")
+            }
+            let sealed = try fields.smtpPassword.flatMap { $0.isEmpty ? nil : try req.application.identity.seal($0) }
+            _ = try await req.settings.update {
+                $0.smtp = .init(host: host, port: fields.smtpPort ?? 587, username: fields.smtpUser ?? "", sealedPassword: sealed, from: from, useTLS: true)
+            }
+            return next
+
+        case "features":
+            _ = try await req.settings.update {
+                $0.publicLinksEnabled = fields.links == "on"
+                $0.defaultLinkExpiryDays = min(max(fields.linkDays ?? 30, 1), $0.maxLinkExpiryDays == 0 ? 3650 : $0.maxLinkExpiryDays)
+                $0.mcpEnabled = fields.mcp == "on"
+            }
+            return next
+
+        case "invite":
+            let lines = (fields.people ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if lines.isEmpty { return next }
+            let base = try await req.settings.current().publicBaseURL ?? URL(string: "https://attic.local")!
+            for line in lines {
+                let parts = line.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                let display = parts[0]
+                let username = parts.count > 1 ? parts[1] : display.lowercased().split(separator: " ").first.map(String.init) ?? display.lowercased()
+                let (user, code) = try await req.accounts.createUser(AdminCreateUserRequest(username: username, displayName: display))
+                await req.application.setupEvents.addInvite(Invite(
+                    name: user.displayName, username: user.username, code: code,
+                    link: InviteLink(server: base, code: code).url.absoluteString,
+                ))
+            }
+            // Stay on the page so the codes can be copied.
+            return req.redirect(to: "/setup/invite")
+
+        case "complete":
+            _ = try await req.settings.update {
+                $0.setupComplete = true
+                if !$0.setupStepsDone.contains("complete") { $0.setupStepsDone.append("complete") }
+            }
+            await req.application.setupToken.clear()
+            await req.application.setupEvents.reset()
+            let response = req.redirect(to: "/login?next=/admin")
+            response.cookies[Self.cookieName] = HTTPCookies.Value(string: "", expires: Date(timeIntervalSince1970: 0), path: "/setup")
+            return response
+
+        default:
+            throw Abort(.notFound)
+        }
+    }
+
+    /// "Download settings backup": the settings with secrets still sealed, for a reinstall.
+    @Sendable
+    func settingsBackup(req: Request) async throws -> Response {
+        try await self.guardAccess(req, step: "complete")
+        let settings = try await req.settings.current()
+        let response = Response(status: .ok)
+        try response.content.encode(settings, as: .json)
+        response.headers.replaceOrAdd(name: .contentDisposition, value: "attachment; filename=\"attic-settings.json\"")
+        return response
+    }
+}
+
+/// What the Cloudflare and invite steps did, shown on the next page.
+actor SetupEvents {
+    private var events: [CloudflareProvisioner.Event] = []
+    private var invited: [SetupController.Invite] = []
+
+    func add(_ new: [CloudflareProvisioner.Event]) { self.events += new }
+    func all() -> [CloudflareProvisioner.Event] { self.events }
+    func addInvite(_ invite: SetupController.Invite) { self.invited.append(invite) }
+    func invites() -> [SetupController.Invite] { self.invited }
+
+    func reset() {
+        self.events = []
+    }
+}
+
+extension Application {
+    private struct SetupEventsKey: StorageKey {
+        typealias Value = SetupEvents
+    }
+
+    var setupEvents: SetupEvents {
+        if let events = self.storage[SetupEventsKey.self] { return events }
+        let events = SetupEvents()
+        self.storage[SetupEventsKey.self] = events
+        return events
+    }
+}
+
+extension String {
+    /// `ABCDEFGH` → `ABCD EFGH`, for reading a key aloud or typing it.
+    func chunked(_ size: Int) -> String {
+        stride(from: 0, to: self.count, by: size).map { offset -> String in
+            let start = self.index(self.startIndex, offsetBy: offset)
+            let end = self.index(start, offsetBy: size, limitedBy: self.endIndex) ?? self.endIndex
+            return String(self[start ..< end])
+        }.joined(separator: " ")
+    }
+}

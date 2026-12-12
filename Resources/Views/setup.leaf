@@ -1,0 +1,153 @@
+#extend("base"):
+#export("body"):
+<div class="setup">
+  <aside class="setup-rail">
+    <div class="brand"><span class="mark"></span>attic <span class="tag">SETUP</span></div>
+    <div class="rail-title">SERVER SETUP</div>
+    <ol class="rail">
+      #for(s in steps):
+      <li class="#(s.state)"><span class="num">#if(s.state == "done"):✓#else:#(s.number)#endif</span>#(s.name)</li>
+      #endfor
+    </ol>
+    <div class="rail-foot">v#(version)</div>
+  </aside>
+  <main class="setup-main">
+    <div class="setup-top"><span class="crumb">setup / #(step)</span><span class="saved">Progress saved · #(number) / #(total)</span></div>
+    <div class="eyebrow">STEP #(number)</div>
+    <h1>#(heading)</h1>
+    #if(lede != ""):<p class="lede">#(lede)</p>#endif
+    #if(error):<p class="error">#(error)</p>#endif
+
+    <form method="post" action="/setup/#(step)" class="setup-form">
+
+    #if(step == "unlock"):
+      <pre class="log">attic  | Attic #(version) is running in setup mode
+attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
+      <label class="field">Setup token<input name="token" placeholder="ATTC-7K4Q-92XF-M3LD" autocomplete="off" autofocus required></label>
+      <p class="hint">Find it in the container log: <code>docker logs attic</code></p>
+      <label class="field">Server name<input name="name" value="#(settings.name)" maxlength="60"></label>
+      <p class="hint">Shown in the apps and on share pages.</p>
+      <label class="field">Time zone
+        <select name="timeZone">
+          #for(zone in timeZones):<option #if(zone == settings.timeZone):selected#endif>#(zone)</option>#endfor
+        </select>
+      </label>
+      <p class="hint">Setup is only reachable from your local network. HTTPS is turned on in step 04, before any password is created.</p>
+      <div class="setup-actions"><span></span><button class="primary" type="submit">Unlock and continue →</button></div>
+    #endif
+
+    #if(step == "system-check"):
+      <div class="platform"><strong>#(report.platform)</strong><span>#(report.platformDetail)</span><span class="pill">#(report.passed) passed · #(report.attention) attention</span></div>
+      <ul class="checks">
+        #for(c in report.checks):
+        <li class="check #(c.status)">
+          <span class="icon">#(c.icon)</span>
+          <div><strong>#(c.title)</strong> <small>#(c.meta)</small><p>#(c.detail)</p>
+          #if(c.fix):<div class="fix"><code>#(c.fix)</code><button type="button" data-copy="#(c.fix)">Copy</button></div><p class="hint">#(c.fixHelp)</p>#endif
+          </div>
+        </li>
+        #endfor
+      </ul>
+      <div class="setup-actions"><a class="button" href="/setup/unlock">← Back</a><span><a class="button" href="/setup/system-check">Check again</a> <button class="primary" type="submit" #if(!report.canContinue):disabled#endif>Continue →</button></span></div>
+    #endif
+
+    #if(step == "storage"):
+      <label class="field">Default quota per person (GB)<input name="quotaGB" inputmode="decimal" value="200" placeholder="No limit"></label>
+      <p class="hint">Leave empty for no limit. You can set each person's quota later.</p>
+      <label class="field">Versions kept per file<input name="versions" type="number" min="0" max="100" value="#(settings.versionsToKeep)"></label>
+      <label class="field">Days in the trash<input name="trashDays" type="number" min="1" max="365" value="#(settings.trashDays)"></label>
+      <div class="setup-actions"><a class="button" href="/setup/system-check">← Back</a><button class="primary" type="submit">Continue →</button></div>
+    #endif
+
+    #if(step == "home-network"):
+      #if(lanAddress):<p>Attic found your server at <strong>#(lanAddress)</strong> and will announce it on your network.</p>#endif
+      <label class="option"><input type="radio" name="mode" value="attic-local" checked><span><strong>attic.local</strong> <em>Default</em><small>Found automatically on your network. No domain or DNS setup needed. The apps trust Attic's own certificate; browsers need a one-time trust profile.</small></span></label>
+      <label class="field inline">HTTPS port<input name="port" type="number" value="#(settings.httpsPort)"></label>
+      <p class="hint">If your NAS already uses 443 (Synology DSM does), pick 8443. Every link then includes it.</p>
+      <label class="option"><input type="radio" name="mode" value="domain"><span><strong>A name on your domain</strong><small>Resolved to this server at home, with a Let's Encrypt certificate. Browsers need no profile.</small></span></label>
+      <label class="field">Name<input name="hostname" placeholder="attic.yourdomain.com"></label>
+      <label class="option"><input type="radio" name="mode" value="own-proxy"><span><strong>My reverse proxy handles HTTPS</strong><small>Pass Host, X-Forwarded-For and X-Forwarded-Proto to Attic's port #(settings.httpsPort).</small></span></label>
+      <label class="field">Proxy address<input name="proxyURL" placeholder="https://files.example.com"></label>
+      <div class="setup-actions"><a class="button" href="/setup/storage">← Back</a><button class="primary" type="submit">Turn on HTTPS and continue →</button></div>
+    #endif
+
+    #if(step == "owner-account"):
+      #if(ownerExists):
+      <p>The owner account is created. Continue to remote access.</p>
+      #else:
+      <label class="field">Full name<input name="displayName" autocomplete="name" required></label>
+      <label class="field">Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
+      <label class="field">Email<input name="email" type="email" autocomplete="email" placeholder="Optional"></label>
+      <label class="field">Password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
+      <div class="totp">
+        <strong>Two-factor sign-in</strong>
+        <p class="hint">Add this key to any authenticator app (on a phone, <a href="#(totpURL)">open it directly</a>), then enter the 6-digit code it shows.</p>
+        <code class="key">#(totpSecret)</code>
+        <input type="hidden" name="totpSecret" value="#(form.totpSecret)">
+        <label class="field">6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required></label>
+      </div>
+      #endif
+      <div class="setup-actions"><a class="button" href="/setup/home-network">← Back</a><button class="primary" type="submit">#if(ownerExists):Continue#else:Create account#endif →</button></div>
+    #endif
+
+    #if(step == "remote-access"):
+      <label class="option"><input type="radio" name="mode" value="home" checked><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network.</small></span></label>
+      <label class="option"><input type="radio" name="mode" value="cloudflare"><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests every path from the internet. The admin console and setup stay home-only.</small></span></label>
+      <label class="field">Cloudflare API token<input name="apiToken" type="password" autocomplete="off" placeholder="Tunnel · Edit, DNS · Edit, Zone · Read"></label>
+      <label class="field">Public address<input name="hostname" placeholder="attic.smithfamily.net"></label>
+      <label class="option"><input type="radio" name="mode" value="tailscale"><span><strong>Tailscale</strong><small>Only devices on your tailnet can reach Attic. Share links stay home-only.</small></span></label>
+      <label class="field">Tailscale auth key<input name="authKey" type="password" autocomplete="off" placeholder="tskey-auth-…"></label>
+      <label class="option"><input type="radio" name="mode" value="own-proxy"><span><strong>Own proxy</strong><small>You already publish Attic another way.</small></span></label>
+      <label class="field">Public HTTPS address<input name="proxyURL" placeholder="https://files.example.com"></label>
+      <div class="setup-actions"><a class="button" href="/setup/owner-account">← Back</a><button class="primary" type="submit">Continue →</button></div>
+    #endif
+
+    #if(step == "public-address"):
+      #if(count(events) > 0):
+      <pre class="log">#for(e in events):#(e.time)  #(e.area)  #(e.text)#if(!e.ok):  ✗#endif
+#endfor</pre>
+      #endif
+      <div class="setup-actions"><a class="button" href="/setup/remote-access">← Back</a><button class="primary" type="submit">Continue →</button></div>
+    #endif
+
+    #if(step == "email"):
+      <label class="field">Mail server<input name="smtpHost" placeholder="smtp.fastmail.com"></label>
+      <label class="field inline">Port<input name="smtpPort" type="number" value="587"></label>
+      <label class="field">Username<input name="smtpUser" autocomplete="off"></label>
+      <label class="field">Password<input name="smtpPassword" type="password" autocomplete="off"></label>
+      <label class="field">From address<input name="smtpFrom" type="email" placeholder="attic@yourdomain.com"></label>
+      <div class="setup-actions"><a class="button" href="/setup/public-address">← Back</a><span><button class="button" name="skip" value="1" formnovalidate>Skip</button> <button class="primary" type="submit">Continue →</button></span></div>
+    #endif
+
+    #if(step == "features"):
+      <label class="option"><input type="checkbox" name="links" #if(settings.publicLinksEnabled):checked#endif><span><strong>Share links</strong><small>Anyone with a link can open what it points to. Links expire after the default below.</small></span></label>
+      <label class="field inline">Default link expiry (days)<input name="linkDays" type="number" min="1" value="#(settings.defaultLinkExpiryDays)"></label>
+      <label class="option"><input type="checkbox" name="mcp" #if(settings.mcpEnabled):checked#endif><span><strong>AI assistants (MCP)</strong><small>People can connect Claude and other assistants to their own files. Each assistant asks for permission first and shows in their devices.</small></span></label>
+      <div class="setup-actions"><a class="button" href="/setup/email">← Back</a><button class="primary" type="submit">Continue →</button></div>
+    #endif
+
+    #if(step == "invite"):
+      #if(count(invites) > 0):
+      <table class="invites"><thead><tr><th>Person</th><th>Code</th><th>Link</th></tr></thead><tbody>
+        #for(i in invites):<tr><td>#(i.name) <small>#(i.username)</small></td><td><code>#(i.code)</code></td><td><button type="button" data-copy="#(i.link)">Copy Link</button></td></tr>#endfor
+      </tbody></table>
+      <p class="hint">Send each person their link. Opening it in Attic fills in the server; they choose their own password.</p>
+      #endif
+      <label class="field">One person per line: name, then username<textarea name="people" rows="4" placeholder="Jordan Smith, jordan&#10;Riley Smith, riley"></textarea></label>
+      <div class="setup-actions"><a class="button" href="/setup/features">← Back</a><span><button class="button" type="submit">Create invitations</button> <a class="button primary" href="/setup/complete">Continue →</a></span></div>
+    #endif
+
+    #if(step == "complete"):
+      <table class="endpoints"><tbody>#for(e in endpoints):<tr><th>#(e.k)</th><td>#(e.v)</td></tr>#endfor</tbody></table>
+      <div class="apps">
+        <div><strong>Attic for Mac</strong><small>Finder integration</small></div>
+        <div><strong>iPhone and iPad</strong><small>Files app integration</small></div>
+      </div>
+      <div class="setup-actions"><a class="button" href="/setup/settings.json">Download settings backup</a><button class="primary" type="submit">Open admin console →</button></div>
+    #endif
+
+    </form>
+  </main>
+</div>
+#endexport
+#endextend
