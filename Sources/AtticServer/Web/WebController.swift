@@ -13,6 +13,7 @@ struct WebController: RouteCollection {
         routes.get("browse", ":itemID", use: self.browse)
         routes.get("item", ":itemID", use: self.browse)
         routes.get("download", ":itemID", use: self.download)
+        routes.get("view", ":itemID", use: self.view)
         routes.get("search", use: self.search)
         routes.get("links", use: self.links)
         routes.get("trash", use: self.trash)
@@ -230,7 +231,7 @@ struct WebController: RouteCollection {
         let crumbs = try await Self.crumbs(for: dto, userID: context.userID, req: req)
 
         if dto.kind != .folder {
-            return try await FileDetail.render(dto, crumbs: crumbs, user: user, context: context, req: req)
+            return try await FileDetail.render(dto, record: item, crumbs: crumbs, user: user, context: context, req: req)
         }
         var children: [ItemDTO] = []
         var cursor: String?
@@ -272,6 +273,16 @@ struct WebController: RouteCollection {
             return try await Web.stream(req.store.versionPath(id, version), name: item.name, inline: false, req: req)
         }
         return try await Web.stream(req.store.path(of: item), name: item.name, inline: false, req: req)
+    }
+
+    /// The file itself for the preview on its page: shown, never downloaded.
+    @Sendable
+    func view(req: Request) async throws -> Response {
+        let context = try Web.requireUser(req)
+        guard let id = req.parameters.get("itemID", as: UUID.self) else { throw Abort(.notFound) }
+        let (item, _) = try await req.store.item(id, for: context.userID)
+        guard item.kind == .file else { throw Abort(.badRequest) }
+        return try await Web.stream(req.store.path(of: item), name: item.name, inline: true, req: req)
     }
 
     @Sendable
@@ -419,11 +430,12 @@ enum FileDetail {
         var user: Web.ShellUser
         var crumbs: [Web.Crumb]
         var item: Item
+        var preview: FilePreview
         var links: [Link]
         var versions: [Version]
     }
 
-    static func render(_ dto: ItemDTO, crumbs: [Web.Crumb], user: UserDTO, context: AuthContext, req: Request) async throws -> Response {
+    static func render(_ dto: ItemDTO, record: ItemRecord, crumbs: [Web.Crumb], user: UserDTO, context: AuthContext, req: Request) async throws -> Response {
         let settings = try await req.settings.current()
         let links = try await ShareLinkRecord.query(on: req.db)
             .filter(\.$itemID == dto.id)
@@ -444,6 +456,18 @@ enum FileDetail {
                 canRename: dto.capabilities.canRename,
                 canDelete: dto.capabilities.canDelete,
                 canWrite: dto.capabilities.canWrite,
+            ),
+            preview: FilePreview.make(
+                name: dto.name,
+                size: dto.size,
+                createdAt: dto.createdAt,
+                modifiedAt: dto.modifiedAt,
+                contentHash: dto.contentHash,
+                path: req.store.path(of: record),
+                inlineHref: "/view/\(dto.id.uuidString)",
+                downloadHref: "/download/\(dto.id.uuidString)",
+                timeZone: settings.timeZone,
+                extra: versions.isEmpty ? [] : [FilePreview.Detail(label: "Versions", value: "\(versions.count + 1)")],
             ),
             links: req.sharing.dtos(links).map { Link(id: $0.id, url: $0.url.absoluteString, summary: WebController.linkSummary($0)) },
             versions: versions.map { Version(number: $0.contentVersion, date: Web.date($0.createdAt, timeZone: settings.timeZone), size: Web.size($0.size)) },

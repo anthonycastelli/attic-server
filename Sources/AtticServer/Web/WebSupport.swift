@@ -58,6 +58,8 @@ enum Web {
         case .video: return "🎞️"
         case .audio: return "🎵"
         case .pdf: return "📕"
+        case .text: return "📝"
+        case .archive: return "🗜️"
         default: return "📄"
         }
     }
@@ -69,7 +71,10 @@ enum Web {
         case .video: return "\(ext) video"
         case .audio: return "\(ext) audio"
         case .pdf: return "PDF document"
-        default: return ext.isEmpty ? "Document" : "\(ext) file"
+        case .text: return ext == "TXT" ? "Plain text" : "\(ext) text"
+        case .document: return "\(ext) document"
+        case .archive: return "\(ext) archive"
+        case nil: return ext.isEmpty ? "Document" : "\(ext) file"
         }
     }
 
@@ -94,7 +99,16 @@ enum Web {
         response.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
         if inline {
             // Shared files are someone else's content: never let them run as a page here.
-            response.headers.replaceOrAdd(name: "Content-Security-Policy", value: "sandbox; default-src 'none'; img-src 'self'; media-src 'self'")
+            // A PDF can't be sandboxed (browsers then refuse to draw it), but it still gets no
+            // scripts, plugins or outside requests, and only this site may frame it.
+            let isPDF = FileType.of(name) == .pdf
+            response.headers.replaceOrAdd(
+                name: "Content-Security-Policy",
+                value: isPDF
+                    ? "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+                    : "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; frame-ancestors 'self'",
+            )
+            response.headers.replaceOrAdd(name: "Cache-Control", value: "private, no-cache")
         }
         return response
     }

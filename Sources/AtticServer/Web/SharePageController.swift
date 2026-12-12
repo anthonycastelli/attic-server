@@ -163,8 +163,7 @@ struct SharePageController: RouteCollection {
         var isFolder: Bool
         var summary: String
         var items: [Row]
-        var preview: String
-        var inlineHref: String?
+        var preview: FilePreview?
         var icon: String
         var sharedBy: String
         var sharedAt: String
@@ -222,8 +221,7 @@ struct SharePageController: RouteCollection {
             isFolder: item.kind == .folder,
             summary: "",
             items: [],
-            preview: "none",
-            inlineHref: nil,
+            preview: nil,
             icon: Web.icon(item.kind, name: item.name),
             sharedBy: sharer?.displayName ?? "",
             sharedAt: Web.day(link.createdAt ?? Date()),
@@ -251,12 +249,20 @@ struct SharePageController: RouteCollection {
             if link.allowDownload {
                 context.downloadHref = itemID == rootID ? "/files/\(token)/download" : "/files/\(token)/download/\(itemID.uuidString)"
             }
-            switch FileType.of(item.name) {
-            case .image: context.preview = "image"
-            case .video: context.preview = "video"
-            default: context.preview = "none"
-            }
-            if context.preview != "none" { context.inlineHref = "/files/\(token)/view/\(itemID.uuidString)" }
+            var extra = [FilePreview.Detail(label: "Access", value: context.access)]
+            if let expires = context.expires { extra.append(FilePreview.Detail(label: "Link expires", value: expires)) }
+            context.preview = try await FilePreview.make(
+                name: item.name,
+                size: item.size,
+                createdAt: item.createdAt,
+                modifiedAt: item.modifiedAt,
+                contentHash: item.contentHash,
+                path: req.store.path(of: item),
+                inlineHref: "/files/\(token)/view/\(itemID.uuidString)",
+                downloadHref: context.downloadHref,
+                timeZone: zone,
+                extra: extra,
+            )
         }
         let response: Response = try await req.view.render("share", context).encodeResponse(for: req)
         response.headers.replaceOrAdd(name: "Referrer-Policy", value: "no-referrer")

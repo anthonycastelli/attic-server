@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/attic.css">
   <script src="/attic.js" defer></script>
+  <script src="/attic-player.js" defer></script>
 </head>
 <body>
 #import("body")

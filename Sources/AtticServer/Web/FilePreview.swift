@@ -1,0 +1,112 @@
+import Foundation
+import Vapor
+
+/// What a file's page shows: a preview the browser can draw, and the file's details.
+/// Used by the signed-in file page and by share links.
+struct FilePreview: Encodable {
+    /// image, video, audio, pdf, text or none. The page falls back to the placeholder
+    /// when the browser can't draw the file after all (HEIC in Chrome, MKV, ...).
+    var kind: String
+    var name: String
+    var ext: String
+    var kindLabel: String
+    var size: String
+    var inlineHref: String?
+    var downloadHref: String?
+    var text: String?
+    var textTruncated: Bool
+    var details: [Detail]
+
+    struct Detail: Encodable {
+        var label: String
+        var value: String
+        var mono = false
+        /// Filled in by the page once the browser has loaded the file: "dimensions" or "duration".
+        var probe: String?
+    }
+
+    /// The most text shown in the page; longer files show the start and a note.
+    static let textLimit = 256 * 1024
+
+    static func make(
+        name: String,
+        size: Int64,
+        createdAt: Date,
+        modifiedAt: Date,
+        contentHash: String?,
+        path: String,
+        inlineHref: String,
+        downloadHref: String?,
+        timeZone: String?,
+        extra: [Detail] = [],
+    ) -> FilePreview {
+        let ext = (name as NSString).pathExtension.lowercased()
+        var kind: String
+        switch FileType.of(name) {
+        case .image: kind = "image"
+        case .video: kind = "video"
+        case .audio: kind = "audio"
+        case .pdf: kind = "pdf"
+        case .text: kind = "text"
+        case .document, .archive: kind = "none"
+        case nil: kind = "unknown"
+        }
+
+        var text: String?
+        var truncated = false
+        if kind == "text" || kind == "unknown" {
+            if let (body, more) = Self.readText(path) {
+                text = body
+                truncated = more
+                kind = "text"
+            } else {
+                kind = "none"
+            }
+        }
+
+        var details = [
+            Detail(label: "Kind", value: Web.kindDescription(name)),
+            Detail(label: "Size", value: size < 1024 ? Web.size(size) : "\(Web.size(size)) (\(size.formatted(.number)) bytes)"),
+        ]
+        if kind == "image" || kind == "video" { details.append(Detail(label: "Dimensions", value: "", probe: "dimensions")) }
+        if kind == "audio" || kind == "video" { details.append(Detail(label: "Duration", value: "", probe: "duration")) }
+        if kind == "text", let text, !truncated {
+            let lines = text.isEmpty ? 0 : text.split(separator: "\n", omittingEmptySubsequences: false).count
+            details.append(Detail(label: "Lines", value: lines.formatted(.number)))
+        }
+        details += [
+            Detail(label: "Created", value: Web.date(createdAt, timeZone: timeZone)),
+            Detail(label: "Modified", value: Web.date(modifiedAt, timeZone: timeZone)),
+            Detail(label: "Format", value: HTTPMediaType.fileExtension(ext)?.serialize() ?? "application/octet-stream", mono: true),
+        ]
+        if let contentHash { details.append(Detail(label: "SHA-256", value: contentHash, mono: true)) }
+        details += extra
+
+        return FilePreview(
+            kind: kind,
+            name: name,
+            ext: ext.isEmpty ? "FILE" : String(ext.uppercased().prefix(4)),
+            kindLabel: Web.kindDescription(name),
+            size: Web.size(size),
+            inlineHref: kind == "none" ? nil : inlineHref,
+            downloadHref: downloadHref,
+            text: text,
+            textTruncated: truncated,
+            details: details,
+        )
+    }
+
+    /// The start of a file as text, or nil when it looks binary.
+    static func readText(_ path: String) -> (String, Bool)? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: self.textLimit + 1) else { return ("", false) }
+        if data.prefix(8192).contains(0) { return nil }
+        let truncated = data.count > self.textLimit
+        var body = data.prefix(self.textLimit)
+        // Cut at the last line break so a long file doesn't end mid-line (or mid-character).
+        if truncated, let end = body.lastIndex(of: UInt8(ascii: "\n")) { body = body[..<end] }
+        guard let string = String(data: body, encoding: .utf8) ?? (truncated ? String(decoding: body, as: UTF8.self) : nil) else { return nil }
+        return (string, truncated)
+    }
+}

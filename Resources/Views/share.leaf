@@ -6,7 +6,6 @@
     <span class="crumbs">#for(crumb in crumbs):<span>/</span><a href="#(crumb.href)">#(crumb.name)</a>#endfor<span>/</span><strong>#(name)</strong></span>
     <span class="grow" style="flex:1"></span>
     #if(expires):<span class="small muted">expires #(expires)</span>#endif
-    #if(downloadHref):<a class="button primary" href="#(downloadHref)">Download</a>#endif
   </header>
   #if(isFolder):
     <p class="muted small" style="margin-bottom:8px">#(summary)</p>
@@ -24,20 +23,16 @@
       </tbody>
     </table>
   #else:
-    <div class="details">
-      <div class="preview">
-        #if(preview == "image"):<img src="#(inlineHref)" alt="#(name)">#endif
-        #if(preview == "video"):<video src="#(inlineHref)" controls playsinline></video>#endif
-        #if(preview == "none"):<div class="muted" style="padding:40px;text-align:center"><div style="font-size:48px">#(icon)</div>#(name)</div>#endif
-      </div>
-      <aside>
-        <div class="brand" style="margin-bottom:12px"><span class="badge">#(sharedBy)</span><span class="small muted">Shared #(sharedAt)</span></div>
-        <dl>
-          <dt>Type</dt><dd>#(kind)</dd>
-          <dt>Size</dt><dd>#(size)</dd>
-          <dt>Modified</dt><dd>#(modified)</dd>
-          <dt>Access</dt><dd>#(access)</dd>
-        </dl>
+    <div class="viewer">
+      #extend("preview")
+      <aside class="file-card">
+        <div class="file-title">
+          <h1>#(preview.name)</h1>
+          <p class="muted small">Shared by #(sharedBy) · #(sharedAt)</p>
+        </div>
+        #if(preview.downloadHref):<a class="button primary wide" href="#(preview.downloadHref)">Download · #(preview.size)</a>#else:<p class="notice small">View only: the owner turned off downloads for this link.</p>#endif
+        <h2>Details</h2>
+        #extend("file-details")
       </aside>
     </div>
   #endif
