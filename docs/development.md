@@ -51,7 +51,7 @@ provisioning is tested with a fake API client; nothing in the tests reaches the 
 
 `.github/workflows/server.yml` tests the server and AtticAPI on Linux, then builds and pushes the
 image to GitHub Packages as `latest`, its commit, and the version you give. Nothing runs on push:
-start it from the Actions tab (Server › Run workflow), or with
+start it from the Actions tab (Test and Publish the Server › Run workflow), or with
 
 ```bash
 gh workflow run server.yml -R anthonycastelli/attic-server -f version=0.1.0
