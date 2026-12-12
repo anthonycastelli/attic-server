@@ -59,15 +59,23 @@ struct SetupLifecycle: LifecycleHandler {
     func didBootAsync(_ app: Application) async throws {
         guard try await app.isInSetupMode(), !app.attic.isTesting else { return }
         let token = await app.setupToken.issue()
-        let address = "http://\(Self.lanAddress() ?? "attic.local"):\(app.attic.httpPort)/setup"
+        // In a container the interfaces are Docker's own, so the address would be one no
+        // one else can reach: name the host instead.
+        let host = Self.isInContainer ? "<this computer's address>" : (Self.lanAddress() ?? "attic.local")
+        let address = "http://\(host):\(app.attic.httpPort)/setup"
         for line in [
             "Attic \(app.attic.version) is running in setup mode",
-            "Continue at \(address)",
+            "Continue at \(address)" + (Self.isInContainer ? ", using the port you published for 8080" : ""),
             "Setup token: \(token)",
             "The token expires in 24 hours",
         ] {
             app.logger.notice("\(line)")
         }
+    }
+
+    static var isInContainer: Bool {
+        FileManager.default.fileExists(atPath: "/.dockerenv")
+            || FileManager.default.fileExists(atPath: "/run/.containerenv")
     }
 
     /// The first private IPv4 address, for the log line.
