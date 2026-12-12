@@ -100,6 +100,36 @@ struct Accounts {
     }
 
     /// A new invite code for a user who lost theirs, or a password reset by an admin.
+    /// An admin sets someone else's password, for when they've forgotten it. Clears any
+    /// unused invite (an invited person becomes active) and, by default, signs out every
+    /// device so only the new password works.
+    func setPassword(of user: UserRecord, to password: String, signOutDevices: Bool, by admin: UserRecord, ip: String?) async throws {
+        guard user.id != admin.id else {
+            throw AtticError(.forbidden, "Change your own password from Account.")
+        }
+        if user.role == .owner, admin.role != .owner {
+            throw AtticError(.forbidden, "Only the owner can change the owner's password.")
+        }
+        if user.role == .admin, admin.role != .owner {
+            throw AtticError(.forbidden, "Only the owner can change an admin's password.")
+        }
+        try Self.checkPasswordStrength(password)
+        user.passwordHash = try await self.hashPassword(password)
+        user.inviteCodeHash = nil
+        user.inviteExpiresAt = nil
+        if user.status == .invited { user.status = .active }
+        try await user.update(on: self.db)
+        if signOutDevices {
+            try await DeviceRecord.query(on: self.db)
+                .filter(\.$user.$id == user.requireID())
+                .filter(\.$revokedAt == nil)
+                .set(\.$revokedAt, to: Date())
+                .update()
+        }
+        await self.audit(user: admin, action: "password_set_by_admin",
+                         detail: user.username + (signOutDevices ? " (devices signed out)" : ""), ip: ip)
+    }
+
     func resetInvite(_ user: UserRecord) async throws -> String {
         let code = RandomToken.inviteCode()
         user.inviteCodeHash = RandomToken.hash(code)

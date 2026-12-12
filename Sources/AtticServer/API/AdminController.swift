@@ -11,6 +11,7 @@ struct AdminController: RouteCollection {
         admin.patch("users", ":userID", use: self.updateUser)
         admin.delete("users", ":userID", use: self.deleteUser)
         admin.post("users", ":userID", "invite", use: self.resetInvite)
+        admin.post("users", ":userID", "password", use: self.setPassword)
         admin.get("storage", use: self.storage)
         admin.get("links", use: self.links)
         admin.delete("links", ":linkID", use: self.revokeLink)
@@ -107,6 +108,16 @@ struct AdminController: RouteCollection {
         try await req.store.deleteUser(user)
         await req.accounts.audit(user: context.user, action: "user_deleted", detail: user.username, ip: req.clientIP)
         return .noContent
+    }
+
+    @Sendable
+    func setPassword(req: Request) async throws -> UserDTO {
+        let context = try req.requireAdmin()
+        let body = try req.content.decode(AdminSetPasswordRequest.self)
+        guard let user = try await UserRecord.find(Self.userID(req), on: req.db) else { throw AtticError.notFound("User") }
+        try await req.accounts.setPassword(of: user, to: body.password, signOutDevices: body.signOutDevices,
+                                           by: context.user, ip: req.clientIP)
+        return try await req.accounts.userDTO(user)
     }
 
     struct InviteResponse: Content {
