@@ -6,8 +6,10 @@ struct HelpersTests {
 
     @Test func caddyServesAtticLocalWithItsOwnAuthority() {
         let file = Helpers.caddyfile(settings: ServerSettings(), config: self.config)
-        // The server's own .local name is always covered, so the NAS's name works.
-        #expect(file.contains("attic.local, localhost, \(SetupLifecycle.localName())"))
+        // The server's own .local name is always covered, so the NAS's name works. (In a
+        // container with its own hostname, that name falls back to attic.local.)
+        #expect(file.contains("attic.local, localhost"))
+        #expect(file.contains(SetupLifecycle.localName()))
         #expect(file.contains("tls internal"))
         #expect(file.contains("https_port 443"))
         #expect(file.contains("reverse_proxy 127.0.0.1:8080"))
