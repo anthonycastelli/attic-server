@@ -17,8 +17,8 @@ enum Helpers {
         if let lan = settings.lanBaseURL?.host(), !hosts.contains(lan) {
             hosts.append(lan)
         }
-        // Caddy listens on ATTIC_HTTPS_PORT: 443 with host networking, or 8443 when the
-        // NAS's own interface has 443 or Docker maps the port.
+        // Caddy listens on the port the wizard chose (443, or 8443 when the NAS's own
+        // interface has 443), unless ATTIC_HTTPS_PORT sets it for Docker port mapping.
         let siteAddresses = hosts.joined(separator: ", ")
         let tls: String =
             switch settings.homeNetworkMode {
@@ -28,7 +28,7 @@ enum Helpers {
         return """
         {
         \tadmin off
-        \thttps_port \(config.httpsPort)
+        \thttps_port \(config.httpsPort ?? settings.httpsPort)
         \thttp_port 8081
         \tstorage file_system \(config.helpersPath)/caddy
         \tauto_https disable_redirects
@@ -62,6 +62,9 @@ enum Helpers {
         cloudflareToken: String?,
     ) throws -> HelperSpec? {
         guard settings.homeNetworkMode != .ownProxy else { return nil }
+        // Not before the wizard picks a port: Caddy holding 443 would make the wizard think
+        // the NAS's own interface has it.
+        guard settings.setupComplete || settings.setupStepsDone.contains("home-network") else { return nil }
         let path = config.helpersPath + "/Caddyfile"
         try self.caddyfile(settings: settings, config: config).write(toFile: path, atomically: true, encoding: .utf8)
         var environment: [String: String] = ["HOME": config.helpersPath]

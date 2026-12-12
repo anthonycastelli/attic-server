@@ -2,13 +2,14 @@
 
 ## What to back up
 
-Your files are plain files in `ATTIC_DATA`: back them up with your NAS's own tools
-(Hyper Backup, rsync, snapshots).
+Your files are plain files in Attic's folder: back it up with your NAS's own tools
+(Hyper Backup, rsync, snapshots), hidden `.attic` folder included.
 
-The index in `ATTIC_SYSTEM` holds what isn't in the files themselves: accounts, sharing,
-links, version history and activity. Attic backs it up every night to
-`ATTIC_SYSTEM/backups` and keeps the last seven. Include that folder in your NAS backups
-too, along with the `settings.json` the setup wizard offered.
+The index holds what isn't in the files themselves: accounts, sharing, links, version
+history and activity. It lives in `.attic/system` inside that folder (or in the folder
+mounted at `/system`, if you gave it one). Attic backs it up every night to its `backups`
+folder and keeps the last seven, so a backup of Attic's folder covers it. Keep the
+`settings.json` the setup wizard offered with your backups too.
 
 ## The `attic` command
 
@@ -29,6 +30,6 @@ To restore, stop the server but keep a shell in the image:
 
 ```bash
 docker compose stop attic
-docker compose run --rm attic restore /system/backups/<file>.sqlite --yes
+docker compose run --rm attic restore /data/.attic/system/backups/<file>.sqlite --yes
 docker compose start attic
 ```

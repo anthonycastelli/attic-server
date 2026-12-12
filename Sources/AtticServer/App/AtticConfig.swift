@@ -6,7 +6,8 @@ import Vapor
 public struct AtticConfig: Sendable {
     /// Where users' files live (`/data` in the container).
     public var dataPath: String
-    /// Where the index, logs and backups live (`/system`, ideally on NVMe).
+    /// Where the index, logs and backups live: `/system` when a folder is mounted there
+    /// (ideally on an SSD), else a hidden folder beside the files.
     public var systemPath: String
     /// The NAS folders mounted at `/data` and `/system`, which a container can't see for
     /// itself: the compose file passes them in so the wizard can name the real folders.
@@ -15,9 +16,10 @@ public struct AtticConfig: Sendable {
     /// Port Vapor listens on for plain HTTP: the setup wizard and Caddy's upstream.
     public var httpPort: Int
     public var httpHost: String
-    /// Port the built-in Caddy listens on for HTTPS. 443 with host networking, or 8443
-    /// when the NAS's own interface already has 443 (or with Docker port mapping).
-    public var httpsPort: Int
+    /// Port the built-in Caddy listens on for HTTPS when `ATTIC_HTTPS_PORT` sets it, as with
+    /// Docker port mapping. Otherwise it's the one the wizard chose (`ServerSettings.httpsPort`):
+    /// 443, or 8443 when the NAS's own interface already has 443.
+    public var httpsPort: Int?
     /// `--dev`: fakes for every outside dependency, an in-memory database and seeded data.
     public var isDevelopment: Bool
     /// Tests: in-memory database, no background jobs.
@@ -35,7 +37,7 @@ public struct AtticConfig: Sendable {
         systemPath: String,
         httpPort: Int = 8080,
         httpHost: String = "0.0.0.0",
-        httpsPort: Int = 8443,
+        httpsPort: Int? = nil,
         isDevelopment: Bool = false,
         isTesting: Bool = false,
         watcherEnabled: Bool = true,
@@ -85,18 +87,37 @@ public struct AtticConfig: Sendable {
                 helpersEnabled: false,
             )
         }
+        let dataPath = env["ATTIC_DATA_PATH"] ?? "/data"
+        let dataHostPath = hostPath("ATTIC_DATA_HOST_PATH")
+        let system = self.systemFolder(
+            explicit: env["ATTIC_SYSTEM_PATH"], dataPath: dataPath, dataHostPath: dataHostPath,
+            systemHostPath: hostPath("ATTIC_SYSTEM_HOST_PATH"), isMounted: DiskIO.isMountPoint("/system"),
+        )
         return AtticConfig(
-            dataPath: env["ATTIC_DATA_PATH"] ?? "/data",
-            systemPath: env["ATTIC_SYSTEM_PATH"] ?? "/system",
+            dataPath: dataPath,
+            systemPath: system.path,
             httpPort: Int(env["ATTIC_HTTP_PORT"] ?? "") ?? 8080,
             httpHost: env["ATTIC_HTTP_HOST"] ?? "0.0.0.0",
-            httpsPort: Int(env["ATTIC_HTTPS_PORT"] ?? "") ?? 8443,
+            httpsPort: Int(env["ATTIC_HTTPS_PORT"] ?? ""),
             watcherEnabled: flag("ATTIC_WATCHER", default: true),
             helpersEnabled: flag("ATTIC_HELPERS", default: true),
-            dataHostPath: hostPath("ATTIC_DATA_HOST_PATH"),
-            systemHostPath: hostPath("ATTIC_SYSTEM_HOST_PATH"),
+            dataHostPath: dataHostPath,
+            systemHostPath: system.hostPath,
         )
     }
+
+    /// Where the system folder lives, and its NAS path if known. `ATTIC_SYSTEM_PATH` wins;
+    /// then a folder mounted at `/system`; else `.attic/system` inside the files folder, so
+    /// an install needs only the one folder.
+    static func systemFolder(
+        explicit: String?, dataPath: String, dataHostPath: String?, systemHostPath: String?, isMounted: Bool,
+    ) -> (path: String, hostPath: String?) {
+        if let explicit, !explicit.isEmpty { return (explicit, systemHostPath) }
+        if isMounted { return ("/system", systemHostPath) }
+        return (dataPath + Self.nestedSystemFolder, dataHostPath.map { $0 + Self.nestedSystemFolder })
+    }
+
+    static let nestedSystemFolder = "/.attic/system"
 
     // MARK: - Paths
 

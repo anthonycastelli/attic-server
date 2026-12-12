@@ -97,4 +97,43 @@ enum DiskIO {
     static func exists(_ path: String) -> Bool {
         self.stat(path) != nil
     }
+
+    /// Whether something is mounted at `path`, as a Docker volume or bind mount is. Only
+    /// Linux can tell; elsewhere nothing is.
+    static func isMountPoint(_ path: String) -> Bool {
+        #if os(Linux)
+            guard let table = try? String(contentsOfFile: "/proc/self/mountinfo", encoding: .utf8) else { return false }
+            return self.mountPoints(inMountInfo: table).contains(path)
+        #else
+            return false
+        #endif
+    }
+
+    /// The mount points listed in `/proc/self/mountinfo`: the fifth field of each line,
+    /// with the kernel's octal escapes (`\040` for a space) undone.
+    static func mountPoints(inMountInfo table: String) -> Set<String> {
+        var points = Set<String>()
+        for line in table.split(separator: "\n") {
+            let fields = line.split(separator: " ", omittingEmptySubsequences: true)
+            guard fields.count > 4 else { continue }
+            points.insert(self.unescapeMountField(String(fields[4])))
+        }
+        return points
+    }
+
+    private static func unescapeMountField(_ field: String) -> String {
+        guard field.contains("\\") else { return field }
+        var bytes: [UInt8] = []
+        var utf8 = Array(field.utf8)[...]
+        while let byte = utf8.popFirst() {
+            if byte == UInt8(ascii: "\\"), utf8.count >= 3,
+               let value = UInt8(String(decoding: utf8.prefix(3), as: UTF8.self), radix: 8) {
+                bytes.append(value)
+                utf8 = utf8.dropFirst(3)
+            } else {
+                bytes.append(byte)
+            }
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
 }

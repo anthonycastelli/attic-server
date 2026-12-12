@@ -82,7 +82,7 @@ struct BackupCommand: AsyncCommand {
     func run(using context: CommandContext, signature: Signature) async throws {
         let path = try await Backup.run(context.application, to: signature.to)
         context.console.print("Backed up the index to \(path)")
-        context.console.print("Your files themselves are under \(context.application.attic.dataPath); back that folder up with the NAS's own tools.")
+        context.console.print("Your files themselves are under \(context.application.attic.dataDisplayPath); back that folder up with the NAS's own tools.")
     }
 }
 

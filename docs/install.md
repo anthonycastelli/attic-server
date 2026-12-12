@@ -1,41 +1,53 @@
 # Install
 
-Attic runs as one container. Files live as normal files in a folder you choose, so they
+Attic runs as one container with one folder. Files live in it as normal files, so they
 stay readable over SMB and in your NAS's own file manager.
 
-## 1. Pick two folders
+## 1. Pick a folder
 
-| Variable | Holds | Put it on |
-| --- | --- | --- |
-| `ATTIC_DATA` | Everyone's files, at `users/<username>/…` and `shared/<folder>/…` | Your main storage (an HDD array is fine) |
-| `ATTIC_SYSTEM` | The index (SQLite), version history, uploads in progress, backups | An SSD share if you have one |
+Make a shared folder for Attic, such as `Attic` on your main volume. Everyone's files go
+in it, at `users/<username>/…` and `shared/<folder>/…`, along with a hidden `.attic` folder
+for the index, version history and trash. That's the only thing to choose:
 
-The container runs as `ATTIC_UID:ATTIC_GID` (default `1000:1000`). Use the user and group
-your NAS accounts share, so files Attic writes stay editable over SMB.
+- Attic runs as the user who owns the folder, so files it writes stay editable over SMB.
+  Make the folder as the NAS user your family's accounts share files with.
+- The setup wizard picks the HTTPS port: 443, or 8443 if your NAS's own web interface
+  already uses 443 (Synology DSM does).
 
 ## 2. Start the container
 
-Copy [`deploy/compose.yml`](../deploy/compose.yml), set the two folders, then:
-
 ```bash
-docker compose up -d
+docker run -d --name attic --network host --restart unless-stopped \
+  -v /volume1/Attic:/data -e ATTIC_DATA_HOST_PATH=/volume1/Attic \
+  ghcr.io/anthonycastelli/attic
 docker logs attic        # shows the setup token and the address to open
 ```
 
+Use your folder's path in both places. `ATTIC_DATA_HOST_PATH` only lets the wizard show
+where your files are; leave it out and everything still works. Prefer Compose? Copy
+[`deploy/compose.yml`](../deploy/compose.yml), set `ATTIC_DATA`, and `docker compose up -d`.
+
 Attic uses host networking so it can announce `attic.local` over Bonjour. On Docker
-Desktop, use the `ports:` block in the compose file instead.
+Desktop, map ports instead (`-p 8080:8080 -p 443:8443 -e ATTIC_HTTPS_PORT=8443`).
+
+### Optional settings
+
+| Setting | Does |
+| --- | --- |
+| `-v /volume2/AtticSystem:/system` | Keeps the index on a separate (SSD) folder instead of inside `.attic` |
+| `ATTIC_UID`, `ATTIC_GID` | Runs as this user and group instead of the folder's owner |
+| `ATTIC_HTTPS_PORT` | Serves HTTPS on this port inside the container, for port mapping |
 
 ### Synology DSM
 
-DSM's own web interface already uses port 443. Set `ATTIC_HTTPS_PORT: 8443` in the compose
-file. Make the two folders as shared folders first (for example `Attic` on the volume and
-`AtticSystem` on an SSD volume) and run the container as a user in the `users` group.
+In Container Manager, open Registry, download `ghcr.io/anthonycastelli/attic`, then create
+a container from it: turn on "Use the same network as Docker Host" and map your `Attic`
+shared folder to `/data`. Attic picks 8443 for HTTPS because DSM has 443.
 
 ### Unraid
 
-Point `ATTIC_DATA` at a user share such as `/mnt/user/Attic` and `ATTIC_SYSTEM` at a cache
-pool path such as `/mnt/cache/appdata/attic`. Unraid's default `nobody:users` is
-`99:100`, so set `ATTIC_UID=99` and `ATTIC_GID=100`.
+Map a user share such as `/mnt/user/Attic` to `/data`. To keep the index on the cache
+pool, also map `/mnt/cache/appdata/attic` to `/system`.
 
 ### Any Linux box
 
@@ -48,9 +60,9 @@ Open `http://<server-ip>:8080`. The wizard only answers on your home network, an
 the one-time setup token from the log (it lasts 24 hours; restart the container for a new
 one). It then walks through:
 
-1. **System check**: the data folder, extended attributes, free space and file watches.
+1. **System check**: the files and system folders, extended attributes, free space and file watches.
 2. **Storage**: the default quota per person, versions kept per file and days in the trash.
-3. **Home network**: the server's name and its address at home.
+3. **Home network**: the server's address at home and its HTTPS port.
 4. **Owner account**: username, password and an authenticator code.
 5. **Remote access**: home only, Cloudflare Tunnel, Tailscale, or your own proxy. See
    [Remote access](remote-access.md).

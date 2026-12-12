@@ -66,11 +66,13 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
     #if(step == "home-network"):
       #if(lanAddress):<p>Attic found your server at <strong>#(lanAddress)</strong> and will announce it on your network.</p>#endif
       <label class="option"><input type="radio" name="mode" value="attic-local" checked><span><strong>attic.local</strong> <em>Default</em><small>Found automatically on your network. No domain or DNS setup needed. The apps trust Attic's own certificate; browsers need a one-time trust profile.</small></span></label>
-      <label class="field inline">HTTPS port<input name="port" type="number" value="#(settings.httpsPort)"></label>
-      <p class="hint">If your NAS already uses 443 (Synology DSM does), pick 8443. Every link then includes it.</p>
+      <label class="field inline">HTTPS port<input name="port" type="number" value="#(port.port)" #if(port.reason == "fixed"):readonly#endif></label>
+      #if(port.reason == "taken"):<p class="hint">Your NAS's own web interface already uses 443, so Attic picked 8443. Every link includes it.</p>
+      #elseif(port.reason == "fixed"):<p class="hint">Set by <code>ATTIC_HTTPS_PORT</code> in the container's settings.</p>
+      #else:<p class="hint">443 keeps links short. If your NAS's web interface needs 443 later, pick 8443.</p>#endif
       <label class="option"><input type="radio" name="mode" value="domain"><span><strong>A name on your domain</strong><small>Resolved to this server at home, with a Let's Encrypt certificate. Browsers need no profile.</small></span></label>
       <label class="field">Name<input type="text" name="hostname" placeholder="attic.yourdomain.com"></label>
-      <label class="option"><input type="radio" name="mode" value="own-proxy"><span><strong>My reverse proxy handles HTTPS</strong><small>Pass Host, X-Forwarded-For and X-Forwarded-Proto to Attic's port #(settings.httpsPort).</small></span></label>
+      <label class="option"><input type="radio" name="mode" value="own-proxy"><span><strong>My reverse proxy handles HTTPS</strong><small>Pass Host, X-Forwarded-For and X-Forwarded-Proto to Attic's port #(port.port).</small></span></label>
       <label class="field">Proxy address<input type="text" name="proxyURL" placeholder="https://files.example.com"></label>
       <div class="setup-actions"><a class="button" href="/setup/storage">← Back</a><button class="primary" type="submit">Turn on HTTPS and continue →</button></div>
     #endif

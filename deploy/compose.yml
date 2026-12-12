@@ -1,30 +1,32 @@
-# Attic: copy this file, set the two paths, then `docker compose up -d` and open
-# http://<server-ip>:8080 to run the setup wizard. The setup token is in `docker logs attic`.
+# Attic: copy this file, then `docker compose up -d` and open http://<server-ip>:8080 to
+# run the setup wizard. The setup token is in `docker logs attic`.
+#
+# The one setting is where files live (ATTIC_DATA). Attic runs as that folder's owner and
+# keeps its index in a hidden .attic folder inside it; the wizard picks the HTTPS port.
 services:
   attic:
     image: ghcr.io/anthonycastelli/attic:latest
     container_name: attic
     restart: unless-stopped
-    # Run as a user in the group your NAS accounts share, so files stay editable over SMB.
-    user: "${ATTIC_UID:-1000}:${ATTIC_GID:-1000}"
     # host networking lets Attic announce attic.local with Bonjour (mDNS). On Docker
     # Desktop, use the ports below instead.
     network_mode: host
     # ports:
     #   - "8080:8080"
-    #   - "${ATTIC_HTTPS_PORT:-443}:8443"   # and set ATTIC_HTTPS_PORT: 8443 below
+    #   - "443:8443"                 # and set ATTIC_HTTPS_PORT: 8443 below
     volumes:
-      # 1. Where files live (an HDD array share).
       - ${ATTIC_DATA:-/volume1/Attic}:/data
-      # 2. Where the index lives (an SSD share if you have one).
-      - ${ATTIC_SYSTEM:-/volume1/AtticSystem}:/system
+      # Optional: keep the index on an SSD share instead.
+      # - /volume2/AtticSystem:/system
     environment:
       TZ: ${TZ:-UTC}
-      # The same two folders, so the setup wizard can show where your files are.
+      # Lets the setup wizard show where your files are on the NAS.
       ATTIC_DATA_HOST_PATH: ${ATTIC_DATA:-/volume1/Attic}
-      ATTIC_SYSTEM_HOST_PATH: ${ATTIC_SYSTEM:-/volume1/AtticSystem}
-      # 443, or 8443 if your NAS's own web interface already uses 443 (Synology DSM does).
-      ATTIC_HTTPS_PORT: ${ATTIC_HTTPS_PORT:-443}
+      # Optional overrides; Attic works them out on its own:
+      # ATTIC_UID: 1000              # run as this user instead of the folder's owner
+      # ATTIC_GID: 1000
+      # ATTIC_HTTPS_PORT: 8443       # serve HTTPS here instead of the wizard's choice
+      # ATTIC_SYSTEM_HOST_PATH: /volume2/AtticSystem
 
   # Power users: run Tailscale as its own container instead of the built-in helper.
   tailscale:
@@ -38,4 +40,4 @@ services:
       TS_STATE_DIR: /var/lib/tailscale
       TS_USERSPACE: "true"
     volumes:
-      - ${ATTIC_SYSTEM:-/volume1/AtticSystem}/tailscale-container:/var/lib/tailscale
+      - ${ATTIC_DATA:-/volume1/Attic}/.attic/tailscale-container:/var/lib/tailscale

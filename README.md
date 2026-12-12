@@ -44,10 +44,17 @@ git clone https://github.com/anthonycastelli/attic-app.git Apple
 
 ## Install (about 15 minutes)
 
-1. Copy [`deploy/compose.yml`](deploy/compose.yml) and set two paths: where files live
-   (`ATTIC_DATA`) and where the index lives (`ATTIC_SYSTEM`, an SSD share if you have one).
-2. `docker compose up -d`, then open `http://<server-ip>:8080`.
-3. The setup wizard takes over. The one-time setup token is in `docker logs attic`.
+1. Start the container with the folder your files should live in:
+
+   ```bash
+   docker run -d --name attic --network host --restart unless-stopped \
+     -v /volume1/Attic:/data -e ATTIC_DATA_HOST_PATH=/volume1/Attic \
+     ghcr.io/anthonycastelli/attic
+   ```
+
+   Or use [`deploy/compose.yml`](deploy/compose.yml). Attic runs as the folder's owner, keeps
+   its index inside it, and finds a free HTTPS port; there's nothing else to set.
+2. Open `http://<server-ip>:8080`. The one-time setup token is in `docker logs attic`.
 
 The full guide, with Synology and Unraid notes, is in [docs/install.md](docs/install.md).
 

@@ -98,6 +98,7 @@ struct SetupController: RouteCollection {
         var lanAddress: String?
         var form: [String: String] = [:]
         var folders: [Folder] = []
+        var port: HTTPSPort.Suggestion?
     }
 
     /// A folder Attic keeps things in, named as it is on the NAS.
@@ -157,6 +158,10 @@ struct SetupController: RouteCollection {
             ]
         case "home-network":
             context.lanAddress = SetupLifecycle.lanAddress()
+            context.port = await HTTPSPort.suggestion(
+                config: req.attic, settings: settings,
+                isInUse: { await HTTPSPort.isListening(port: $0, on: req.eventLoop) },
+            )
         case "owner-account":
             context.ownerExists = try await UserRecord.query(on: req.db).filter(\.$role == .owner).first() != nil
             let secret = req.method == .POST ? ((try? req.content.get(String.self, at: "totpSecret")) ?? TOTP.makeSecret()) : TOTP.makeSecret()
@@ -300,7 +305,8 @@ struct SetupController: RouteCollection {
             return next
 
         case "home-network":
-            let port = fields.port ?? 443
+            // ATTIC_HTTPS_PORT is where Caddy listens whatever the form says.
+            let port = req.attic.httpsPort ?? fields.port ?? 443
             let url: String
             switch fields.mode {
             case "domain":
@@ -320,6 +326,8 @@ struct SetupController: RouteCollection {
                 $0.homeNetworkMode = ServerSettings.HomeNetworkMode(rawValue: fields.mode ?? "attic-local") ?? .atticLocal
                 $0.httpsPort = port
                 $0.lanURL = url
+                // Marked here rather than after the step, so the helpers below start Caddy.
+                if !$0.setupStepsDone.contains("home-network") { $0.setupStepsDone.append("home-network") }
             }
             try? await req.application.syncHelpers()
             return next

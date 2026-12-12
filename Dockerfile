@@ -42,20 +42,20 @@ COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 RUN setcap cap_net_bind_service=+ep /usr/bin/caddy
 COPY --from=build /staging/attic /usr/local/bin/attic
 COPY --from=build /staging/Resources /opt/attic/Resources
+# Starts Attic as the owner of the files folder (see the script).
+COPY Server/deploy/attic-start.sh /usr/local/bin/attic-start
 
-# Ubuntu 24.04 images come with an "ubuntu" user on UID 1000; Attic takes that UID.
-RUN (userdel --remove ubuntu 2>/dev/null || true) \
-    && useradd --system --uid 1000 --user-group --home-dir /system attic \
-    && mkdir -p /data /system && chown attic:attic /data /system
+# Ubuntu 24.04 images come with an "ubuntu" user on UID 1000; nothing needs it.
+RUN (userdel --remove ubuntu 2>/dev/null || true) && mkdir -p /data
 
+# One folder is all an install needs: the index lives in /data/.attic/system unless a
+# separate folder is mounted at /system. The HTTPS port is found by the setup wizard
+# (443, or 8443 when the NAS uses 443); ATTIC_HTTPS_PORT still sets it for port mapping.
 ENV ATTIC_RESOURCES=/opt/attic/Resources \
-    ATTIC_DATA_PATH=/data \
-    ATTIC_SYSTEM_PATH=/system \
-    ATTIC_HTTPS_PORT=8443
-VOLUME ["/data", "/system"]
-# 8080: setup wizard and HTTP. 8443: HTTPS through the built-in Caddy.
-EXPOSE 8080 8443
-USER attic
+    ATTIC_DATA_PATH=/data
+VOLUME ["/data"]
+# 8080: setup wizard and HTTP. 443 or 8443: HTTPS through the built-in Caddy.
+EXPOSE 8080 443 8443
 HEALTHCHECK --interval=30s --timeout=5s CMD curl -fs http://127.0.0.1:8080/api/v1/health || exit 1
-ENTRYPOINT ["/usr/local/bin/attic"]
+ENTRYPOINT ["/usr/local/bin/attic-start"]
 CMD ["serve", "--env", "production"]

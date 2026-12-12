@@ -9,5 +9,6 @@
 **/.dev-stack
 **/*.xcodeproj
 Server/deploy
+!Server/deploy/attic-start.sh
 Server/docs
 Server/Tools
