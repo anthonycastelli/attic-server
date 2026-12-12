@@ -154,7 +154,7 @@ enum MCPTools {
             scope: .read, readOnly: true,
             properties: [
                 "query": ["type": "string", "description": "Words in the name"],
-                "type": ["type": "string", "description": "Optional: document, image, video, audio, archive, code or other"],
+                "type": ["type": "string", "description": "Optional: image, video, audio, pdf, document, text or archive"],
             ],
             required: ["query"],
             run: { call in
