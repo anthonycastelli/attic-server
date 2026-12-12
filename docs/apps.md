@@ -9,6 +9,10 @@ home it remembers the server's certificate, and it refuses a different one later
 Family members you invited open the invite link on their phone or Mac, which fills in the
 server and the invite code; they only choose a password.
 
+Once someone has connected Apple or Google in **Account › Sign-in methods**, the sign-in
+screen's **Sign in with Apple** and **Sign in with Google** buttons sign them straight in.
+See [Google and Apple sign-in](sign-in.md).
+
 ## Mac
 
 Attic appears in the Finder sidebar under Locations. Files download when opened and can be

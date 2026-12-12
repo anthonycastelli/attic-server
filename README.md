@@ -54,7 +54,7 @@ docker build -f Server/Dockerfile -t attic .
 | `Resources/Public/` | CSS and scripts |
 | `deploy/` | Compose files for production and local development |
 | `Tools/` | Dev stack scripts |
-| `docs/` | Install, remote access, apps, AI assistants, backups and development guides |
+| `docs/` | Install, remote access, apps, Google and Apple sign-in, AI assistants, backups and development guides |
 
 ## License
 
