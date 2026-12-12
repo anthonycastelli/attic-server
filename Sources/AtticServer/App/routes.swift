@@ -9,4 +9,8 @@ func routes(_ app: Application) throws {
     try api.register(collection: SyncController())
     try api.register(collection: ShareController())
     try api.register(collection: AdminController())
+
+    try app.register(collection: WebController())
+    try app.register(collection: SharePageController())
+    try app.register(collection: AdminWebController())
 }

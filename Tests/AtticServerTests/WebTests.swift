@@ -1,0 +1,172 @@
+import AtticAPI
+@testable import AtticServer
+import Foundation
+import Testing
+import VaporTesting
+
+struct WebTests {
+    /// Signs in through the form and returns the session cookie.
+    func signIn(_ app: Application, password: String = "correct horse battery") async throws -> String {
+        var cookie = ""
+        try await app.testing().test(.POST, "login", beforeRequest: { req in
+            try req.content.encode(["username": "anthony", "password": password, "next": "/browse"], as: .urlEncodedForm)
+        }, afterResponse: { res in
+            #expect(res.status == .seeOther)
+            #expect(res.headers.first(name: .location) == "/browse")
+            cookie = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string ?? ""
+        })
+        return cookie
+    }
+
+    func cookieHeaders(_ cookie: String, web: Bool = false) -> HTTPHeaders {
+        var headers = HTTPHeaders()
+        headers.add(name: .cookie, value: "\(AuthenticateMiddleware.sessionCookie)=\(cookie)")
+        if web { headers.add(name: "X-Attic-Web", value: "1") }
+        return headers
+    }
+
+    @Test func signingInShowsTheFileBrowser() async throws {
+        try await withTestApp { app in
+            let client = try await TestClient.owner(app)
+            _ = try await client.folder("Documents")
+            let cookie = try await self.signIn(app)
+            #expect(!cookie.isEmpty)
+            try await app.testing().test(.GET, "browse", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("Documents"))
+                #expect(res.body.string.contains("My Attic"))
+            }
+            // Signed out, it asks to sign in.
+            try await app.testing().test(.GET, "browse") { res in
+                #expect(res.status == .seeOther)
+                #expect(res.headers.first(name: .location)?.hasPrefix("/login") == true)
+            }
+        }
+    }
+
+    @Test func aWrongPasswordShowsTheFormAgain() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            try await app.testing().test(.POST, "login", beforeRequest: { req in
+                try req.content.encode(["username": "anthony", "password": "nope nope nope"], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.status == .unauthorized)
+                #expect(res.body.string.contains("wrong"))
+            })
+        }
+    }
+
+    @Test func theSignInPageOnlyRedirectsWithinAttic() {
+        #expect(WebController.safeNext("https://evil.example") == "/browse")
+        #expect(WebController.safeNext("//evil.example") == "/browse")
+        #expect(WebController.safeNext("/browse/abc") == "/browse/abc")
+    }
+
+    @Test func cookieSignedChangesNeedTheWebHeader() async throws {
+        try await withTestApp { app in
+            let client = try await TestClient.owner(app)
+            let cookie = try await self.signIn(app)
+            let body = CreateFolderRequest(parentID: client.root, name: "Forged")
+            try await app.testing().test(.POST, Endpoint.items, headers: self.cookieHeaders(cookie), beforeRequest: { req in
+                try req.content.encode(body)
+            }, afterResponse: { res in
+                #expect(res.status == .unauthorized)
+            })
+            try await app.testing().test(.POST, Endpoint.items, headers: self.cookieHeaders(cookie, web: true), beforeRequest: { req in
+                try req.content.encode(body)
+            }, afterResponse: { res in
+                #expect(res.status == .created)
+            })
+        }
+    }
+
+    @Test func aPublicLinkShowsTheFileToAnyone() async throws {
+        try await withTestApp { app in
+            let client = try await TestClient.owner(app)
+            let folder = try await client.folder("Lake House 2026")
+            let photo = try await client.upload(Data("jpeg".utf8), name: "Lake sunset.jpg", in: folder.id)
+            let link: ShareLinkDTO = try await client.send(.POST, Endpoint.itemLinks(folder.id), body: ShareTests.publicLink, expect: .created)
+
+            try await app.testing().test(.GET, "files/\(link.token)") { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("Lake sunset.jpg"))
+            }
+            try await app.testing().test(.GET, "files/\(link.token)/download/\(photo.id.uuidString)") { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string == "jpeg")
+                #expect(res.headers.first(name: .contentDisposition)?.hasPrefix("attachment") == true)
+            }
+            // Something outside the link stays private.
+            let other = try await client.upload(Data("secret".utf8), name: "diary.txt")
+            try await app.testing().test(.GET, "files/\(link.token)/download/\(other.id.uuidString)") { res in
+                #expect(res.status == .notFound)
+            }
+            #expect(try await client.status(.DELETE, Endpoint.link(link.id)) == .noContent)
+            try await app.testing().test(.GET, "files/\(link.token)") { res in
+                #expect(res.status == .gone)
+            }
+        }
+    }
+
+    @Test func aPrivateLinkAsksForItsPassword() async throws {
+        try await withTestApp { app in
+            let client = try await TestClient.owner(app)
+            let file = try await client.upload(Data("plans".utf8), name: "plans.pdf")
+            let request = CreateShareLinkRequest(kind: .private, password: "boathouse", expiresInDays: nil, requireSignIn: false, allowDownload: true)
+            let link: ShareLinkDTO = try await client.send(.POST, Endpoint.itemLinks(file.id), body: request, expect: .created)
+
+            try await app.testing().test(.GET, "files/\(link.token)/download") { res in
+                #expect(res.status == .seeOther)
+            }
+            try await app.testing().test(.POST, "files/\(link.token)", beforeRequest: { req in
+                try req.content.encode(["password": "wrong one"], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.status == .unauthorized)
+            })
+            var proof = ""
+            try await app.testing().test(.POST, "files/\(link.token)", beforeRequest: { req in
+                try req.content.encode(["password": "boathouse"], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.status == .seeOther)
+                proof = res.headers.setCookie?[SharePageController.cookieName(link.token)]?.string ?? ""
+            })
+            var headers = HTTPHeaders()
+            headers.add(name: .cookie, value: "\(SharePageController.cookieName(link.token))=\(proof)")
+            try await app.testing().test(.GET, "files/\(link.token)/download", headers: headers) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string == "plans")
+            }
+        }
+    }
+
+    @Test func theAdminConsoleListsPeople() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            _ = try await TestClient.member(app, username: "riley")
+            let cookie = try await self.signIn(app)
+            // Test requests come from no address at all, so they don't count as home.
+            try await app.testing().test(.GET, "admin", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.status == .notFound)
+            }
+            try await app.settings.update { $0.remoteAdminAllowed = true }
+            try await app.testing().test(.GET, "admin", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("riley"))
+            }
+            for page in ["admin/storage", "admin/links", "admin/health"] {
+                try await app.testing().test(.GET, page, headers: self.cookieHeaders(cookie)) { res in
+                    #expect(res.status == .ok, "\(page)")
+                }
+            }
+        }
+    }
+
+    @Test func privateAddressesCountAsHome() {
+        for ip in ["192.168.1.40", "10.0.0.2", "172.20.1.1", "100.101.102.103", "127.0.0.1", "fd12::1"] {
+            #expect(Web.isPrivateAddress(ip), "\(ip)")
+        }
+        for ip in ["8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700::1"] {
+            #expect(!Web.isPrivateAddress(ip), "\(ip)")
+        }
+    }
+}

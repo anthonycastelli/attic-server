@@ -53,10 +53,19 @@ struct AuthenticateMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         if let bearer = request.headers.bearerAuthorization {
             request.authContext = try await self.context(fromAccessToken: bearer.token, request: request)
-        } else if let cookie = request.cookies[Self.sessionCookie]?.string {
+        } else if let cookie = request.cookies[Self.sessionCookie]?.string, Self.allowsCookie(request) {
             request.authContext = try await self.context(fromSession: cookie, request: request)
         }
         return try await next.respond(to: request)
+    }
+
+    /// The session cookie signs changes to the API only from Attic's own pages, which send
+    /// `X-Attic-Web`. Another site can make a browser send the cookie, but not that header.
+    static func allowsCookie(_ request: Request) -> Bool {
+        if request.method == .GET || request.method == .HEAD { return true }
+        let path = request.url.path
+        guard path.hasPrefix("/api/") || path.hasPrefix("/mcp") else { return true }
+        return request.headers.first(name: "X-Attic-Web") == "1"
     }
 
     private func context(fromAccessToken token: String, request: Request) async throws -> AuthContext {
