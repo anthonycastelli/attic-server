@@ -25,6 +25,14 @@ kept offline from the context menu. Right-click any item for Attic's actions:
 Choose which actions show in **Settings › Finder**. Admins also get **Settings › Admin** for
 people, storage and links.
 
+### Forgotten passwords
+
+There's no email reset. An admin sets a new password instead: **Set Password** beside the
+person in the web console's People page, Control-click them in **Settings › Admin** on a
+Mac, or swipe left on them in **Account › Admin** on iPhone. By default this signs out
+their devices. Admins can set members' passwords; only the owner can set an admin's.
+**Sign-In Code** is the other way: it gives the person a one-time code to choose their own.
+
 ## iPhone and iPad
 
 The app has four tabs: **Files**, **Shared** (shared folders and your links), **Activity**
