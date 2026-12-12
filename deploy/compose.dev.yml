@@ -22,16 +22,26 @@ services:
       ATTIC_DEV_ROOT: /dev-root
       ATTIC_HTTP_HOST: 0.0.0.0
       ATTIC_WATCHER: "true"
+    # Check often at first, so Samba can start as soon as the seed is ready.
+    healthcheck:
+      start_period: 60s
+      start_interval: 2s
 
   samba:
     image: ghcr.io/servercontainers/samba:latest
     container_name: attic-dev-samba
-    depends_on: [attic]
+    # Dev mode wipes and re-seeds the data folder on every start: wait for that.
+    depends_on:
+      attic:
+        condition: service_healthy
     ports:
       - "1445:445"
     volumes:
-      - ${ATTIC_DEV_ROOT:?Run Tools/dev-up.sh}/data/users/alex:/shares/attic
+      # The whole dev root, which is never deleted (a mount of the user folder would
+      # point at the one dev mode just removed).
+      - ${ATTIC_DEV_ROOT:?Run Tools/dev-up.sh}:/dev-root
     environment:
       ACCOUNT_alex: attic-dev-password
-      UID_alex: "1000"
-      SAMBA_VOLUME_CONFIG_attic: "[Attic]; path=/shares/attic; valid users = alex; guest ok = no; read only = no; browseable = yes"
+      # Same owner as the files Attic writes, so Samba can change them.
+      UID_alex: "${ATTIC_UID:-1000}"
+      SAMBA_VOLUME_CONFIG_attic: "[Attic]; path=/dev-root/data/users/alex; valid users = alex; guest ok = no; read only = no; browseable = yes"

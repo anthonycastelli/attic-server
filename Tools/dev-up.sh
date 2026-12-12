@@ -17,8 +17,6 @@ if [[ ! -f "$state/root" ]]; then
 fi
 export ATTIC_DEV_ROOT="$(cat "$state/root")"
 export ATTIC_UID="$(id -u)" ATTIC_GID="$(id -g)"
-# Samba needs the user's folder before Attic seeds it.
-mkdir -p "$ATTIC_DEV_ROOT/data/users/alex"
 
 docker compose -f "$server/deploy/compose.dev.yml" -p attic-dev up -d --build "$@"
 
