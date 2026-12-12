@@ -46,3 +46,14 @@ swift test
 
 The tests run against an in-memory index and a temporary data folder. Cloudflare
 provisioning is tested with a fake API client; nothing in the tests reaches the internet.
+
+## Continuous integration
+
+`.github/workflows/server.yml` tests the server and AtticAPI on Linux, then builds and pushes the
+image to GitHub Packages. AtticAPI is a private repo, and a workflow's own token can't read other
+repos, so the workflow checks it out with a read-only deploy key:
+
+1. Make a key pair: `ssh-keygen -t ed25519 -N "" -C attic-server-ci -f attic-api-ci`
+2. In attic-api › Settings › Deploy keys, add `attic-api-ci.pub` with write access off.
+3. In attic-server › Settings › Secrets and variables › Actions, add `attic-api-ci` (the private
+   key) as `ATTIC_API_DEPLOY_KEY`, then delete both files.
