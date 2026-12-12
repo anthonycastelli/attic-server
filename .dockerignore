@@ -1,0 +1,6 @@
+**/.build
+**/.swiftpm
+**/.git
+**/.attic-dev
+**/DerivedData
+Apple
