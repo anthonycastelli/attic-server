@@ -51,9 +51,22 @@ struct SystemCheck: Sendable {
         let writable = FileManager.default.createFile(atPath: probe, contents: Data("ok".utf8))
         try? FileManager.default.removeItem(atPath: probe)
         checks.append(Check(
-            id: "data", title: "Data folder", status: writable ? .pass : .fail,
-            meta: config.dataPath,
-            detail: writable ? "Attic can write to it." : "Attic can't write here. Check the folder's owner matches PUID/PGID in the compose file.",
+            id: "data", title: "Files folder", status: writable ? .pass : .fail,
+            meta: config.dataDisplayPath,
+            detail: writable
+                ? "Everyone's files live here as ordinary files. Attic can write to it."
+                : "Attic can't write here. Check the folder's owner matches ATTIC_UID and ATTIC_GID in the compose file.",
+        ))
+
+        let systemProbe = config.systemPath + "/.attic-write-test"
+        let systemWritable = FileManager.default.createFile(atPath: systemProbe, contents: Data("ok".utf8))
+        try? FileManager.default.removeItem(atPath: systemProbe)
+        checks.append(Check(
+            id: "system", title: "System folder", status: systemWritable ? .pass : .fail,
+            meta: config.systemDisplayPath,
+            detail: systemWritable
+                ? "The index, version history and backups live here. Attic can write to it."
+                : "Attic can't write here. Check the folder's owner matches ATTIC_UID and ATTIC_GID in the compose file.",
         ))
 
         let xattrs = DiskIO.supportsExtendedAttributes(at: config.dataPath)

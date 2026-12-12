@@ -19,7 +19,7 @@ struct SetupController: RouteCollection {
              lede: "Set up your private cloud in about ten minutes. Every choice here can be changed later in Settings."),
         Step(id: "system-check", name: "System check", heading: "System check", lede: ""),
         Step(id: "storage", name: "Storage", heading: "Storage and quotas",
-             lede: "Files live as ordinary files under /data, so the NAS's own tools and backups keep working."),
+             lede: "Files live as ordinary files, so the NAS's own tools and backups keep working."),
         Step(id: "home-network", name: "Home network", heading: "How devices at home reach Attic",
              lede: "HTTPS is turned on before any password is created."),
         Step(id: "owner-account", name: "Owner account", heading: "Create the owner account",
@@ -97,6 +97,14 @@ struct SetupController: RouteCollection {
         var endpoints: [Endpoint] = []
         var lanAddress: String?
         var form: [String: String] = [:]
+        var folders: [Folder] = []
+    }
+
+    /// A folder Attic keeps things in, named as it is on the NAS.
+    struct Folder: Encodable, Sendable {
+        var name: String
+        var path: String
+        var holds: String
     }
 
     struct Invite: Encodable, Sendable {
@@ -140,6 +148,13 @@ struct SetupController: RouteCollection {
             let report = await SystemCheck.run(config: req.attic, helpers: req.application.helpers.states())
             context.report = report
             context.lede = report.summary
+        case "storage":
+            let config = req.attic
+            context.lede = "Files live as ordinary files in \(config.dataDisplayPath), so the NAS's own tools and backups keep working."
+            context.folders = [
+                Folder(name: "Files", path: config.dataDisplayPath, holds: "Everyone's files, in users and shared"),
+                Folder(name: "System", path: config.systemDisplayPath, holds: "The index, version history and backups"),
+            ]
         case "home-network":
             context.lanAddress = SetupLifecycle.lanAddress()
         case "owner-account":

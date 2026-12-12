@@ -54,6 +54,11 @@ struct SetupTests {
                 #expect(res.body.string.contains("File identity"))
             }
             #expect(try await self.post(app, "system-check", cookie: cookie, [:]).1 == "/setup/storage")
+            // Without the NAS paths from the compose file, the folders are named as Attic sees them.
+            try await app.testing().test(.GET, "setup/storage", headers: headers) { res in
+                #expect(res.body.string.contains(app.attic.dataPath))
+                #expect(res.body.string.contains(app.attic.systemPath))
+            }
             #expect(try await self.post(app, "storage", cookie: cookie, ["quotaGB": "50", "versions": "5", "trashDays": "14"]).1 == "/setup/home-network")
             #expect(try await app.settings.current().defaultQuotaBytes == 50_000_000_000)
             #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "port": "8443"]).1 == "/setup/owner-account")
@@ -177,5 +182,27 @@ struct SetupTests {
             }
             #expect(fake.calls.contains("DELETE /accounts/a1/cfd_tunnel/t1234567"))
         }
+    }
+
+    @Test func theSystemCheckNamesTheNASFolders() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("attic-paths-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let config = AtticConfig(
+            dataPath: root + "/data", systemPath: root + "/system", isTesting: true,
+            dataHostPath: "/volume1/Attic", systemHostPath: "/volume2/AtticSystem",
+        )
+        try config.createDirectories()
+        #expect(config.dataDisplayPath == "/volume1/Attic")
+        #expect(config.systemDisplayPath == "/volume2/AtticSystem")
+
+        let checks = SystemCheck.run(config: config, helpers: [:]).checks
+        #expect(checks.first { $0.id == "data" }?.meta == "/volume1/Attic")
+        #expect(checks.first { $0.id == "system" }?.meta == "/volume2/AtticSystem")
+        #expect(checks.first { $0.id == "system" }?.status == .pass)
+
+        // Without them, the display paths fall back to the container's own.
+        let plain = AtticConfig(dataPath: "/data", systemPath: "/system", isTesting: true)
+        #expect(plain.dataDisplayPath == "/data")
+        #expect(plain.systemDisplayPath == "/system")
     }
 }

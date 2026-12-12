@@ -20,6 +20,9 @@ services:
       - ${ATTIC_SYSTEM:-/volume1/AtticSystem}:/system
     environment:
       TZ: ${TZ:-UTC}
+      # The same two folders, so the setup wizard can show where your files are.
+      ATTIC_DATA_HOST_PATH: ${ATTIC_DATA:-/volume1/Attic}
+      ATTIC_SYSTEM_HOST_PATH: ${ATTIC_SYSTEM:-/volume1/AtticSystem}
       # 443, or 8443 if your NAS's own web interface already uses 443 (Synology DSM does).
       ATTIC_HTTPS_PORT: ${ATTIC_HTTPS_PORT:-443}
 

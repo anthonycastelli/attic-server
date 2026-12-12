@@ -8,6 +8,10 @@ public struct AtticConfig: Sendable {
     public var dataPath: String
     /// Where the index, logs and backups live (`/system`, ideally on NVMe).
     public var systemPath: String
+    /// The NAS folders mounted at `/data` and `/system`, which a container can't see for
+    /// itself: the compose file passes them in so the wizard can name the real folders.
+    public var dataHostPath: String?
+    public var systemHostPath: String?
     /// Port Vapor listens on for plain HTTP: the setup wizard and Caddy's upstream.
     public var httpPort: Int
     public var httpHost: String
@@ -37,9 +41,13 @@ public struct AtticConfig: Sendable {
         watcherEnabled: Bool = true,
         helpersEnabled: Bool = true,
         version: String = AtticConfig.currentVersion,
+        dataHostPath: String? = nil,
+        systemHostPath: String? = nil,
     ) {
         self.dataPath = dataPath
         self.systemPath = systemPath
+        self.dataHostPath = dataHostPath
+        self.systemHostPath = systemHostPath
         self.httpPort = httpPort
         self.httpHost = httpHost
         self.httpsPort = httpsPort
@@ -58,6 +66,10 @@ public struct AtticConfig: Sendable {
         func flag(_ key: String, default value: Bool) -> Bool {
             guard let raw = env[key]?.lowercased() else { return value }
             return ["1", "true", "yes", "on"].contains(raw)
+        }
+        func hostPath(_ key: String) -> String? {
+            guard let raw = env[key]?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return nil }
+            return raw
         }
         if isDevelopment {
             let root = env["ATTIC_DEV_ROOT"] ?? NSTemporaryDirectory() + "attic-dev"
@@ -81,10 +93,17 @@ public struct AtticConfig: Sendable {
             httpsPort: Int(env["ATTIC_HTTPS_PORT"] ?? "") ?? 8443,
             watcherEnabled: flag("ATTIC_WATCHER", default: true),
             helpersEnabled: flag("ATTIC_HELPERS", default: true),
+            dataHostPath: hostPath("ATTIC_DATA_HOST_PATH"),
+            systemHostPath: hostPath("ATTIC_SYSTEM_HOST_PATH"),
         )
     }
 
     // MARK: - Paths
+
+    /// The files folder as the person setting up knows it: the NAS path when the compose
+    /// file passed it in, else the path Attic sees.
+    public var dataDisplayPath: String { self.dataHostPath ?? self.dataPath }
+    public var systemDisplayPath: String { self.systemHostPath ?? self.systemPath }
 
     public var usersPath: String { self.dataPath + "/users" }
     public var sharedPath: String { self.dataPath + "/shared" }
