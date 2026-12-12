@@ -17,7 +17,7 @@
   <tbody>
   #for(row in rows):
     <tr>
-      #for(cell in row.cells):<td>#(cell)</td>#endfor
+      #for(cell in row.cells):<td>#(cell)#if(row.meter):#if(index == row.meter.column):<div class="quota-bar #(row.meter.level)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="#(row.meter.percent)" aria-label="#(row.meter.percent)% of quota used" title="#(row.meter.percent)% of quota used"><span style="width:#(row.meter.percent)%"></span></div>#endif#endif</td>#endfor
       <td class="actions">
         #for(action in row.actions):<button class="#(action.style)" data-#(action.kind)-action="#(action.name)" data-id="#(action.id)" data-name="#(action.label)" #if(action.admin):data-admin="1"#endif #if(action.extra):data-quota="#(action.extra)" data-status="#(action.extra)"#endif>#(action.title)</button>#endfor
       </td>

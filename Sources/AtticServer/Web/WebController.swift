@@ -328,6 +328,21 @@ struct WebController: RouteCollection {
         var cells: [String]
         var actions: [ListAction]
         var href: String?
+        /// A bar under one cell, such as quota use on the People list.
+        var meter: Meter?
+    }
+
+    struct Meter: Encodable {
+        var column: Int
+        var percent: Int
+        /// normal, warning, critical or full: the quota warning levels.
+        var level: String
+
+        static func quota(used: Int64, of quota: Int64?, column: Int) -> Meter? {
+            guard let quota, quota > 0 else { return nil }
+            let fraction = Double(used) / Double(quota)
+            return Meter(column: column, percent: min(100, Int((fraction * 100).rounded())), level: QuotaLevel(fraction: fraction).rawValue)
+        }
     }
 
     struct ListContext: Encodable {

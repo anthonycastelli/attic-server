@@ -87,6 +87,7 @@ struct AdminWebController: RouteCollection {
                     dto.lastSeenAt.map { Web.date($0, timeZone: settings.timeZone) } ?? "Never",
                 ],
                 actions: actions,
+                meter: .quota(used: dto.usedBytes, of: dto.quotaBytes, column: 2),
             ))
         }
         let total = max(report.volumeTotalBytes, 1)
@@ -127,7 +128,8 @@ struct AdminWebController: RouteCollection {
             ],
             columns: ["Person", "Used", "Quota"],
             rows: report.users.map {
-                WebController.ListRow(cells: [$0.username, Web.size($0.usedBytes), $0.quotaBytes.map(Web.size) ?? "None"], actions: [])
+                WebController.ListRow(cells: [$0.username, Web.size($0.usedBytes), $0.quotaBytes.map(Web.size) ?? "None"], actions: [],
+                                      meter: .quota(used: $0.usedBytes, of: $0.quotaBytes, column: 1))
             },
             empty: "No one yet.",
         ))
