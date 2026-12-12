@@ -8,6 +8,19 @@ Files stay normal files on disk (`/data/users/<username>/…`), so they remain b
 and editable over SMB. A file watcher keeps the index in step with changes made outside
 the apps.
 
+<p align="center">
+  <img src="docs/screenshots/web-browse.png" alt="The web file browser in grid view" width="49%">
+  <img src="docs/screenshots/web-video-dark.png" alt="A video playing in the viewer, in dark mode" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/web-markdown.png" alt="A Markdown file shown rendered, with its details" width="49%">
+  <img src="docs/screenshots/web-admin-people.png" alt="The admin console's People list with quota bars" width="49%">
+</p>
+
+The web pages preview photos, video, audio, PDFs, text and Markdown, with a player that
+supports Picture in Picture. The iPhone and Mac apps are in
+[attic-app](https://github.com/anthonycastelli/attic-app).
+
 ## Repositories
 
 This repo expects the shared API models checked out beside it:
