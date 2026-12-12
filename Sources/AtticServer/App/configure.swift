@@ -14,6 +14,11 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
         app.identity = .ephemeral()
         app.databases.use(.sqlite(.memory), as: .sqlite)
     } else {
+        if config.isDevelopment, config.runsServer {
+            // The dev index is in memory, so files from the last run would be strays.
+            try? FileManager.default.removeItem(atPath: config.dataPath)
+            try? FileManager.default.removeItem(atPath: config.systemPath)
+        }
         try config.createDirectories()
         app.identity = try ServerIdentity.loadOrCreate(at: config.identityPath)
         if config.isDevelopment {
@@ -60,6 +65,8 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     if config.runsServer {
         app.lifecycle.use(HelpersLifecycle())
         app.lifecycle.use(BackgroundLifecycle())
+        // The dev seed finishes setup, so it goes before the setup token is printed.
+        if config.isDevelopment { app.lifecycle.use(DevSeedLifecycle()) }
         app.lifecycle.use(SetupLifecycle())
     }
     Commands.register(on: app)
