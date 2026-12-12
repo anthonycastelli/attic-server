@@ -56,3 +56,12 @@ public struct ServerIdentity: Codable, Sendable {
         return String(decoding: plain, as: UTF8.self)
     }
 }
+
+extension ServerIdentity {
+    /// A key for signing web cookies, derived from the token key so the two never sign the
+    /// same kind of message.
+    var signingKeyData: Data {
+        let base = Data(base64Encoded: self.signingKey) ?? Data()
+        return Data(SHA256.hash(data: Data("attic-web-cookie".utf8) + base))
+    }
+}

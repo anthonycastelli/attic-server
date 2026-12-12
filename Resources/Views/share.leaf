@@ -1,0 +1,47 @@
+#extend("base"):
+#export("body"):
+<div class="share">
+  <header>
+    <span class="brand" style="margin:0"><span class="mark"></span>#(serverName)</span>
+    <span class="crumbs">#for(crumb in crumbs):<span>/</span><a href="#(crumb.href)">#(crumb.name)</a>#endfor<span>/</span><strong>#(title)</strong></span>
+    <span class="grow" style="flex:1"></span>
+    #if(expires):<span class="small muted">expires #(expires)</span>#endif
+    #if(downloadHref):<a class="button primary" href="#(downloadHref)">Download</a>#endif
+  </header>
+  #if(isFolder):
+    <p class="muted small" style="margin-bottom:8px">#(summary)</p>
+    <table class="list">
+      <thead><tr><th>Name</th><th class="hide-narrow">Modified</th><th class="hide-narrow">Size</th><th></th></tr></thead>
+      <tbody>
+      #for(item in items):
+        <tr>
+          <td class="name"><a href="#(item.href)"><span class="icon">#(item.icon)</span>#(item.name)</a></td>
+          <td class="hide-narrow muted">#(item.modified)</td>
+          <td class="hide-narrow muted">#(item.size)</td>
+          <td class="actions">#if(item.downloadHref):<a class="button" href="#(item.downloadHref)">Download</a>#endif</td>
+        </tr>
+      #endfor
+      </tbody>
+    </table>
+  #else:
+    <div class="details">
+      <div class="preview">
+        #if(preview == "image"):<img src="#(inlineHref)" alt="#(title)">#endif
+        #if(preview == "video"):<video src="#(inlineHref)" controls playsinline></video>#endif
+        #if(preview == "none"):<div class="muted" style="padding:40px;text-align:center"><div style="font-size:48px">#(icon)</div>#(title)</div>#endif
+      </div>
+      <aside>
+        <div class="brand" style="margin-bottom:12px"><span class="badge">#(sharedBy)</span><span class="small muted">Shared #(sharedAt)</span></div>
+        <dl>
+          <dt>Type</dt><dd>#(kind)</dd>
+          <dt>Size</dt><dd>#(size)</dd>
+          <dt>Modified</dt><dd>#(modified)</dd>
+          <dt>Access</dt><dd>#(access)</dd>
+        </dl>
+      </aside>
+    </div>
+  #endif
+  <footer>Served privately from a family server · Attic</footer>
+</div>
+#endexport
+#endextend
