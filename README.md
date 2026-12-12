@@ -1,0 +1,55 @@
+# Attic server
+
+The Attic sync server: a Swift app on Vapor with a SQLite index, serving the REST API for
+the Mac and iOS apps, the web file browser, share pages, the admin console, the setup
+wizard and an MCP endpoint. It runs in one Docker container on any home server or NAS.
+
+Files stay normal files on disk (`/data/users/<username>/…`), so they remain browsable
+and editable over SMB. A file watcher keeps the index in step with changes made outside
+the apps.
+
+## Repositories
+
+This repo expects the shared API models checked out beside it:
+
+```
+Attic/
+  AtticAPI/   shared Codable models (its own repo)
+  Server/     this repo
+  Apple/      the Mac and iOS apps
+```
+
+## Install (about 15 minutes)
+
+1. Copy [`deploy/compose.yml`](deploy/compose.yml) and set two paths: where files live
+   (`ATTIC_DATA`) and where the index lives (`ATTIC_SYSTEM`, an SSD share if you have one).
+2. `docker compose up -d`, then open `http://<server-ip>:8080`.
+3. The setup wizard takes over. The one-time setup token is in `docker logs attic`.
+
+## Develop
+
+```bash
+swift run attic serve --dev      # fakes, seeded data, http://127.0.0.1:8080/_dev
+swift test
+```
+
+`Tools/dev-up.sh` runs the full stack in Docker (Attic plus a Samba server sharing the
+same folder) in a throwaway folder; `Tools/dev-down.sh` and `Tools/dev-reset.sh` stop it.
+
+Build the image from the folder that holds both repos:
+
+```bash
+docker build -f Server/Dockerfile -t attic .
+```
+
+## Layout
+
+| Path | What lives there |
+| --- | --- |
+| `Sources/AtticServer/` | The server: `App`, `API`, `Auth`, `Store`, `Watcher`, `Sync`, `Share`, `Admin`, `MCP`, `OAuth`, `Setup`, `Helpers`, `Dev` |
+| `Sources/attic/` | The `attic` binary (`serve`, `doctor`, `backup`, `restore`, `setup reset`) |
+| `Resources/Views/` | Leaf templates for setup, share pages, the file browser, admin and account |
+| `Resources/Public/` | CSS and scripts |
+| `deploy/` | Compose files for production and local development |
+| `Tools/` | Dev stack scripts |
+| `docs/` | Docs site and platform guides |
