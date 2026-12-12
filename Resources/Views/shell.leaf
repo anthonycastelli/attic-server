@@ -2,7 +2,7 @@
 #export("body"):
 <div class="shell">
   <nav class="sidebar">
-    <div class="brand"><span class="mark"></span>Attic</div>
+    <div class="brand"><picture><source srcset="/lockup-on-dark.svg" media="(prefers-color-scheme: dark)"><img class="lockup" src="/lockup.svg" alt="Attic"></picture></div>
     <a class="nav #if(section == "files"):current#endif" href="/browse">My Attic</a>
     <a class="nav #if(section == "links"):current#endif" href="/links">Links</a>
     <a class="nav #if(section == "trash"):current#endif" href="/trash">Trash</a>

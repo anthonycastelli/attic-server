@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>#(title)</title>
+  <meta name="theme-color" content="#FFF6E6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0F1228" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/attic.css">
   <script src="/attic.js" defer></script>
 </head>

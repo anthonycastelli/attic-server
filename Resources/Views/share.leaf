@@ -2,7 +2,7 @@
 #export("body"):
 <div class="share">
   <header>
-    <span class="brand" style="margin:0"><span class="mark"></span>#(serverName)</span>
+    <span class="brand" style="margin:0"><picture><source srcset="/mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img class="mark" src="/mark.svg" alt=""></picture>#(serverName)</span>
     <span class="crumbs">#for(crumb in crumbs):<span>/</span><a href="#(crumb.href)">#(crumb.name)</a>#endfor<span>/</span><strong>#(name)</strong></span>
     <span class="grow" style="flex:1"></span>
     #if(expires):<span class="small muted">expires #(expires)</span>#endif

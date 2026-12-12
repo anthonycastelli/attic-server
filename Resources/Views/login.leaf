@@ -2,7 +2,7 @@
 #export("body"):
 <main class="center">
   <form class="card" method="post" action="/login">
-    <div class="brand"><span class="mark"></span>#(serverName)</div>
+    <div class="brand"><picture><source srcset="/mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img class="mark" src="/mark.svg" alt=""></picture>#(serverName)</div>
     <h1>Sign In</h1>
     <p class="lede" style="margin-bottom:18px">Your password goes only to this server.</p>
     #if(error):<p class="error">#(error)</p>#endif

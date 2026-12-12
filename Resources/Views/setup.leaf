@@ -2,7 +2,7 @@
 #export("body"):
 <div class="setup">
   <aside class="setup-rail">
-    <div class="brand"><span class="mark"></span>attic <span class="tag">SETUP</span></div>
+    <div class="brand"><img class="lockup" src="/lockup-on-dark.svg" alt="Attic"><span class="tag">SETUP</span></div>
     <div class="rail-title">SERVER SETUP</div>
     <ol class="rail">
       #for(s in steps):

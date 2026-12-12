@@ -2,7 +2,7 @@
 #export("body"):
 <main class="center">
   <form class="card consent" method="post" action="/oauth/authorize">
-    <div class="brand"><span class="mark"></span>#(serverName)</div>
+    <div class="brand"><picture><source srcset="/mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img class="mark" src="/mark.svg" alt=""></picture>#(serverName)</div>
     <h1>Connect #(clientName)?</h1>
     <p class="lede">#(clientName) wants to use your Attic as <strong>#(username)</strong>. After you allow it, you'll go back to <strong>#(redirectHost)</strong>.</p>
     <fieldset class="scopes">
