@@ -65,9 +65,11 @@ public struct AtticConfig: Sendable {
                 dataPath: root + "/data",
                 systemPath: root + "/system",
                 httpPort: Int(env["ATTIC_HTTP_PORT"] ?? "") ?? 8080,
-                httpHost: "127.0.0.1",
+                // Overridable so the Docker dev stack can listen on all interfaces and
+                // watch for edits made over Samba.
+                httpHost: env["ATTIC_HTTP_HOST"] ?? "127.0.0.1",
                 isDevelopment: true,
-                watcherEnabled: false,
+                watcherEnabled: flag("ATTIC_WATCHER", default: false),
                 helpersEnabled: false,
             )
         }
