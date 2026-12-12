@@ -11,6 +11,9 @@ public struct AtticConfig: Sendable {
     /// Port Vapor listens on for plain HTTP: the setup wizard and Caddy's upstream.
     public var httpPort: Int
     public var httpHost: String
+    /// Port the built-in Caddy listens on for HTTPS. 443 with host networking, or 8443
+    /// when the NAS's own interface already has 443 (or with Docker port mapping).
+    public var httpsPort: Int
     /// `--dev`: fakes for every outside dependency, an in-memory database and seeded data.
     public var isDevelopment: Bool
     /// Tests: in-memory database, no background jobs.
@@ -26,6 +29,7 @@ public struct AtticConfig: Sendable {
         systemPath: String,
         httpPort: Int = 8080,
         httpHost: String = "0.0.0.0",
+        httpsPort: Int = 8443,
         isDevelopment: Bool = false,
         isTesting: Bool = false,
         watcherEnabled: Bool = true,
@@ -36,6 +40,7 @@ public struct AtticConfig: Sendable {
         self.systemPath = systemPath
         self.httpPort = httpPort
         self.httpHost = httpHost
+        self.httpsPort = httpsPort
         self.isDevelopment = isDevelopment
         self.isTesting = isTesting
         self.watcherEnabled = watcherEnabled
@@ -69,6 +74,7 @@ public struct AtticConfig: Sendable {
             systemPath: env["ATTIC_SYSTEM_PATH"] ?? "/system",
             httpPort: Int(env["ATTIC_HTTP_PORT"] ?? "") ?? 8080,
             httpHost: env["ATTIC_HTTP_HOST"] ?? "0.0.0.0",
+            httpsPort: Int(env["ATTIC_HTTPS_PORT"] ?? "") ?? 8443,
             watcherEnabled: flag("ATTIC_WATCHER", default: true),
             helpersEnabled: flag("ATTIC_HELPERS", default: true),
         )

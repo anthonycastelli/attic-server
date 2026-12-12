@@ -46,6 +46,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
         try await app.db.enableWAL()
     }
 
+    app.lifecycle.use(HelpersLifecycle())
     try routes(app)
 }
 
