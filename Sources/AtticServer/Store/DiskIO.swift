@@ -1,5 +1,6 @@
 import Foundation
 #if canImport(Glibc)
+    import CAtticSystem
     import Glibc
 #elseif canImport(Darwin)
     import Darwin

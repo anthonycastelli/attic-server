@@ -23,9 +23,11 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"6.0.0"),
     ],
     targets: [
+        .target(name: "CAtticSystem"),
         .target(
             name: "AtticServer",
             dependencies: [
+                "CAtticSystem",
                 .product(name: "AtticAPI", package: "AtticAPI"),
                 .product(name: "Vapor", package: "vapor"),
                 .product(name: "Fluent", package: "fluent"),
