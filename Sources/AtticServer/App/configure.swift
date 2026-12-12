@@ -59,6 +59,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
 
     app.lifecycle.use(HelpersLifecycle())
     app.lifecycle.use(BackgroundLifecycle())
+    app.lifecycle.use(SetupLifecycle())
     try routes(app)
 }
 

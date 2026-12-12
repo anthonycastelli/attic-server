@@ -1,0 +1,87 @@
+import Crypto
+import Foundation
+import Vapor
+
+/// The one-time token printed in the container log while the server is in setup mode.
+/// Whoever can read the log owns the server; nobody else on the network can start setup.
+actor SetupToken {
+    private(set) var token: String?
+    private(set) var expiresAt = Date.distantPast
+    static let lifetime: TimeInterval = 24 * 3600
+
+    /// `ATTC-7K4Q-92XF-M3LD`: no 0/O or 1/I to misread.
+    static func generate() -> String {
+        let letters = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        let groups = (0 ..< 3).map { _ in String((0 ..< 4).map { _ in letters.randomElement()! }) }
+        return "ATTC-" + groups.joined(separator: "-")
+    }
+
+    @discardableResult
+    func issue(now: Date = Date()) -> String {
+        if let token, self.expiresAt > now { return token }
+        let token = Self.generate()
+        self.token = token
+        self.expiresAt = now.addingTimeInterval(Self.lifetime)
+        return token
+    }
+
+    func verify(_ candidate: String, now: Date = Date()) -> Bool {
+        guard let token, self.expiresAt > now else { return false }
+        let normalized = candidate.uppercased().replacingOccurrences(of: " ", with: "")
+        return RandomToken.constantTimeEquals(normalized, token)
+    }
+
+    func clear() {
+        self.token = nil
+    }
+}
+
+extension Application {
+    private struct SetupTokenKey: StorageKey {
+        typealias Value = SetupToken
+    }
+
+    var setupToken: SetupToken {
+        if let token = self.storage[SetupTokenKey.self] { return token }
+        let token = SetupToken()
+        self.storage[SetupTokenKey.self] = token
+        return token
+    }
+
+    /// Setup mode: the wizard hasn't finished and there's no owner yet to sign in.
+    func isInSetupMode() async throws -> Bool {
+        !(try await self.settings.current().setupComplete)
+    }
+}
+
+/// Prints the setup token when the server starts in setup mode.
+struct SetupLifecycle: LifecycleHandler {
+    func didBootAsync(_ app: Application) async throws {
+        guard try await app.isInSetupMode(), !app.attic.isTesting else { return }
+        let token = await app.setupToken.issue()
+        let address = "http://\(Self.lanAddress() ?? "attic.local"):\(app.attic.httpPort)/setup"
+        for line in [
+            "Attic \(app.attic.version) is running in setup mode",
+            "Continue at \(address)",
+            "Setup token: \(token)",
+            "The token expires in 24 hours",
+        ] {
+            app.logger.notice("\(line)")
+        }
+    }
+
+    /// The first private IPv4 address, for the log line.
+    static func lanAddress() -> String? {
+        var addresses: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&addresses) == 0, let first = addresses else { return nil }
+        defer { freeifaddrs(addresses) }
+        for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard let address = pointer.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET) else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(address, socklen_t(MemoryLayout<sockaddr_in>.size), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            if Web.isPrivateAddress(ip), !ip.hasPrefix("127.") { return ip }
+        }
+        return nil
+    }
+}
