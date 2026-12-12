@@ -1,0 +1,37 @@
+# The local dev stack: Attic in dev mode (seeded family, files and links) plus a Samba
+# server sharing the same folder, so edits made "over SMB" exercise the file watcher.
+#
+# Start it with Tools/dev-up.sh, which builds the image from the folder holding the
+# Server and AtticAPI repos and picks a throwaway folder. Then:
+#   http://localhost:8080/_dev        accounts, links and passwords
+#   smb://localhost:1445/Attic         user alex, password attic-dev-password
+services:
+  attic:
+    build:
+      context: ../..
+      dockerfile: Server/Dockerfile
+    image: attic:dev
+    container_name: attic-dev
+    command: ["serve", "--dev"]
+    user: "${ATTIC_UID:-1000}:${ATTIC_GID:-1000}"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ${ATTIC_DEV_ROOT:?Run Tools/dev-up.sh}:/dev-root
+    environment:
+      ATTIC_DEV_ROOT: /dev-root
+      ATTIC_HTTP_HOST: 0.0.0.0
+      ATTIC_WATCHER: "true"
+
+  samba:
+    image: ghcr.io/servercontainers/samba:latest
+    container_name: attic-dev-samba
+    depends_on: [attic]
+    ports:
+      - "1445:445"
+    volumes:
+      - ${ATTIC_DEV_ROOT:?Run Tools/dev-up.sh}/data/users/alex:/shares/attic
+    environment:
+      ACCOUNT_alex: attic-dev-password
+      UID_alex: "1000"
+      SAMBA_VOLUME_CONFIG_attic: "[Attic]; path=/shares/attic; valid users = alex; guest ok = no; read only = no; browseable = yes"
