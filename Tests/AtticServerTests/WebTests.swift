@@ -161,6 +161,50 @@ struct WebTests {
         }
     }
 
+    @Test func signInSettingsShowGoogleAndAppleOnTheSignInPage() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            let cookie = try await self.signIn(app)
+            try await app.testing().test(.GET, "login") { res in
+                #expect(!res.body.string.contains("Sign in with Google"))
+            }
+            try await app.testing().test(.GET, "account", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("Sign-in methods"))
+                #expect(!res.body.string.contains("intent=link"))
+            }
+            try await app.settings.update {
+                $0.remoteAdminAllowed = true
+                $0.remoteURL = "https://files.example.com"
+            }
+            try await app.testing().test(.GET, "admin/sign-in", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("https://files.example.com/auth/google/callback"))
+            }
+            var headers = self.cookieHeaders(cookie)
+            headers.add(name: "Sec-Fetch-Site", value: "same-origin")
+            try await app.testing().test(.POST, "admin/sign-in", headers: headers, beforeRequest: { req in
+                try req.content.encode([
+                    "appleInApps": "on", "appleServicesID": "com.example.attic.web",
+                    "googleClientID": "client.apps.googleusercontent.com", "googleClientSecret": "shh",
+                ], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.status == .seeOther)
+            })
+            let saved = try await app.settings.current().signIn
+            #expect(saved?.googleClientID == "client.apps.googleusercontent.com")
+            #expect(try saved?.sealedGoogleClientSecret.map { try app.identity.open($0) } == "shh")
+            try await app.testing().test(.GET, "login") { res in
+                #expect(res.body.string.contains("Sign in with Google"))
+                #expect(res.body.string.contains("Sign in with Apple"))
+            }
+            try await app.testing().test(.GET, "account", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.body.string.contains("Connect Google"))
+                #expect(res.body.string.contains("Connect Apple"))
+            }
+        }
+    }
+
     @Test func privateAddressesCountAsHome() {
         for ip in ["192.168.1.40", "10.0.0.2", "172.20.1.1", "100.101.102.103", "127.0.0.1", "fd12::1"] {
             #expect(Web.isPrivateAddress(ip), "\(ip)")
