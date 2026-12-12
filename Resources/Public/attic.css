@@ -54,7 +54,10 @@ p.lede { font-size: 15px; }
 .small { font-size: 12.5px; }
 .i { width: 20px; height: 20px; flex: none; display: inline-block; vertical-align: middle; }
 .sep { color: var(--line-2); margin: 0 6px; }
-::selection { background: var(--accent-soft); }
+/* A solid indigo selection with its own text color, so it reads on white, on the dark
+   theme and on the blue of the current setup step. */
+::selection { background: light-dark(#BCC8FA, #4C5FD0); color: light-dark(#14162A, #FFFFFF); }
+.setup-rail ::selection, .log::selection, .log ::selection { background: #4C5FD0; color: #FFFFFF; }
 
 /* Buttons */
 .button, button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px;
