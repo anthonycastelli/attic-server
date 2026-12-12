@@ -1,6 +1,10 @@
 import Foundation
-#if os(Linux)
+#if canImport(Glibc)
+    import CAtticSystem
     import Glibc
+#elseif canImport(Musl)
+    import CAtticSystem
+    import Musl
 #endif
 
 /// What the watcher learns from the kernel: folders whose contents changed, or that the
@@ -63,7 +67,7 @@ enum WatchEvent: Sendable {
             let buffer = UnsafeMutableRawPointer.allocate(byteCount: size, alignment: MemoryLayout<inotify_event>.alignment)
             defer { buffer.deallocate() }
             while true {
-                let count = Glibc.read(self.fd, buffer, size)
+                let count = systemRead(self.fd, buffer, size)
                 if count < 0 {
                     if errno == EINTR { continue }
                     return
@@ -101,5 +105,16 @@ enum WatchEvent: Sendable {
                 }
             }
         }
+    }
+#endif
+
+#if os(Linux)
+    /// `read(2)`, named apart from `Inotify.read`; Glibc on the Swift SDK, Musl on the static one.
+    private func systemRead(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ size: Int) -> Int {
+        #if canImport(Glibc)
+            Glibc.read(fd, buffer, size)
+        #else
+            Musl.read(fd, buffer, size)
+        #endif
     }
 #endif

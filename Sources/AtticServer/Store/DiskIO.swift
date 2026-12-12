@@ -2,6 +2,9 @@ import Foundation
 #if canImport(Glibc)
     import CAtticSystem
     import Glibc
+#elseif canImport(Musl)
+    import CAtticSystem
+    import Musl
 #elseif canImport(Darwin)
     import Darwin
 #endif
