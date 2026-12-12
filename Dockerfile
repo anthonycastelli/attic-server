@@ -43,7 +43,9 @@ RUN setcap cap_net_bind_service=+ep /usr/bin/caddy
 COPY --from=build /staging/attic /usr/local/bin/attic
 COPY --from=build /staging/Resources /opt/attic/Resources
 
-RUN useradd --system --uid 1000 --user-group --home-dir /system attic \
+# Ubuntu 24.04 images come with an "ubuntu" user on UID 1000; Attic takes that UID.
+RUN (userdel --remove ubuntu 2>/dev/null || true) \
+    && useradd --system --uid 1000 --user-group --home-dir /system attic \
     && mkdir -p /data /system && chown attic:attic /data /system
 
 ENV ATTIC_RESOURCES=/opt/attic/Resources \

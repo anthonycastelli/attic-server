@@ -1,0 +1,13 @@
+# The build context is the folder holding AtticAPI/ and Server/ (see Dockerfile).
+# Only those two repos' sources go in; never a Mac build folder.
+*
+!AtticAPI
+!Server
+**/.build
+**/.swiftpm
+**/.git
+**/.dev-stack
+**/*.xcodeproj
+Server/deploy
+Server/docs
+Server/Tools
