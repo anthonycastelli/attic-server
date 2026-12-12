@@ -1,8 +1,8 @@
 #extend("base"):
 #export("body"):
-<main class="auth">
-  <form class="auth-card consent" method="post" action="/oauth/authorize">
-    <div class="brand"><span class="brand-mark"></span> #(serverName)</div>
+<main class="center">
+  <form class="card consent" method="post" action="/oauth/authorize">
+    <div class="brand"><span class="mark"></span>#(serverName)</div>
     <h1>Connect #(clientName)?</h1>
     <p class="lede">#(clientName) wants to use your Attic as <strong>#(username)</strong>. After you allow it, you'll go back to <strong>#(redirectHost)</strong>.</p>
     <fieldset class="scopes">
@@ -19,8 +19,8 @@
     #endfor
     <input type="hidden" name="proof" value="#(proof)">
     <div class="actions">
-      <button class="button" name="decision" value="deny">Don't Allow</button>
-      <button class="button primary" name="decision" value="allow">Allow</button>
+      <button name="decision" value="deny">Don't Allow</button>
+      <button class="primary" name="decision" value="allow">Allow</button>
     </div>
   </form>
 </main>
