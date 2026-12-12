@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>#(title)</title>
-  <meta name="theme-color" content="#F7F7F9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0F1228" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12142A" media="(prefers-color-scheme: dark)">
+  <script>try { const t = localStorage.getItem("attic-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
   <link rel="icon" href="/mark.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/attic.css">

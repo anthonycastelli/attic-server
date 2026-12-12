@@ -105,7 +105,9 @@ const attic = (() => {
           case "delete":
             if (!confirm(`Move “${name}” to the trash? You can restore it for 30 days.`)) return;
             await api("DELETE", `items/${id}`);
-            location.reload();
+            // On a file's own page, go back to its folder; the file is in the trash now.
+            if (document.querySelector(".viewer-page")) location.href = document.querySelector(".viewer-bar a[title=Close]").href;
+            else location.reload();
             break;
           case "copy-link": {
             const link = await api("POST", `items/${id}/links`, { kind: "public", requireSignIn: false, allowDownload: true });
@@ -219,3 +221,41 @@ document.addEventListener('click', async (event) => {
     setTimeout(() => { button.textContent = label; }, 1500);
   } catch { /* Clipboard needs HTTPS; the text stays selectable. */ }
 });
+
+// Appearance (system, light, dark) and the list or grid view, remembered in this browser.
+(() => {
+  const root = document.documentElement;
+  const order = ["auto", "light", "dark"];
+  const names = { auto: "Appearance: System", light: "Appearance: Light", dark: "Appearance: Dark" };
+  const current = () => root.dataset.theme || "auto";
+  document.addEventListener("click", (event) => {
+    const themeButton = event.target.closest("[data-action=theme]");
+    if (themeButton) {
+      const next = order[(order.indexOf(current()) + 1) % order.length];
+      if (next === "auto") delete root.dataset.theme; else root.dataset.theme = next;
+      try { next === "auto" ? localStorage.removeItem("attic-theme") : localStorage.setItem("attic-theme", next); } catch {}
+      themeButton.title = names[next];
+      themeButton.setAttribute("aria-label", names[next]);
+    }
+    const viewButton = event.target.closest("[data-set-view]");
+    if (viewButton) setView(viewButton.dataset.setView, true);
+    // Close the account menu when clicking elsewhere.
+    document.querySelectorAll("details.menu[open]").forEach((menu) => { if (!menu.contains(event.target)) menu.open = false; });
+  });
+
+  function setView(view, remember) {
+    const browser = document.querySelector("[data-browser]");
+    if (!browser) return;
+    browser.dataset.view = view;
+    browser.querySelectorAll("[data-set-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setView === view)));
+    if (remember) try { localStorage.setItem("attic-view", view); } catch {}
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    let saved = null;
+    try { saved = localStorage.getItem("attic-view"); } catch {}
+    if (saved === "grid" || saved === "list") setView(saved, false);
+    const themeButton = document.querySelector("[data-action=theme]");
+    if (themeButton) themeButton.title = names[current()];
+  });
+})();

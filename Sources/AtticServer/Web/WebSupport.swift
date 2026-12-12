@@ -10,6 +10,7 @@ enum Web {
         var usage: String
         var quotaPercent: Int?
         var isAdmin: Bool
+        var initials: String
     }
 
     struct Crumb: Encodable {
@@ -26,7 +27,13 @@ enum Web {
             usage: usage,
             quotaPercent: user.quotaFraction.map { min(100, Int(($0 * 100).rounded())) },
             isAdmin: user.role.isAdmin,
+            initials: self.initials(user.displayName),
         )
+    }
+
+    static func initials(_ name: String) -> String {
+        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
+        return letters.isEmpty ? "?" : String(letters).uppercased()
     }
 
     static func size(_ bytes: Int64) -> String {
@@ -51,17 +58,30 @@ enum Web {
         return formatter.string(from: date)
     }
 
+    /// The name of the item's icon in /icons.svg.
     static func icon(_ kind: ItemKind, name: String) -> String {
-        if kind == .folder { return "📁" }
+        if kind == .folder { return "folder" }
         switch FileType.of(name) {
-        case .image: return "🖼️"
-        case .video: return "🎞️"
-        case .audio: return "🎵"
-        case .pdf: return "📕"
-        case .text: return "📝"
-        case .archive: return "🗜️"
-        default: return "📄"
+        case .image: return "image"
+        case .video: return "video"
+        case .audio: return "audio"
+        case .pdf: return "pdf"
+        case .text: return "text"
+        case .archive: return "archive"
+        case .document, nil: return "file"
         }
+    }
+
+    /// Images a browser can draw, so they can stand in as their own thumbnails.
+    static func hasThumbnail(_ name: String) -> Bool {
+        ["jpg", "jpeg", "png", "gif", "webp", "avif", "svg", "bmp"].contains((name as NSString).pathExtension.lowercased())
+    }
+
+    /// "PNG · 2 MB" for a file; "Folder" for a folder.
+    static func meta(_ kind: ItemKind, name: String, size: Int64) -> String {
+        if kind == .folder { return "Folder" }
+        let ext = (name as NSString).pathExtension.uppercased()
+        return ext.isEmpty ? self.size(size) : "\(ext) · \(self.size(size))"
     }
 
     static func kindDescription(_ name: String) -> String {

@@ -152,6 +152,8 @@ struct WebController: RouteCollection {
         var name: String
         var href: String
         var icon: String
+        var thumb: String?
+        var meta: String
         var modified: String
         var size: String
         var isFile: Bool
@@ -176,6 +178,8 @@ struct WebController: RouteCollection {
         var folder: FolderInfo
         var summary: String
         var items: [Row]
+        var query: String?
+        var isSearch = false
     }
 
     static func row(_ dto: ItemDTO, timeZone: String) -> Row {
@@ -184,6 +188,8 @@ struct WebController: RouteCollection {
             name: dto.name,
             href: "/browse/\(dto.id.uuidString)",
             icon: Web.icon(dto.kind, name: dto.name),
+            thumb: dto.kind == .file && Web.hasThumbnail(dto.name) ? "/view/\(dto.id.uuidString)" : nil,
+            meta: Web.meta(dto.kind, name: dto.name, size: dto.size),
             modified: Web.date(dto.modifiedAt, timeZone: timeZone),
             size: dto.kind == .folder ? "—" : Web.size(dto.size),
             isFile: dto.kind == .file,
@@ -300,6 +306,8 @@ struct WebController: RouteCollection {
             folder: FolderInfo(id: user.rootItemID ?? UUID(), name: "Search for “\(text)”", canWrite: false),
             summary: "\(dtos.count) results",
             items: dtos.map { Self.row($0, timeZone: settings.timeZone) },
+            query: text,
+            isSearch: true,
         ))
     }
 
@@ -433,6 +441,7 @@ enum FileDetail {
         var preview: FilePreview
         var links: [Link]
         var versions: [Version]
+        var backHref: String
     }
 
     static func render(_ dto: ItemDTO, record: ItemRecord, crumbs: [Web.Crumb], user: UserDTO, context: AuthContext, req: Request) async throws -> Response {
@@ -471,6 +480,7 @@ enum FileDetail {
             ),
             links: req.sharing.dtos(links).map { Link(id: $0.id, url: $0.url.absoluteString, summary: WebController.linkSummary($0)) },
             versions: versions.map { Version(number: $0.contentVersion, date: Web.date($0.createdAt, timeZone: settings.timeZone), size: Web.size($0.size)) },
+            backHref: crumbs.last?.id.map { "/browse/\($0.uuidString)" } ?? "/browse",
         )).encodeResponse(for: req)
     }
 }

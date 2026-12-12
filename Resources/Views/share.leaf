@@ -1,42 +1,55 @@
 #extend("base"):
 #export("body"):
-<div class="share">
-  <header>
-    <span class="brand" style="margin:0"><picture><source srcset="/mark-on-dark.svg" media="(prefers-color-scheme: dark)"><img class="mark" src="/mark.svg" alt=""></picture>#(serverName)</span>
-    <span class="crumbs">#for(crumb in crumbs):<span>/</span><a href="#(crumb.href)">#(crumb.name)</a>#endfor<span>/</span><strong>#(name)</strong></span>
-    <span class="grow" style="flex:1"></span>
-    #if(expires):<span class="small muted">expires #(expires)</span>#endif
+<div class="share-page #if(!isFolder):viewer-page#endif">
+  <header class="viewer-bar">
+    <span class="brand" style="margin:0">#extend("mark")</span>
+    <div class="title">
+      <div class="crumbs"><span>#(serverName)</span>#for(crumb in crumbs):<span class="sep">/</span><a href="#(crumb.href)">#(crumb.name)</a>#endfor</div>
+      <div><strong>#(name)</strong>#if(preview):<span class="meta">#(preview.ext)<span class="sep">|</span>#(preview.size)</span>#endif</div>
+    </div>
+    <div class="grow"></div>
+    <div class="actions">
+      #if(expires):<span class="small muted hide-narrow">Link expires #(expires)</span>#endif
+      <button class="ghost icon-button" type="button" data-action="theme" title="Appearance" aria-label="Appearance"><svg class="i"><use href="/icons.svg#theme"/></svg></button>
+      #if(preview.downloadHref):<a class="button primary pill" href="#(preview.downloadHref)"><svg class="i"><use href="/icons.svg#download"/></svg>Download</a>#endif
+    </div>
   </header>
   #if(isFolder):
-    <p class="muted small" style="margin-bottom:8px">#(summary)</p>
+  <main class="share-folder">
+    <div class="page-head"><div><h1>#(name)</h1><p class="lede">Shared by #(sharedBy) · #(summary)</p></div></div>
+    #if(count(items) == 0):<div class="empty">This folder is empty.</div>#else:
     <table class="list">
       <thead><tr><th>Name</th><th class="hide-narrow">Modified</th><th class="hide-narrow">Size</th><th></th></tr></thead>
       <tbody>
       #for(item in items):
         <tr>
-          <td class="name"><a href="#(item.href)"><span class="icon">#(item.icon)</span>#(item.name)</a></td>
+          <td class="name"><a href="#(item.href)">
+            <span class="thumb #(item.icon)">#if(item.thumb):<img src="#(item.thumb)" alt="" loading="lazy">#else:<svg class="i"><use href="/icons.svg\##(item.icon)"/></svg>#endif</span>
+            <span class="item-name"><span>#(item.name)</span><span class="meta">#(item.meta)</span></span>
+          </a></td>
           <td class="hide-narrow muted">#(item.modified)</td>
           <td class="hide-narrow muted">#(item.size)</td>
-          <td class="actions">#if(item.downloadHref):<a class="button" href="#(item.downloadHref)">Download</a>#endif</td>
+          <td class="actions">#if(item.downloadHref):<a class="button ghost icon-button small" href="#(item.downloadHref)" title="Download" aria-label="Download #(item.name)"><svg class="i"><use href="/icons.svg#download"/></svg></a>#endif</td>
         </tr>
       #endfor
       </tbody>
     </table>
+    #endif
+  </main>
+  <footer class="share-foot">Shared privately from a family server with Attic</footer>
   #else:
-    <div class="viewer">
-      #extend("preview")
-      <aside class="file-card">
-        <div class="file-title">
-          <h1>#(preview.name)</h1>
-          <p class="muted small">Shared by #(sharedBy) · #(sharedAt)</p>
-        </div>
-        #if(preview.downloadHref):<a class="button primary wide" href="#(preview.downloadHref)">Download · #(preview.size)</a>#else:<p class="notice small">View only: the owner turned off downloads for this link.</p>#endif
-        <h2>Details</h2>
-        #extend("file-details")
-      </aside>
-    </div>
+  <div class="viewer-body">
+    <div class="viewer-stage">#extend("preview")</div>
+    <aside class="viewer-side">
+      <h3>Shared by</h3>
+      <div class="owner"><span class="avatar">#(sharerInitials)</span><div><strong>#(sharedBy)</strong><div class="muted small">#(sharedAt)</div></div></div>
+      #if(!preview.downloadHref):<p class="notice" style="margin-top:16px">View only: the owner turned off downloads for this link.</p>#endif
+      <h3>Details</h3>
+      #extend("file-details")
+      <p class="share-foot" style="padding:24px 0 0;text-align:left">Shared privately from a family server with Attic</p>
+    </aside>
+  </div>
   #endif
-  <footer>Served privately from a family server · Attic</footer>
 </div>
 #endexport
 #endextend

@@ -1,9 +1,9 @@
 #extend("shell"):
 #export("content"):
-<h1>Account</h1>
-<p class="lede">#(displayName) · #(username)</p>
+<div class="page-head"><div style="display:flex;gap:16px;align-items:center"><span class="avatar" style="width:56px;height:56px;font-size:19px">#(user.initials)</span><div><h1>#(displayName)</h1><p class="lede">#(username)</p></div></div></div>
 #if(notice):<p class="notice" style="margin-top:16px">#(notice)</p>#endif
 #if(error):<p class="error" style="margin-top:16px">#(error)</p>#endif
+<section class="panel">
 <h2>Sign-in methods</h2>
 <p class="muted small" style="margin-bottom:10px">Your password always works. Connect Google or Apple to sign in with them too, here and in the Attic apps.</p>
 <table class="list">
@@ -28,5 +28,6 @@
 </div>
 #endif
 #if(setUpHint):<p class="muted small" style="margin-top:16px">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Admin › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
+</section>
 #endexport
 #endextend

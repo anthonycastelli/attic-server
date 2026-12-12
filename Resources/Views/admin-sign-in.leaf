@@ -1,12 +1,12 @@
 #extend("shell"):
 #export("content"):
-<div class="toolbar">
-  <a class="button" href="/admin">People</a>
-  <a class="button" href="/admin/storage">Storage</a>
-  <a class="button" href="/admin/links">Links</a>
-  <a class="button" href="/admin/health">Health</a>
-  <a class="button primary" href="/admin/sign-in">Sign-in</a>
-</div>
+<nav class="chips" aria-label="Admin">
+  <a class="chip " href="/admin"><svg class="i"><use href="/icons.svg#people"/></svg>People</a>
+  <a class="chip " href="/admin/storage"><svg class="i"><use href="/icons.svg#drive"/></svg>Storage</a>
+  <a class="chip " href="/admin/links"><svg class="i"><use href="/icons.svg#link"/></svg>Links</a>
+  <a class="chip " href="/admin/health"><svg class="i"><use href="/icons.svg#pulse"/></svg>Health</a>
+  <a class="chip current" href="/admin/sign-in"><svg class="i"><use href="/icons.svg#key"/></svg>Sign-in</a>
+</nav>
 <h1>Sign-in</h1>
 <p class="lede">Let people sign in with Google or Apple. They connect their account first, from Account; a Google or Apple account never creates an Attic account by itself.</p>
 #if(saved):<p class="notice" style="margin-top:16px">Saved.</p>#endif

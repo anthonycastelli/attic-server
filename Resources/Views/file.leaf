@@ -1,49 +1,53 @@
-#extend("shell"):
-#export("content"):
-<div class="toolbar">
-  <div class="crumbs">
-    #for(crumb in crumbs):<a href="/browse/#(crumb.id)">#(crumb.name)</a><span>/</span>#endfor
-    <strong>#(item.name)</strong>
+#extend("base"):
+#export("body"):
+<div class="viewer-page">
+  <header class="viewer-bar">
+    <a class="button icon-button" href="#(backHref)" title="Close" aria-label="Close"><svg class="i"><use href="/icons.svg#close"/></svg></a>
+    <div class="title">
+      <div class="crumbs"><svg class="i" style="width:16px;height:16px"><use href="/icons.svg#folder"/></svg>#for(crumb in crumbs):<a href="/browse/#(crumb.id)">#(crumb.name)</a><span class="sep">/</span>#endfor</div>
+      <div><strong>#(item.name)</strong><span class="meta">#(preview.ext)<span class="sep">|</span>#(item.size)</span></div>
+    </div>
+    <div class="grow"></div>
+    <div class="actions">
+      <a class="button icon-button" href="/download/#(item.id)" title="Download" aria-label="Download"><svg class="i"><use href="/icons.svg#download"/></svg></a>
+      #if(item.canShare):
+      <button class="icon-button" data-item-action="copy-link" data-id="#(item.id)" data-name="#(item.name)" title="Copy Link" aria-label="Copy Link"><svg class="i"><use href="/icons.svg#link"/></svg></button>
+      <button class="primary pill" data-item-action="private-link" data-id="#(item.id)" data-name="#(item.name)"><svg class="i"><use href="/icons.svg#share"/></svg>Share</button>
+      #endif
+    </div>
+  </header>
+  <div class="viewer-body">
+    <div class="viewer-stage">#extend("preview")</div>
+    <aside class="viewer-side">
+      <h3>Details</h3>
+      #extend("file-details")
+      <h3>Links</h3>
+      #if(count(links) == 0):<p class="muted small">No links yet. Share makes one.</p>#endif
+      <div class="side-list">
+        #for(link in links):
+        <div class="item"><div class="grow"><span class="mono">#(link.url)</span><span class="muted small">#(link.summary)</span></div>
+          <button class="small" data-item-action="revoke-link" data-id="#(link.id)">Revoke</button></div>
+        #endfor
+      </div>
+      <h3>Versions</h3>
+      #if(count(versions) == 0):<p class="muted small">Only the current version.</p>#endif
+      <div class="side-list">
+        #for(version in versions):
+        <div class="item"><div class="grow"><strong>Version #(version.number)</strong><div class="muted small">#(version.date) · #(version.size)</div></div>
+          <a class="button ghost icon-button small" href="/download/#(item.id)?version=#(version.number)" title="Download" aria-label="Download version #(version.number)"><svg class="i"><use href="/icons.svg#download"/></svg></a>
+          #if(item.canWrite):<button class="small" data-item-action="restore-version" data-id="#(item.id)" data-version="#(version.number)">Restore</button>#endif
+        </div>
+        #endfor
+      </div>
+      #if(item.canRename || item.canDelete):
+      <h3>Manage</h3>
+      <div class="side-actions">
+        #if(item.canRename):<button class="small" data-item-action="rename" data-id="#(item.id)" data-name="#(item.name)"><svg class="i" style="width:16px;height:16px"><use href="/icons.svg#edit"/></svg>Rename</button>#endif
+        #if(item.canDelete):<button class="small danger" data-item-action="delete" data-id="#(item.id)" data-name="#(item.name)"><svg class="i" style="width:16px;height:16px"><use href="/icons.svg#trash"/></svg>Delete</button>#endif
+      </div>
+      #endif
+    </aside>
   </div>
 </div>
-<div class="viewer">
-  #extend("preview")
-  <aside class="file-card">
-    <div class="file-title">
-      <h1>#(item.name)</h1>
-      <p class="muted small">#(preview.kindLabel) · modified #(item.modified)</p>
-    </div>
-    <a class="button primary wide" href="/download/#(item.id)">Download · #(item.size)</a>
-    <div class="file-actions">
-      #if(item.canShare):
-      <button data-item-action="copy-link" data-id="#(item.id)" data-name="#(item.name)">Copy Link</button>
-      <button data-item-action="private-link" data-id="#(item.id)" data-name="#(item.name)">Private Link…</button>
-      #endif
-      #if(item.canRename):<button data-item-action="rename" data-id="#(item.id)" data-name="#(item.name)">Rename</button>#endif
-      #if(item.canDelete):<button class="danger" data-item-action="delete" data-id="#(item.id)" data-name="#(item.name)">Delete</button>#endif
-    </div>
-    <h2>Details</h2>
-    #extend("file-details")
-  </aside>
-</div>
-<h2>Links</h2>
-#if(count(links) == 0):<p class="muted">No links.</p>#endif
-<table class="list">
-  #for(link in links):
-  <tr><td class="mono small">#(link.url)</td><td class="muted">#(link.summary)</td>
-    <td class="actions"><button data-item-action="revoke-link" data-id="#(link.id)">Revoke</button></td></tr>
-  #endfor
-</table>
-<h2>Versions</h2>
-#if(count(versions) == 0):<p class="muted">Only the current version.</p>#endif
-<table class="list">
-  #for(version in versions):
-  <tr><td>Version #(version.number)</td><td class="muted">#(version.date) · #(version.size)</td>
-    <td class="actions">
-      <a class="button" href="/download/#(item.id)?version=#(version.number)">Download</a>
-      #if(item.canWrite):<button data-item-action="restore-version" data-id="#(item.id)" data-version="#(version.number)">Restore</button>#endif
-    </td></tr>
-  #endfor
-</table>
 #endexport
 #endextend

@@ -148,6 +148,8 @@ struct SharePageController: RouteCollection {
         var name: String
         var href: String
         var icon: String
+        var thumb: String?
+        var meta: String
         var modified: String
         var size: String
         var downloadHref: String?
@@ -166,6 +168,7 @@ struct SharePageController: RouteCollection {
         var preview: FilePreview?
         var icon: String
         var sharedBy: String
+        var sharerInitials: String
         var sharedAt: String
         var kind: String
         var size: String
@@ -224,6 +227,7 @@ struct SharePageController: RouteCollection {
             preview: nil,
             icon: Web.icon(item.kind, name: item.name),
             sharedBy: sharer?.displayName ?? "",
+            sharerInitials: Web.initials(sharer?.displayName ?? ""),
             sharedAt: Web.day(link.createdAt ?? Date()),
             kind: Web.kindDescription(item.name),
             size: Web.size(item.size),
@@ -240,6 +244,8 @@ struct SharePageController: RouteCollection {
                     name: child.name,
                     href: "/files/\(token)/i/\(childID.uuidString)",
                     icon: Web.icon(child.kind, name: child.name),
+                    thumb: child.kind == .file && Web.hasThumbnail(child.name) ? "/files/\(token)/view/\(childID.uuidString)" : nil,
+                    meta: Web.meta(child.kind, name: child.name, size: child.size),
                     modified: Web.date(child.modifiedAt, timeZone: zone),
                     size: child.kind == .folder ? "—" : Web.size(child.size),
                     downloadHref: link.allowDownload && child.kind == .file ? "/files/\(token)/download/\(childID.uuidString)" : nil,

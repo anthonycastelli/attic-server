@@ -1,16 +1,13 @@
 #extend("shell"):
 #export("content"):
-<div class="toolbar">
-  <a class="button #if(tab == "people"):primary#endif" href="/admin">People</a>
-  <a class="button #if(tab == "storage"):primary#endif" href="/admin/storage">Storage</a>
-  <a class="button #if(tab == "links"):primary#endif" href="/admin/links">Links</a>
-  <a class="button #if(tab == "health"):primary#endif" href="/admin/health">Health</a>
-  <a class="button" href="/admin/sign-in">Sign-in</a>
-  <div class="grow"></div>
-  #if(tab == "people"):<button class="accent" data-action="invite">Invite person</button>#endif
-</div>
-<h1>#(heading)</h1>
-<p class="lede">#(lede)</p>
+<nav class="chips" aria-label="Admin">
+  <a class="chip #if(tab == "people"):current#endif" href="/admin"><svg class="i"><use href="/icons.svg#people"/></svg>People</a>
+  <a class="chip #if(tab == "storage"):current#endif" href="/admin/storage"><svg class="i"><use href="/icons.svg#drive"/></svg>Storage</a>
+  <a class="chip #if(tab == "links"):current#endif" href="/admin/links"><svg class="i"><use href="/icons.svg#link"/></svg>Links</a>
+  <a class="chip #if(tab == "health"):current#endif" href="/admin/health"><svg class="i"><use href="/icons.svg#pulse"/></svg>Health</a>
+  <a class="chip #if(tab == "sign-in"):current#endif" href="/admin/sign-in"><svg class="i"><use href="/icons.svg#key"/></svg>Sign-in</a>
+</nav>
+<div class="page-head"><div><h1>#(heading)</h1><p class="lede">#(lede)</p></div><div class="grow"></div>#if(tab == "people"):<button class="primary" data-action="invite"><svg class="i"><use href="/icons.svg#people"/></svg>Invite Person</button>#endif</div>
 <div class="stats">
   #for(stat in stats):<div class="stat"><div class="small muted">#(stat.label)</div><div class="value">#(stat.value)</div><div class="small muted">#(stat.detail)</div></div>#endfor
 </div>
