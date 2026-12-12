@@ -2,10 +2,13 @@
 
 ## Signing in
 
-The apps look for Attic at `attic.local`. If your server goes by another name, like
-`intersect.local:8443`, tap **Enter Server Address** and type the address from the setup
-wizard. The first time an app connects at
-home it remembers the server's certificate, and it refuses a different one later.
+At home, the welcome screen lists the Attic servers on your network: each server announces
+itself over Bonjour once the setup wizard's network step is done, whatever the server is
+called. Pick yours and sign in. The first time the app asks, allow it to find devices on
+your local network; without that it can't see the server. If your server isn't listed
+(you're away, or the network blocks Bonjour), tap **Enter Server Address** and type the
+address from the setup wizard, like `intersect.local:8443`. The first time an app connects
+at home it remembers the server's certificate, and it refuses a different one later.
 
 Family members you invited open the invite link on their phone or Mac, which fills in the
 server and the invite code; they only choose a password.

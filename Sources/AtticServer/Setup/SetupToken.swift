@@ -82,14 +82,24 @@ struct SetupLifecycle: LifecycleHandler {
     /// shares the host's name, which DSM, macOS and most Linux systems already announce.
     /// Falls back to attic.local when the name looks like a container id or isn't set.
     static func localName() -> String {
+        self.hostLabel().map { $0 + ".local" } ?? "attic.local"
+    }
+
+    /// True when the machine's name is unusable and the server goes by attic.local, which
+    /// nothing else announces: then the server's own responder answers for it.
+    static var localNameIsFallback: Bool {
+        self.hostLabel() == nil
+    }
+
+    private static func hostLabel() -> String? {
         var buffer = [CChar](repeating: 0, count: 256)
-        guard gethostname(&buffer, buffer.count) == 0 else { return "attic.local" }
+        guard gethostname(&buffer, buffer.count) == 0 else { return nil }
         let full = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
         let label = (full.split(separator: ".").first.map(String.init) ?? "").lowercased()
         let isContainerID = label.count == 12 && label.allSatisfy(\.isHexDigit)
         guard !label.isEmpty, label != "localhost", !isContainerID,
-              label.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return "attic.local" }
-        return label + ".local"
+              label.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return nil }
+        return label
     }
 
     /// The first private IPv4 address, for the log line.
@@ -98,7 +108,7 @@ struct SetupLifecycle: LifecycleHandler {
         guard getifaddrs(&addresses) == 0, let first = addresses else { return nil }
         defer { freeifaddrs(addresses) }
         for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
-            guard let address = pointer.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET) else { continue }
+            guard let address = pointer.pointee.ifa_addr, Int32(address.pointee.sa_family) == AF_INET else { continue }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(address, socklen_t(MemoryLayout<sockaddr_in>.size), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
             let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)

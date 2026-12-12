@@ -173,6 +173,9 @@ extension Application {
     public func syncHelpers() async throws {
         let settings = try await self.settings.current()
         let config = self.attic
+        // The wizard's network step is what lets the apps find the server: say so now
+        // rather than at the next periodic check.
+        Task { await self.syncBonjour() }
         let cloudflareToken = try settings.cloudflare.map { try self.identity.open($0.sealedToken) }
         if let caddy = try Helpers.caddySpec(settings: settings, config: config, cloudflareToken: cloudflareToken) {
             await self.helpers.ensure(caddy)

@@ -28,8 +28,16 @@ where your files are; leave it out and everything still works. Prefer Compose? C
 [`deploy/compose.yml`](../deploy/compose.yml), set `ATTIC_DATA`, and `docker compose up -d`.
 
 Attic uses host networking so it shares the NAS's own name on your network (like
-`intersect.local`, which the NAS already announces) and can serve HTTPS for it. On Docker
-Desktop, map ports instead (`-p 8080:8080 -p 443:8443 -e ATTIC_HTTPS_PORT=8443`).
+`intersect.local`, which the NAS already announces) and can serve HTTPS for it. Once HTTPS
+is set up, Attic also announces itself as a Bonjour service (`_attic._tcp`) pointing at
+that name, which is how the apps find it without an address. It answers only questions
+about Attic and shares UDP port 5353 with the NAS's own responder (avahi on DSM), on the
+home network's interfaces only. To check it from a Mac, run `dns-sd -B _attic._tcp`; on
+Linux, `avahi-browse -r _attic._tcp`.
+
+On Docker Desktop, map ports instead (`-p 8080:8080 -p 443:8443 -e ATTIC_HTTPS_PORT=8443`).
+Bonjour doesn't reach a container without host networking, so the apps won't list the
+server: type its address in them instead.
 
 ### Optional settings
 
