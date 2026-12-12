@@ -26,10 +26,12 @@ Attic/
 2. `docker compose up -d`, then open `http://<server-ip>:8080`.
 3. The setup wizard takes over. The one-time setup token is in `docker logs attic`.
 
+The full guide, with Synology and Unraid notes, is in [docs/install.md](docs/install.md).
+
 ## Develop
 
 ```bash
-swift run attic serve --dev      # fakes, seeded data, http://127.0.0.1:8080/_dev
+swift run attic serve --dev      # seeded family, files and links: http://127.0.0.1:8080/_dev
 swift test
 ```
 
@@ -46,10 +48,15 @@ docker build -f Server/Dockerfile -t attic .
 
 | Path | What lives there |
 | --- | --- |
-| `Sources/AtticServer/` | The server: `App`, `API`, `Auth`, `Store`, `Watcher`, `Sync`, `Share`, `Admin`, `MCP`, `OAuth`, `Setup`, `Helpers`, `Dev` |
+| `Sources/AtticServer/` | The server: `App`, `API`, `Auth`, `Store`, `Watcher`, `Sync`, `Share`, `Web`, `MCP` (with OAuth), `Setup`, `Commands`, `Jobs`, `Helpers`, `Dev` |
 | `Sources/attic/` | The `attic` binary (`serve`, `doctor`, `backup`, `restore`, `setup reset`) |
 | `Resources/Views/` | Leaf templates for setup, share pages, the file browser, admin and account |
 | `Resources/Public/` | CSS and scripts |
 | `deploy/` | Compose files for production and local development |
 | `Tools/` | Dev stack scripts |
-| `docs/` | Docs site and platform guides |
+| `docs/` | Install, remote access, apps, AI assistants, backups and development guides |
+
+## License
+
+Not chosen yet. The build plan suggests AGPL-3.0, which keeps hosted modifications open;
+add a `LICENSE` file before publishing.
