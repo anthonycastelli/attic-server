@@ -7,5 +7,6 @@ func routes(_ app: Application) throws {
     try api.register(collection: AuthController())
     try api.register(collection: ItemsController())
     try api.register(collection: SyncController())
+    try api.register(collection: ShareController())
     try api.register(collection: AdminController())
 }
