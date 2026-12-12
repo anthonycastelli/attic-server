@@ -1,0 +1,189 @@
+import AtticAPI
+import Fluent
+import Vapor
+
+/// The admin console: people, storage, links and health. Reachable from the home network
+/// (and Tailscale) only, unless the owner allows it from anywhere.
+struct AdminWebController: RouteCollection {
+    func boot(routes: any RoutesBuilder) throws {
+        let admin = routes.grouped("admin")
+        admin.get(use: self.people)
+        admin.get("storage", use: self.storage)
+        admin.get("links", use: self.links)
+        admin.get("health", use: self.health)
+    }
+
+    struct Stat: Encodable {
+        var label: String
+        var value: String
+        var detail: String
+    }
+
+    struct Context: Encodable {
+        var title: String
+        var section = "admin"
+        var tab: String
+        var user: Web.ShellUser
+        var heading: String
+        var lede: String
+        var stats: [Stat]
+        var notice: String?
+        var columns: [String]
+        var rows: [WebController.ListRow]
+        var empty: String
+    }
+
+    func requireAdmin(_ req: Request) async throws -> (AuthContext, UserDTO, ServerSettings) {
+        let context = try Web.requireUser(req)
+        guard context.user.role.isAdmin else { throw Abort(.forbidden) }
+        let settings = try await req.settings.current()
+        guard Web.isLocal(req) || settings.remoteAdminAllowed else {
+            throw Abort(.notFound)
+        }
+        return try await (context, req.accounts.userDTO(context.user), settings)
+    }
+
+    @Sendable
+    func people(req: Request) async throws -> View {
+        let (context, me, settings) = try await self.requireAdmin(req)
+        let users = try await UserRecord.query(on: req.db).sort(\.$usedBytes, .descending).all()
+        let devices = try await DeviceRecord.query(on: req.db).filter(\.$revokedAt == nil).all()
+        let links = try await ShareLinkRecord.query(on: req.db).filter(\.$revokedAt == nil).all().filter { $0.isActive() }
+        let report = try await req.store.storageReport()
+        let weekAhead = Date().addingTimeInterval(7 * 86400)
+
+        var notice: String?
+        var rows: [WebController.ListRow] = []
+        for user in users {
+            let dto = try await req.accounts.userDTO(user)
+            let id = try user.requireID()
+            if notice == nil, dto.quotaLevel != .normal, let quota = dto.quotaBytes, let fraction = dto.quotaFraction {
+                notice = "\(dto.displayName) is at \(Int(fraction * 100))% of a \(Web.size(quota)) quota."
+            }
+            let deviceCount = devices.filter { $0.$user.id == id && $0.platform != .web }.count
+            var actions = [
+                WebController.ListAction(kind: "user", name: "quota", title: "Quota", id: id, label: dto.username,
+                                         extra: dto.quotaBytes.map { String(format: "%.0f", Double($0) / 1e9) }),
+            ]
+            if user.role != .owner {
+                actions.append(WebController.ListAction(kind: "user", name: "reset", title: dto.status == .invited ? "New Invite" : "Reset Password", id: id, label: dto.username))
+                actions.append(WebController.ListAction(kind: "user", name: "disable", title: dto.status == .disabled ? "Turn On" : "Turn Off",
+                                                        id: id, label: dto.username, extra: dto.status.rawValue))
+                if id != context.userID {
+                    actions.append(WebController.ListAction(kind: "user", name: "delete", title: "Delete", id: id, label: dto.username, style: "danger"))
+                }
+            }
+            rows.append(WebController.ListRow(
+                cells: [
+                    "\(dto.displayName) (\(dto.username))",
+                    dto.status == .active ? dto.role.rawValue.capitalized : "\(dto.role.rawValue.capitalized) · \(dto.status.rawValue)",
+                    dto.quotaBytes.map { "\(Web.size(dto.usedBytes)) of \(Web.size($0))" } ?? Web.size(dto.usedBytes),
+                    "\(deviceCount)",
+                    dto.lastSeenAt.map { Web.date($0, timeZone: settings.timeZone) } ?? "Never",
+                ],
+                actions: actions,
+            ))
+        }
+        let total = max(report.volumeTotalBytes, 1)
+        return try await req.view.render("admin", Context(
+            title: "People – Attic admin",
+            tab: "people",
+            user: Web.shellUser(me),
+            heading: "People",
+            lede: "Accounts, quotas and devices for everyone on this server.",
+            stats: [
+                Stat(label: "Storage used", value: String(format: "%.1f%%", Double(report.atticUsedBytes) / Double(total) * 100),
+                     detail: "\(Web.size(report.atticUsedBytes)) of \(Web.size(report.volumeTotalBytes))"),
+                Stat(label: "Active share links", value: "\(links.count)",
+                     detail: "\(links.filter { ($0.expiresAt ?? .distantFuture) < weekAhead }.count) expire this week"),
+                Stat(label: "Devices syncing", value: "\(devices.filter { $0.platform == .macOS || $0.platform == .iOS }.count)", detail: "Signed in"),
+            ],
+            notice: notice,
+            columns: ["Name", "Role", "Storage", "Devices", "Last active"],
+            rows: rows,
+            empty: "No one yet.",
+        ))
+    }
+
+    @Sendable
+    func storage(req: Request) async throws -> View {
+        let (_, me, settings) = try await self.requireAdmin(req)
+        let report = try await req.store.storageReport()
+        return try await req.view.render("admin", Context(
+            title: "Storage – Attic admin",
+            tab: "storage",
+            user: Web.shellUser(me),
+            heading: "Storage",
+            lede: "Each person's files, trash and older versions count toward their quota. Attic keeps \(Int(settings.reserveFraction * 100))% of the disk free.",
+            stats: [
+                Stat(label: "Disk", value: Web.size(report.volumeTotalBytes), detail: "\(Web.size(report.volumeFreeBytes)) free"),
+                Stat(label: "Used by Attic", value: Web.size(report.atticUsedBytes), detail: "\(report.users.count) people"),
+                Stat(label: "Versions kept", value: "\(settings.versionsToKeep)", detail: "per file · trash \(settings.trashDays) days"),
+            ],
+            columns: ["Person", "Used", "Quota"],
+            rows: report.users.map {
+                WebController.ListRow(cells: [$0.username, Web.size($0.usedBytes), $0.quotaBytes.map(Web.size) ?? "None"], actions: [])
+            },
+            empty: "No one yet.",
+        ))
+    }
+
+    @Sendable
+    func links(req: Request) async throws -> View {
+        let (_, me, _) = try await self.requireAdmin(req)
+        let records = try await ShareLinkRecord.query(on: req.db)
+            .filter(\.$revokedAt == nil)
+            .sort(\.$createdAt, .descending)
+            .all()
+            .filter { $0.isActive() }
+        let links = try await req.sharing.dtos(records)
+        let settings = try await req.settings.current()
+        return try await req.view.render("admin", Context(
+            title: "Links – Attic admin",
+            tab: "links",
+            user: Web.shellUser(me),
+            heading: "Share links",
+            lede: "Every active link on the server. Revoking one stops it working at once.",
+            stats: [
+                Stat(label: "Active links", value: "\(links.count)", detail: settings.publicLinksEnabled ? "Links are on" : "Links are turned off"),
+                Stat(label: "Default expiry", value: "\(settings.defaultLinkExpiryDays) days", detail: "Longest allowed \(settings.maxLinkExpiryDays) days"),
+            ],
+            columns: ["Item", "Shared by", "Details"],
+            rows: links.map {
+                WebController.ListRow(
+                    cells: [$0.itemName, $0.createdBy, WebController.linkSummary($0)],
+                    actions: [WebController.ListAction(name: "revoke-link", title: "Revoke", id: $0.id, label: $0.itemName, style: "danger", admin: true)],
+                )
+            },
+            empty: "No active links.",
+        ))
+    }
+
+    @Sendable
+    func health(req: Request) async throws -> View {
+        let (_, me, _) = try await self.requireAdmin(req)
+        let report = try await req.application.healthReport()
+        return try await req.view.render("admin", Context(
+            title: "Health – Attic admin",
+            tab: "health",
+            user: Web.shellUser(me),
+            heading: "Health",
+            lede: "Attic \(report.version), running for \(Self.duration(report.uptimeSeconds)).",
+            stats: [
+                Stat(label: "Items", value: "\(report.itemCount)", detail: "files and folders"),
+                Stat(label: "Last backup", value: report.lastBackupAt.map(Web.day) ?? "Never", detail: "of the index, nightly"),
+                Stat(label: "Last full scan", value: report.lastReconcileAt.map(Web.day) ?? "Never", detail: "every 6 hours"),
+            ],
+            columns: ["Helper or event", "State"],
+            rows: report.helpers.map { WebController.ListRow(cells: [$0.name, $0.state], actions: []) }
+                + report.recentErrors.map { WebController.ListRow(cells: ["Error", $0], actions: []) },
+            empty: "No helpers running and no recent errors.",
+        ))
+    }
+
+    static func duration(_ seconds: Int) -> String {
+        if seconds < 3600 { return "\(seconds / 60) minutes" }
+        if seconds < 86400 { return "\(seconds / 3600) hours" }
+        return "\(seconds / 86400) days"
+    }
+}
