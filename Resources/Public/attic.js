@@ -87,6 +87,93 @@ const attic = (() => {
     });
   }
 
+  function element(tag, attributes = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attributes)) {
+      if (key === "class") node.className = value;
+      else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value);
+    }
+    node.append(...children.filter((child) => child !== null && child !== undefined));
+    return node;
+  }
+
+  const roleNames = { editor: "Can edit", viewer: "Can view" };
+
+  // Share with…: who has a folder, and a picker of the server's other accounts to add.
+  async function shareDialog(id, name) {
+    const [info, people] = await Promise.all([api("GET", `items/${id}/sharing`), api("GET", "people")]);
+    let state = info;
+    let changed = false;
+    const dialog = element("dialog", { class: "share-dialog", "aria-label": `Share ${name}` });
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => { dialog.remove(); if (changed) location.reload(); });
+
+    function render(error) {
+      const members = state.members || [];
+      const memberIDs = new Set(members.map((m) => m.userID));
+      const available = people.filter((p) => !memberIDs.has(p.id));
+      const canInvite = state.canInvite !== false;
+      const list = members.length
+        ? element("ul", { class: "share-members" }, ...members.map((m) => element("li", {},
+            element("span", { class: "avatar small" }, initials(m.displayName)),
+            element("span", { class: "who" }, m.displayName, element("span", { class: "muted" }, "@" + m.username)),
+            element("span", { class: "muted role" }, m.isOwner ? "Owner" : roleNames[m.role]),
+            canInvite && !m.isOwner
+              ? element("button", { class: "ghost small danger", type: "button", onclick: () => remove(m) }, "Remove")
+              : element("span"),
+          )))
+        : element("p", { class: "muted" }, "Only you have this folder. Add people and it appears at the top of their Attic, on every device they use.");
+
+      let add = null;
+      if (!canInvite) {
+        add = element("p", { class: "notice" }, "This folder is inside a shared folder, so it's shared with the same people. Open the shared folder to change who has it.");
+      } else if (people.length === 0) {
+        add = element("p", { class: "notice" }, "No one else has an account on this server yet. An admin can invite people in Admin › People.");
+      } else if (available.length === 0) {
+        add = element("p", { class: "muted" }, "Everyone on this server already has this folder.");
+      } else {
+        const person = element("select", { name: "person", "aria-label": "Person" },
+          ...available.map((p) => element("option", { value: p.username }, `${p.displayName} (@${p.username})`)));
+        const role = element("select", { name: "role", "aria-label": "Access" },
+          element("option", { value: "editor" }, roleNames.editor), element("option", { value: "viewer" }, roleNames.viewer));
+        add = element("form", { class: "share-add", onsubmit: (event) => { event.preventDefault(); invite(person.value, role.value); } },
+          person, role, element("button", { class: "primary", type: "submit" }, "Add"));
+      }
+
+      dialog.replaceChildren(...[
+        element("h2", {}, `Share “${name}”`),
+        element("p", { class: "muted small" }, "People you add see this folder at the top of their Attic. Editors can change files; viewers can only open them."),
+        list,
+        error ? element("p", { class: "error" }, error) : null,
+        add,
+        element("div", { class: "dialog-actions" }, element("button", { type: "button", onclick: () => dialog.close() }, "Done")),
+      ].filter(Boolean));
+    }
+
+    async function invite(username, role) {
+      try { state = { ...state, ...(await api("POST", `items/${id}/share`, { username, role })) }; changed = true; render(); }
+      catch (error) { render(error.message); }
+    }
+
+    async function remove(member) {
+      if (!confirm(`Remove ${member.displayName}? The folder disappears from their Attic.`)) return;
+      try {
+        await api("DELETE", `spaces/${state.spaceID}/members/${member.userID}`);
+        state = { ...state, members: state.members.filter((m) => m.userID !== member.userID) };
+        changed = true;
+        render();
+      } catch (error) { render(error.message); }
+    }
+
+    render();
+    dialog.showModal();
+  }
+
+  function initials(name) {
+    return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("");
+  }
+
   function wireItemActions() {
     document.addEventListener("click", async (event) => {
       const button = event.target.closest("[data-item-action]");
@@ -123,14 +210,9 @@ const attic = (() => {
             button.textContent = "Private link copied";
             break;
           }
-          case "share": {
-            const username = prompt(`Share “${name}” with (username)`);
-            if (!username) return;
-            const role = confirm("Let them change files? OK for editor, Cancel for viewer.") ? "editor" : "viewer";
-            await api("POST", `items/${id}/share`, { username, role });
-            location.reload();
+          case "share-with":
+            await shareDialog(id, name);
             break;
-          }
           case "restore":
             await api("POST", `trash/${id}/restore`);
             location.reload();

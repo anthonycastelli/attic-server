@@ -13,6 +13,26 @@ struct ShareController: RouteCollection {
         routes.get("links", use: self.myLinks)
         routes.delete("links", ":linkID", use: self.revokeLink)
         routes.delete("spaces", ":spaceID", "members", ":userID", use: self.removeMember)
+        routes.get("people", use: self.people)
+    }
+
+    /// Everyone the caller could share a folder with: every other account that isn't disabled,
+    /// people who haven't redeemed their invite yet included, by name.
+    @Sendable
+    func people(req: Request) async throws -> [PersonDTO] {
+        let context = try req.requireAuth(.share)
+        return try await UserRecord.query(on: req.db)
+            .filter(\.$status != .disabled)
+            .filter(\.$id != context.userID)
+            .all()
+            .map { try PersonDTO(id: $0.requireID(), username: $0.username, displayName: $0.displayName) }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+    }
+
+    /// Their own folder (not the top one), or the top of a shared folder they own.
+    static func canInvite(_ item: ItemRecord, _ access: SpaceAccess) -> Bool {
+        guard item.kind == .folder else { return false }
+        return access.kind == .shared ? item.parentID == nil && access.isOwner : item.parentID != nil
     }
 
     static func itemID(_ req: Request) throws -> UUID {
@@ -79,6 +99,7 @@ struct ShareController: RouteCollection {
             spaceID: isSharedRoot ? access.spaceID : nil,
             members: isSharedRoot ? req.store.members(of: access.spaceID) : [],
             links: req.sharing.dtos(links),
+            canInvite: Self.canInvite(item, access),
         )
     }
 
@@ -88,7 +109,7 @@ struct ShareController: RouteCollection {
         let body = try req.content.decode(ShareFolderRequest.self)
         let space = try await req.store.share(Self.itemID(req), with: body.username, role: body.role, by: context.actor)
         await req.accounts.audit(user: context.user, action: "folder_shared", detail: "\(space.diskName) with \(body.username)", ip: req.clientIP)
-        return try await SharingInfoDTO(spaceID: space.requireID(), members: req.store.members(of: space.requireID()), links: [])
+        return try await SharingInfoDTO(spaceID: space.requireID(), members: req.store.members(of: space.requireID()), links: [], canInvite: true)
     }
 
     @Sendable

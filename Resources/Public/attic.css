@@ -502,6 +502,22 @@ table.list td.actions .icon-button { width: 32px; padding: 0; }
 .quota-bar.critical > span, .quota-bar.full > span { background: var(--danger); }
 
 /* Admin › Links › Short links */
+.share-dialog { width: min(520px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--panel); color: var(--ink); padding: 26px 26px 20px; box-shadow: var(--shadow-lg); }
+.share-dialog::backdrop { background: rgba(10, 12, 30, .35); }
+.share-dialog h2 { margin: 0 0 4px; font-size: 19px; }
+.share-members { list-style: none; margin: 16px 0; padding: 0; border-top: 1px solid var(--line); }
+.share-members li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.share-members .who { flex: 1; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.share-members .who .muted { font-size: 12.5px; }
+.share-members .role { font-size: 13px; }
+.avatar.small { width: 32px; height: 32px; font-size: 12px; flex: none; }
+.share-add { display: flex; gap: 8px; margin: 16px 0 4px; }
+.share-add select[name=person] { flex: 1; min-width: 0; }
+.share-add select[name=role] { width: auto; }
+.share-add button { height: 44px; }
+.share-dialog > p.muted:not(.small) { margin: 16px 0; }
+.share-dialog > p.small { margin: 0; }
+.dialog-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
 .short-links { margin-top: 28px; padding: 22px 24px; }
 .short-links h2 { margin: 0 0 6px; font-size: 17px; }
 .short-links .settings { max-width: 560px; margin-top: 14px; }

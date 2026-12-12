@@ -168,6 +168,8 @@ struct WebController: RouteCollection {
         var isShared: Bool
         var hasLink: Bool
         var canShare: Bool
+        /// Folders, but not the top one: opens Share with… for people on this server.
+        var canShareWith: Bool
         var canRename: Bool
         var canDelete: Bool
     }
@@ -176,6 +178,7 @@ struct WebController: RouteCollection {
         var id: UUID
         var name: String
         var canWrite: Bool
+        var canShareWith = false
     }
 
     struct BrowseContext: Encodable {
@@ -204,9 +207,14 @@ struct WebController: RouteCollection {
             isShared: dto.isShared,
             hasLink: dto.hasActiveLink,
             canShare: dto.capabilities.canShare,
+            canShareWith: Self.canShareWith(dto),
             canRename: dto.capabilities.canRename && dto.parentID != nil,
             canDelete: dto.capabilities.canDelete && dto.parentID != nil,
         )
+    }
+
+    static func canShareWith(_ dto: ItemDTO) -> Bool {
+        dto.kind == .folder && dto.capabilities.canShare && dto.parentID != nil
     }
 
     /// The folders above an item, for the breadcrumb trail, as this user sees them.
@@ -260,7 +268,8 @@ struct WebController: RouteCollection {
             title: "\(dto.parentID == nil ? "My Attic" : dto.name) – Attic",
             user: Web.shellUser(user),
             crumbs: crumbs,
-            folder: FolderInfo(id: dto.id, name: dto.parentID == nil ? "My Attic" : dto.name, canWrite: dto.capabilities.canWrite),
+            folder: FolderInfo(id: dto.id, name: dto.parentID == nil ? "My Attic" : dto.name, canWrite: dto.capabilities.canWrite,
+                               canShareWith: Self.canShareWith(dto)),
             summary: "\(children.count) items · \(Web.size(total))",
             items: children.map { Self.row($0, timeZone: settings.timeZone) },
         )).encodeResponse(for: req)

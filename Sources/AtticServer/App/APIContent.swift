@@ -31,6 +31,7 @@ extension ShareLinkDTO: @retroactive Content {}
 extension SpaceMemberDTO: @retroactive Content {}
 extension ShareFolderRequest: @retroactive Content {}
 extension SharingInfoDTO: @retroactive Content {}
+extension PersonDTO: @retroactive Content {}
 extension AdminCreateUserRequest: @retroactive Content {}
 extension AdminCreatedUser: @retroactive Content {}
 extension AdminUpdateUserRequest: @retroactive Content {}

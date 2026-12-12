@@ -20,6 +20,7 @@
       <p class="lede">#(summary)</p>
     </div>
     <div class="grow"></div>
+    #if(folder.canShareWith):<button type="button" class="pill" data-item-action="share-with" data-id="#(folder.id)" data-name="#(folder.name)"><svg class="i"><use href="/icons.svg#people"/></svg>Share with…</button>#endif
     <div class="segmented" role="group" aria-label="View">
       <button type="button" data-set-view="list" aria-pressed="true" title="List" aria-label="List"><svg class="i"><use href="/icons.svg#list"/></svg></button>
       <button type="button" data-set-view="grid" aria-pressed="false" title="Grid" aria-label="Grid"><svg class="i"><use href="/icons.svg#grid"/></svg></button>
@@ -42,6 +43,7 @@
         <td class="hide-narrow muted">#(item.size)</td>
         <td class="actions"><span class="row-actions">
           #if(item.isFile):<a class="button ghost icon-button small" href="/download/#(item.id)" title="Download" aria-label="Download #(item.name)"><svg class="i"><use href="/icons.svg#download"/></svg></a>#endif
+          #if(item.canShareWith):<button class="ghost icon-button small" data-item-action="share-with" data-id="#(item.id)" data-name="#(item.name)" title="Share with…" aria-label="Share #(item.name) with people"><svg class="i"><use href="/icons.svg#people"/></svg></button>#endif
           #if(item.canShare):<button class="ghost icon-button small" data-item-action="copy-link" data-id="#(item.id)" data-name="#(item.name)" title="Copy Link" aria-label="Copy Link"><svg class="i"><use href="/icons.svg#link"/></svg></button>#endif
           #if(item.canRename):<button class="ghost icon-button small" data-item-action="rename" data-id="#(item.id)" data-name="#(item.name)" title="Rename" aria-label="Rename"><svg class="i"><use href="/icons.svg#edit"/></svg></button>#endif
           #if(item.canDelete):<button class="ghost icon-button small danger" data-item-action="delete" data-id="#(item.id)" data-name="#(item.name)" title="Delete" aria-label="Delete"><svg class="i"><use href="/icons.svg#trash"/></svg></button>#endif

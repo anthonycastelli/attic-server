@@ -1,5 +1,6 @@
 import AtticAPI
 @testable import AtticServer
+import Fluent
 import Foundation
 import Testing
 import VaporTesting
@@ -102,6 +103,49 @@ struct ShareTests {
             #expect(try await mia.status(.POST, Endpoint.items, body: CreateFolderRequest(parentID: folder.id, name: "Mine")) == .forbidden)
             let seen: ItemDTO = try await mia.send(.GET, Endpoint.item(folder.id))
             #expect(!seen.capabilities.canWrite)
+        }
+    }
+
+    @Test func thePickerListsEveryoneElseWhoIsntDisabled() async throws {
+        try await withTestApp { app in
+            let owner = try await TestClient.owner(app)
+            _ = try await TestClient.member(app, username: "mia")
+            _ = try await app.accounts.createUser(AdminCreateUserRequest(username: "zoe", displayName: "Zoe", quotaBytes: nil))
+            _ = try await TestClient.member(app, username: "sam")
+            let sam = try #require(try await UserRecord.query(on: app.db).filter(\.$username == "sam").first())
+            sam.status = .disabled
+            try await sam.update(on: app.db)
+
+            let people: [PersonDTO] = try await owner.send(.GET, Endpoint.people)
+            // Not the caller, not disabled accounts; invited people who haven't signed in yet are in.
+            #expect(people.map(\.username) == ["mia", "zoe"])
+        }
+    }
+
+    @Test func sharingInfoSaysWhoCanInvite() async throws {
+        try await withTestApp { app in
+            let owner = try await TestClient.owner(app)
+            let mia = try await TestClient.member(app, username: "mia")
+            let photos = try await owner.folder("Family Photos")
+            let inside = try await owner.folder("2026", in: photos.id)
+            let file = try await owner.upload(Data("x".utf8), name: "a.txt")
+
+            var info: SharingInfoDTO = try await owner.send(.GET, Endpoint.itemSharing(photos.id))
+            #expect(info.canInvite == true)
+            info = try await owner.send(.GET, Endpoint.itemSharing(owner.root))
+            #expect(info.canInvite == false)
+            info = try await owner.send(.GET, Endpoint.itemSharing(file.id))
+            #expect(info.canInvite == false)
+
+            let _: SharingInfoDTO = try await owner.send(.POST, Endpoint.shareFolder(photos.id), body: ShareFolderRequest(username: "mia", role: .editor))
+            info = try await owner.send(.GET, Endpoint.itemSharing(photos.id))
+            #expect(info.canInvite == true)
+            info = try await owner.send(.GET, Endpoint.itemSharing(inside.id))
+            #expect(info.canInvite == false)
+            // Mia is a member, not the owner.
+            info = try await mia.send(.GET, Endpoint.itemSharing(photos.id))
+            #expect(info.canInvite == false)
+            #expect(info.members.count == 2)
         }
     }
 }
