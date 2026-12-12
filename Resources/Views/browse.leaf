@@ -1,0 +1,40 @@
+#extend("shell"):
+#export("content"):
+<div data-folder="#(folder.id)">
+  <div class="toolbar">
+    <div class="crumbs">
+      #for(crumb in crumbs):<a href="/browse/#(crumb.id)">#(crumb.name)</a><span>/</span>#endfor
+      <strong>#(folder.name)</strong>
+    </div>
+    <div class="grow"></div>
+    <form method="get" action="/search"><input type="search" name="q" placeholder="Search" style="width:200px"></form>
+    #if(folder.canWrite):
+    <button data-action="new-folder">New Folder</button>
+    <button class="accent" data-action="upload">Upload</button>
+    <input id="upload-input" type="file" multiple hidden>
+    #endif
+  </div>
+  <p class="muted small" style="margin-bottom:8px">#(summary)</p>
+  <table class="list">
+    <thead><tr><th>Name</th><th class="hide-narrow">Modified</th><th class="hide-narrow">Size</th><th></th></tr></thead>
+    <tbody>
+    #for(item in items):
+      <tr>
+        <td class="name"><a href="#(item.href)"><span class="icon">#(item.icon)</span>#(item.name)</a>#if(item.isShared):<span class="badge">Shared</span>#endif#if(item.hasLink):<span class="badge accent">Link</span>#endif</td>
+        <td class="hide-narrow muted">#(item.modified)</td>
+        <td class="hide-narrow muted">#(item.size)</td>
+        <td class="actions">
+          #if(item.isFile):<a class="button" href="/download/#(item.id)">Download</a>#endif
+          #if(item.canShare):<button data-item-action="copy-link" data-id="#(item.id)" data-name="#(item.name)">Copy Link</button>#endif
+          #if(item.canRename):<button data-item-action="rename" data-id="#(item.id)" data-name="#(item.name)">Rename</button>#endif
+          #if(item.canDelete):<button class="danger" data-item-action="delete" data-id="#(item.id)" data-name="#(item.name)">Delete</button>#endif
+        </td>
+      </tr>
+    #endfor
+    </tbody>
+  </table>
+  #if(folder.canWrite):<div class="dropzone">Drop files here to upload to #(folder.name)</div>#endif
+  <div class="uploads"><strong>Uploading</strong><div class="progress"><span></span></div><div class="line small muted"></div></div>
+</div>
+#endexport
+#endextend

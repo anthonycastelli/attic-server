@@ -1,0 +1,19 @@
+#extend("base"):
+#export("body"):
+<main class="center">
+  <form class="card" method="post" action="/login">
+    <div class="brand"><span class="mark"></span>#(serverName)</div>
+    <h1>Sign In</h1>
+    <p class="lede" style="margin-bottom:18px">Your password goes only to this server.</p>
+    #if(error):<p class="error">#(error)</p>#endif
+    <input type="hidden" name="next" value="#(next)">
+    <label class="field">Username<input type="text" name="username" value="#(username)" autocomplete="username" autofocus required></label>
+    <label class="field">Password<input type="password" name="password" autocomplete="current-password" required></label>
+    #if(needsCode):
+    <label class="field">Two-factor code<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+    #endif
+    <button class="primary" type="submit" style="width:100%;justify-content:center">Sign In</button>
+  </form>
+</main>
+#endexport
+#endextend

@@ -1,0 +1,40 @@
+#extend("shell"):
+#export("content"):
+<div class="toolbar">
+  <div class="crumbs">
+    #for(crumb in crumbs):<a href="/browse/#(crumb.id)">#(crumb.name)</a><span>/</span>#endfor
+    <strong>#(item.name)</strong>
+  </div>
+</div>
+<h1>#(item.name)</h1>
+<p class="lede">#(item.size) · modified #(item.modified)</p>
+<div class="toolbar" style="margin-top:16px">
+  <a class="button primary" href="/download/#(item.id)">Download</a>
+  #if(item.canShare):
+  <button data-item-action="copy-link" data-id="#(item.id)" data-name="#(item.name)">Copy Link</button>
+  <button data-item-action="private-link" data-id="#(item.id)" data-name="#(item.name)">Private Link…</button>
+  #endif
+  #if(item.canRename):<button data-item-action="rename" data-id="#(item.id)" data-name="#(item.name)">Rename</button>#endif
+  #if(item.canDelete):<button class="danger" data-item-action="delete" data-id="#(item.id)" data-name="#(item.name)">Delete</button>#endif
+</div>
+<h2>Links</h2>
+#if(count(links) == 0):<p class="muted">No links.</p>#endif
+<table class="list">
+  #for(link in links):
+  <tr><td class="mono small">#(link.url)</td><td class="muted">#(link.summary)</td>
+    <td class="actions"><button data-item-action="revoke-link" data-id="#(link.id)">Revoke</button></td></tr>
+  #endfor
+</table>
+<h2>Versions</h2>
+#if(count(versions) == 0):<p class="muted">Only the current version.</p>#endif
+<table class="list">
+  #for(version in versions):
+  <tr><td>Version #(version.number)</td><td class="muted">#(version.date) · #(version.size)</td>
+    <td class="actions">
+      <a class="button" href="/download/#(item.id)?version=#(version.number)">Download</a>
+      #if(item.canWrite):<button data-item-action="restore-version" data-id="#(item.id)" data-version="#(version.number)">Restore</button>#endif
+    </td></tr>
+  #endfor
+</table>
+#endexport
+#endextend

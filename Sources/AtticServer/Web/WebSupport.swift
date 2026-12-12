@@ -1,0 +1,122 @@
+import AtticAPI
+import Fluent
+import Foundation
+import Vapor
+
+/// Shared pieces of the web pages: who's signed in, formatting, and streaming files.
+enum Web {
+    struct ShellUser: Encodable {
+        var displayName: String
+        var usage: String
+        var quotaPercent: Int?
+        var isAdmin: Bool
+    }
+
+    struct Crumb: Encodable {
+        var id: UUID?
+        var name: String
+        var href: String?
+    }
+
+    static func shellUser(_ user: UserDTO) -> ShellUser {
+        let used = self.size(user.usedBytes)
+        let usage = user.quotaBytes.map { "\(used) of \(self.size($0))" } ?? "\(used) used"
+        return ShellUser(
+            displayName: user.displayName,
+            usage: usage,
+            quotaPercent: user.quotaFraction.map { min(100, Int(($0 * 100).rounded())) },
+            isAdmin: user.role.isAdmin,
+        )
+    }
+
+    static func size(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    static func date(_ date: Date, timeZone: String? = nil) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        if let timeZone, let zone = TimeZone(identifier: timeZone) { formatter.timeZone = zone }
+        return formatter.string(from: date)
+    }
+
+    static func day(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: date)
+    }
+
+    static func icon(_ kind: ItemKind, name: String) -> String {
+        if kind == .folder { return "📁" }
+        switch FileType.of(name) {
+        case .image: return "🖼️"
+        case .video: return "🎞️"
+        case .audio: return "🎵"
+        case .pdf: return "📕"
+        default: return "📄"
+        }
+    }
+
+    static func kindDescription(_ name: String) -> String {
+        let ext = (name as NSString).pathExtension.uppercased()
+        switch FileType.of(name) {
+        case .image: return "\(ext) image"
+        case .video: return "\(ext) video"
+        case .audio: return "\(ext) audio"
+        case .pdf: return "PDF document"
+        default: return ext.isEmpty ? "Document" : "\(ext) file"
+        }
+    }
+
+    /// The signed-in web user, or a redirect to the sign-in page.
+    static func requireUser(_ req: Request) throws -> AuthContext {
+        guard let context = req.authContext else {
+            let next = req.url.path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "/"
+            throw Abort.redirect(to: "/login?next=\(next)")
+        }
+        return context
+    }
+
+    /// Sends a file from disk, as a download or for viewing in the page.
+    static func stream(_ path: String, name: String, inline: Bool, req: Request) async throws -> Response {
+        let response = try await req.fileio.asyncStreamFile(at: path)
+        let encoded = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "download"
+        let ascii = name.replacingOccurrences(of: "\"", with: "").unicodeScalars.filter(\.isASCII).map(String.init).joined()
+        response.headers.replaceOrAdd(
+            name: .contentDisposition,
+            value: "\(inline ? "inline" : "attachment"); filename=\"\(ascii)\"; filename*=UTF-8''\(encoded)",
+        )
+        response.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
+        if inline {
+            // Shared files are someone else's content: never let them run as a page here.
+            response.headers.replaceOrAdd(name: "Content-Security-Policy", value: "sandbox; default-src 'none'; img-src 'self'; media-src 'self'")
+        }
+        return response
+    }
+
+    /// Whether a request comes from the home network (or Tailscale), not the internet.
+    static func isLocal(_ req: Request) -> Bool {
+        self.isPrivateAddress(req.clientIP)
+    }
+
+    static func isPrivateAddress(_ ip: String) -> Bool {
+        if ip == "::1" || ip.hasPrefix("127.") || ip.hasPrefix("10.") || ip.hasPrefix("192.168.") { return true }
+        let lower = ip.lowercased()
+        if lower.hasPrefix("fc") || lower.hasPrefix("fd") || lower.hasPrefix("fe80:") { return true }
+        let parts = ip.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4 else { return false }
+        if parts[0] == 172, (16...31).contains(parts[1]) { return true }
+        if parts[0] == 100, (64...127).contains(parts[1]) { return true } // Tailscale's range
+        return false
+    }
+}
+
+extension Abort {
+    static func redirect(to location: String) -> Abort {
+        Abort(.seeOther, headers: ["Location": location])
+    }
+}

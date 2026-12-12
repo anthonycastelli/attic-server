@@ -1,0 +1,26 @@
+#extend("base"):
+#export("body"):
+<div class="shell">
+  <nav class="sidebar">
+    <div class="brand"><span class="mark"></span>Attic</div>
+    <a class="nav #if(section == "files"):current#endif" href="/browse">My Attic</a>
+    <a class="nav #if(section == "links"):current#endif" href="/links">Links</a>
+    <a class="nav #if(section == "trash"):current#endif" href="/trash">Trash</a>
+    #if(user.isAdmin):
+    <a class="nav #if(section == "admin"):current#endif" href="/admin">Admin</a>
+    #endif
+    <div class="grow"></div>
+    <div class="small muted">Storage</div>
+    #if(user.quotaPercent):<div class="meter"><span style="width:#(user.quotaPercent)%"></span></div>#endif
+    <div class="small">#(user.usage)</div>
+    <form method="post" action="/logout" style="margin-top:12px">
+      <span class="small">#(user.displayName)</span>
+      <button class="small" type="submit" style="height:24px;margin-left:6px">Sign Out</button>
+    </form>
+  </nav>
+  <main class="main">
+    #import("content")
+  </main>
+</div>
+#endexport
+#endextend
