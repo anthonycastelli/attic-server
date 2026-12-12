@@ -35,8 +35,14 @@ import Testing
     @Test func followsCompressionPointers() throws {
         // Two questions; the second ends with a pointer to "_tcp.local" in the first.
         var bytes: [UInt8] = [0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0]
-        bytes += [6] + Array("_attic".utf8) + [4] + Array("_tcp".utf8) + [5] + Array("local".utf8) + [0, 0, 12, 0, 1]
-        bytes += [5] + Array("_http".utf8) + [0xC0, 19, 0, 12, 0, 1]
+        // Appended a piece at a time: one long `+` chain is too slow to type-check on Linux.
+        func label(_ text: String) { bytes.append(UInt8(text.utf8.count)); bytes.append(contentsOf: Array(text.utf8)) }
+        label("_attic")
+        label("_tcp")
+        label("local")
+        bytes.append(contentsOf: [0, 0, 12, 0, 1] as [UInt8])
+        label("_http")
+        bytes.append(contentsOf: [0xC0, 19, 0, 12, 0, 1] as [UInt8])
         let query = try #require(DNSMessage.parse(bytes))
         #expect(query.questions.map(\.name.description) == ["_attic._tcp.local", "_http._tcp.local"])
     }
