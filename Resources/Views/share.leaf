@@ -3,7 +3,7 @@
 <div class="share">
   <header>
     <span class="brand" style="margin:0"><span class="mark"></span>#(serverName)</span>
-    <span class="crumbs">#for(crumb in crumbs):<span>/</span><a href="#(crumb.href)">#(crumb.name)</a>#endfor<span>/</span><strong>#(title)</strong></span>
+    <span class="crumbs">#for(crumb in crumbs):<span>/</span><a href="#(crumb.href)">#(crumb.name)</a>#endfor<span>/</span><strong>#(name)</strong></span>
     <span class="grow" style="flex:1"></span>
     #if(expires):<span class="small muted">expires #(expires)</span>#endif
     #if(downloadHref):<a class="button primary" href="#(downloadHref)">Download</a>#endif
@@ -26,9 +26,9 @@
   #else:
     <div class="details">
       <div class="preview">
-        #if(preview == "image"):<img src="#(inlineHref)" alt="#(title)">#endif
+        #if(preview == "image"):<img src="#(inlineHref)" alt="#(name)">#endif
         #if(preview == "video"):<video src="#(inlineHref)" controls playsinline></video>#endif
-        #if(preview == "none"):<div class="muted" style="padding:40px;text-align:center"><div style="font-size:48px">#(icon)</div>#(title)</div>#endif
+        #if(preview == "none"):<div class="muted" style="padding:40px;text-align:center"><div style="font-size:48px">#(icon)</div>#(name)</div>#endif
       </div>
       <aside>
         <div class="brand" style="margin-bottom:12px"><span class="badge">#(sharedBy)</span><span class="small muted">Shared #(sharedAt)</span></div>

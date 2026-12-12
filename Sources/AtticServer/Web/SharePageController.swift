@@ -155,6 +155,7 @@ struct SharePageController: RouteCollection {
 
     struct PageContext: Encodable {
         var title: String
+        var name: String
         var serverName: String
         var crumbs: [Web.Crumb]
         var expires: String?
@@ -213,6 +214,7 @@ struct SharePageController: RouteCollection {
 
         var context = PageContext(
             title: "\(item.name) – shared from Attic",
+            name: item.name,
             serverName: resolved.settings.name,
             crumbs: crumbs,
             expires: link.expiresAt.map(Web.day),

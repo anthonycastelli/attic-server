@@ -30,7 +30,8 @@ enum Web {
     }
 
     static func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        // ByteCountFormatter says "Zero KB".
+        bytes == 0 ? "0 bytes" : ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 
     static func date(_ date: Date, timeZone: String? = nil) -> String {
