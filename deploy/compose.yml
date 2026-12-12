@@ -1,0 +1,38 @@
+# Attic: copy this file, set the two paths, then `docker compose up -d` and open
+# http://<server-ip>:8080 to run the setup wizard. The setup token is in `docker logs attic`.
+services:
+  attic:
+    image: ghcr.io/anthonycastelli/attic:latest
+    container_name: attic
+    restart: unless-stopped
+    # Run as a user in the group your NAS accounts share, so files stay editable over SMB.
+    user: "${ATTIC_UID:-1000}:${ATTIC_GID:-1000}"
+    # host networking lets Attic announce attic.local with Bonjour (mDNS). On Docker
+    # Desktop, use the ports below instead.
+    network_mode: host
+    # ports:
+    #   - "8080:8080"
+    #   - "${ATTIC_HTTPS_PORT:-443}:8443"   # and set ATTIC_HTTPS_PORT: 8443 below
+    volumes:
+      # 1. Where files live (an HDD array share).
+      - ${ATTIC_DATA:-/volume1/Attic}:/data
+      # 2. Where the index lives (an SSD share if you have one).
+      - ${ATTIC_SYSTEM:-/volume1/AtticSystem}:/system
+    environment:
+      TZ: ${TZ:-UTC}
+      # 443, or 8443 if your NAS's own web interface already uses 443 (Synology DSM does).
+      ATTIC_HTTPS_PORT: ${ATTIC_HTTPS_PORT:-443}
+
+  # Power users: run Tailscale as its own container instead of the built-in helper.
+  tailscale:
+    profiles: ["tailscale"]
+    image: tailscale/tailscale:stable
+    container_name: attic-tailscale
+    restart: unless-stopped
+    hostname: attic
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:?Set TS_AUTHKEY to use this profile}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+    volumes:
+      - ${ATTIC_SYSTEM:-/volume1/AtticSystem}/tailscale-container:/var/lib/tailscale
