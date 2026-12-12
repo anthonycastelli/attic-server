@@ -11,6 +11,8 @@ struct AdminWebController: RouteCollection {
         admin.get("storage", use: self.storage)
         admin.get("links", use: self.links)
         admin.get("health", use: self.health)
+        admin.get("users", ":userID", "password", use: self.passwordPage)
+        admin.post("users", ":userID", "password", use: self.setPassword)
     }
 
     struct Stat: Encodable {
@@ -52,7 +54,7 @@ struct AdminWebController: RouteCollection {
         let report = try await req.store.storageReport()
         let weekAhead = Date().addingTimeInterval(7 * 86400)
 
-        var notice: String?
+        var notice = req.query[String.self, at: "passwordSet"].map { "\($0)'s password is set. Let them know the new one." }
         var rows: [WebController.ListRow] = []
         for user in users {
             let dto = try await req.accounts.userDTO(user)
@@ -65,8 +67,11 @@ struct AdminWebController: RouteCollection {
                 WebController.ListAction(kind: "user", name: "quota", title: "Quota", id: id, label: dto.username,
                                          extra: dto.quotaBytes.map { String(format: "%.0f", Double($0) / 1e9) }),
             ]
+            if id != context.userID, user.role == .member || context.user.role == .owner {
+                actions.append(WebController.ListAction(kind: "user", name: "set-password", title: "Set Password", id: id, label: dto.username))
+            }
             if user.role != .owner {
-                actions.append(WebController.ListAction(kind: "user", name: "reset", title: dto.status == .invited ? "New Invite" : "Reset Password", id: id, label: dto.username))
+                actions.append(WebController.ListAction(kind: "user", name: "reset", title: dto.status == .invited ? "New Invite" : "Sign-In Code", id: id, label: dto.username))
                 actions.append(WebController.ListAction(kind: "user", name: "disable", title: dto.status == .disabled ? "Turn On" : "Turn Off",
                                                         id: id, label: dto.username, extra: dto.status.rawValue))
                 if id != context.userID {
@@ -179,6 +184,70 @@ struct AdminWebController: RouteCollection {
                 + report.recentErrors.map { WebController.ListRow(cells: ["Error", $0], actions: []) },
             empty: "No helpers running and no recent errors.",
         ))
+    }
+
+    // MARK: Setting someone's password
+
+    struct PasswordContext: Encodable {
+        var title: String
+        var section = "admin"
+        var user: Web.ShellUser
+        var personID: UUID
+        var personName: String
+        var username: String
+        var deviceCount: Int
+        var error: String?
+    }
+
+    func passwordContext(_ req: Request, error: String? = nil) async throws -> PasswordContext {
+        let (_, me, _) = try await self.requireAdmin(req)
+        guard let id = req.parameters.get("userID", as: UUID.self), let person = try await UserRecord.find(id, on: req.db) else {
+            throw Abort(.notFound)
+        }
+        let devices = try await DeviceRecord.query(on: req.db)
+            .filter(\.$user.$id == id)
+            .filter(\.$revokedAt == nil)
+            .count()
+        return PasswordContext(
+            title: "Set Password – Attic admin",
+            user: Web.shellUser(me),
+            personID: id,
+            personName: person.displayName,
+            username: person.username,
+            deviceCount: devices,
+            error: error,
+        )
+    }
+
+    @Sendable
+    func passwordPage(req: Request) async throws -> View {
+        try await req.view.render("admin-password", self.passwordContext(req))
+    }
+
+    struct PasswordForm: Content {
+        var password: String
+        var confirm: String
+        var signOutDevices: String?
+    }
+
+    @Sendable
+    func setPassword(req: Request) async throws -> Response {
+        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
+        let (context, _, _) = try await self.requireAdmin(req)
+        let form = try req.content.decode(PasswordForm.self)
+        guard let id = req.parameters.get("userID", as: UUID.self), let person = try await UserRecord.find(id, on: req.db) else {
+            throw Abort(.notFound)
+        }
+        do {
+            guard form.password == form.confirm else { throw AtticError(.badRequest, "The two passwords don't match.") }
+            try await req.accounts.setPassword(of: person, to: form.password, signOutDevices: form.signOutDevices == "on",
+                                               by: context.user, ip: req.clientIP)
+            let name = person.displayName.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+            return req.redirect(to: "/admin?passwordSet=\(name)")
+        } catch let error as AtticError {
+            return try await req.view.render("admin-password", self.passwordContext(req, error: error.reason))
+                .encodeResponse(status: .badRequest, for: req)
+        }
     }
 
     static func duration(_ seconds: Int) -> String {

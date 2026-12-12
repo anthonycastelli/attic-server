@@ -205,6 +205,38 @@ struct WebTests {
         }
     }
 
+    @Test func theAdminConsoleSetsAPassword() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            let member = try await TestClient.member(app, username: "riley")
+            let cookie = try await self.signIn(app)
+            try await app.settings.update { $0.remoteAdminAllowed = true }
+            let page = "admin/users/\(member.tokens.user.id)/password"
+            try await app.testing().test(.GET, page, headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("Sign out their device"))
+            }
+            var headers = self.cookieHeaders(cookie)
+            headers.add(name: "Sec-Fetch-Site", value: "same-origin")
+            try await app.testing().test(.POST, page, headers: headers, beforeRequest: { req in
+                try req.content.encode(["password": "a brand new password", "confirm": "something else"], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.status == .badRequest)
+                #expect(res.body.string.contains("don&#39;t match") || res.body.string.contains("don't match"))
+            })
+            try await app.testing().test(.POST, page, headers: headers, beforeRequest: { req in
+                try req.content.encode(["password": "a brand new password", "confirm": "a brand new password", "signOutDevices": "on"],
+                                       as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.status == .seeOther)
+            })
+            _ = try await TestClient.login(app, username: "riley", password: "a brand new password")
+            try await app.testing().test(.GET, "admin", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.body.string.contains("Set Password"))
+            }
+        }
+    }
+
     @Test func privateAddressesCountAsHome() {
         for ip in ["192.168.1.40", "10.0.0.2", "172.20.1.1", "100.101.102.103", "127.0.0.1", "fd12::1"] {
             #expect(Web.isPrivateAddress(ip), "\(ip)")

@@ -180,9 +180,12 @@ const attic = (() => {
           case "disable":
             await api("PATCH", `admin/users/${id}`, { status: button.dataset.status === "disabled" ? "active" : "disabled" });
             break;
+          case "set-password":
+            location.href = `/admin/users/${id}/password`;
+            return;
           case "reset": {
             const invite = await api("POST", `admin/users/${id}/invite`);
-            prompt("New one-time code. They'll choose a new password with it.", `${invite.inviteURL}  (code ${invite.inviteCode})`);
+            prompt("New one-time code. They open it in the app and choose a new password.", `${invite.inviteURL}  (code ${invite.inviteCode})`);
             break;
           }
           case "delete":
