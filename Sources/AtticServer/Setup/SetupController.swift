@@ -3,7 +3,7 @@ import Crypto
 import Fluent
 import Vapor
 
-/// The first-run wizard at `/setup`: eleven steps from the setup token to a running server.
+/// The first-run wizard at `/setup`: nine steps from the setup token to a running server.
 /// Reachable only from the home network, only until it finishes, and only with the token
 /// printed in the container log.
 struct SetupController: RouteCollection {
@@ -20,13 +20,12 @@ struct SetupController: RouteCollection {
         Step(id: "system-check", name: "System check", heading: "System check", lede: ""),
         Step(id: "storage", name: "Storage", heading: "Storage and quotas",
              lede: "Files live as ordinary files, so the NAS's own tools and backups keep working."),
-        Step(id: "home-network", name: "Home network", heading: "How devices at home reach Attic",
-             lede: "HTTPS is turned on before any password is created."),
+        // Keeps the id "home-network" from when remote access was its own step: the helpers
+        // and the HTTPS port check look for it, and so do setups already in progress.
+        Step(id: "home-network", name: "Network", heading: "How your devices reach Attic",
+             lede: "At home and away. HTTPS is turned on before any password is created."),
         Step(id: "owner-account", name: "Owner account", heading: "Create the owner account",
              lede: "The owner manages people, quotas and every server setting. You can add more admins later."),
-        Step(id: "remote-access", name: "Remote access", heading: "Reach Attic from anywhere",
-             lede: "Choose how phones and laptops reach Attic away from home. Share links need it too."),
-        Step(id: "public-address", name: "Public address", heading: "Public address", lede: ""),
         Step(id: "email", name: "Email", heading: "Email",
              lede: "Optional. Attic can email invitations and storage warnings. Skip it to share invite links yourself."),
         Step(id: "features", name: "Sharing", heading: "Sharing and assistants",
@@ -79,7 +78,7 @@ struct SetupController: RouteCollection {
         var title: String
         var step: String
         var number: String
-        var total = "11"
+        var total = String(SetupController.steps.count)
         var heading: String
         var lede: String
         var serverName: String
@@ -91,11 +90,15 @@ struct SetupController: RouteCollection {
         var report: SystemCheck.Report?
         var totpSecret: String?
         var totpURL: String?
+        var totpQR: String?
+        var totpKey: String?
         var ownerExists = false
         var events: [CloudflareProvisioner.Event] = []
         var invites: [Invite] = []
         var endpoints: [Endpoint] = []
         var lanAddress: String?
+        var localName = "attic.local"
+        var remoteResult: String?
         var form: [String: String] = [:]
         var folders: [Folder] = []
         var port: HTTPSPort.Suggestion?
@@ -120,7 +123,7 @@ struct SetupController: RouteCollection {
         var v: String
     }
 
-    static func number(_ index: Int) -> String { String(format: "%02d", index + 1) }
+    static func number(_ index: Int) -> String { String(index + 1) }
 
     func context(_ req: Request, step id: String, error: String? = nil) async throws -> Context {
         guard let index = Self.steps.firstIndex(where: { $0.id == id }) else { throw Abort(.notFound) }
@@ -157,7 +160,14 @@ struct SetupController: RouteCollection {
                 Folder(name: "System", path: config.systemDisplayPath, holds: "The index, version history and backups"),
             ]
         case "home-network":
+            context.events = await req.application.setupEvents.all()
+            if !context.events.isEmpty, let remote = settings.remoteURL {
+                context.remoteResult = settings.cloudflare != nil
+                    ? "Attic created a Cloudflare tunnel. Away from home, apps reach it at \(remote)."
+                    : "Away from home, apps reach Attic at \(remote)."
+            }
             context.lanAddress = SetupLifecycle.lanAddress()
+            context.localName = settings.homeNetworkMode == .atticLocal ? (settings.lanBaseURL?.host() ?? SetupLifecycle.localName()) : SetupLifecycle.localName()
             context.port = await HTTPSPort.suggestion(
                 config: req.attic, settings: settings,
                 isInUse: { await HTTPSPort.isListening(port: $0, on: req.eventLoop) },
@@ -167,16 +177,10 @@ struct SetupController: RouteCollection {
             let secret = req.method == .POST ? ((try? req.content.get(String.self, at: "totpSecret")) ?? TOTP.makeSecret()) : TOTP.makeSecret()
             context.form["totpSecret"] = secret
             context.totpSecret = secret.chunked(4)
-            context.totpURL = TOTP.provisioningURL(secret: secret, account: "owner", issuer: "Attic \(settings.name)")
-        case "public-address":
-            context.events = await req.application.setupEvents.all()
-            if let cloudflare = settings.cloudflare {
-                context.lede = "Attic created a tunnel and one public address: https://\(cloudflare.hostname)."
-            } else if let remote = settings.remoteURL {
-                context.lede = "Away from home, apps reach Attic at \(remote)."
-            } else {
-                context.lede = "Attic stays home-only. You can turn on remote access later in the admin console."
-            }
+            context.totpKey = secret
+            let url = TOTP.provisioningURL(secret: secret, account: "owner", issuer: "Attic \(settings.name)")
+            context.totpURL = url
+            context.totpQR = QRCode(url)?.dataURL()
         case "invite":
             context.invites = await req.application.setupEvents.invites()
         case "complete":
@@ -241,6 +245,11 @@ struct SetupController: RouteCollection {
         var versions: Int?
         var trashDays: Int?
         var mode: String?
+        var remoteMode: String?
+        var localName: String?
+        var publicHostname: String?
+        var tailnetName: String?
+        var remoteProxyURL: String?
         var hostname: String?
         var port: Int?
         var proxyURL: String?
@@ -262,6 +271,94 @@ struct SetupController: RouteCollection {
         var linkDays: Int?
         var mcp: String?
         var people: String?
+    }
+
+    func saveHomeNetwork(_ fields: Fields, req: Request) async throws {
+        // ATTIC_HTTPS_PORT is where Caddy listens whatever the form says.
+        let port = req.attic.httpsPort ?? fields.port ?? 443
+        let url: String
+        switch fields.mode {
+        case "domain":
+            guard let host = fields.hostname?.trimmingCharacters(in: .whitespaces), host.contains(".") else {
+                throw AtticError(.badRequest, "Enter the name on your domain, like attic.yourdomain.com.")
+            }
+            url = "https://\(host)"
+        case "own-proxy":
+            guard let proxy = fields.proxyURL, let parsed = URL(string: proxy), parsed.scheme == "https" else {
+                throw AtticError(.badRequest, "Enter the HTTPS address your proxy serves Attic at.")
+            }
+            url = parsed.absoluteString
+        default:
+            // The server's own .local name, which the NAS already announces over Bonjour.
+            let raw = (fields.localName ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+            let name = raw.isEmpty ? SetupLifecycle.localName() : raw
+            guard name.hasSuffix(".local"), name.count > 6, name.dropLast(6).allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
+                throw AtticError(.badRequest, "Enter your server's name on the network, ending in .local, like nas.local.")
+            }
+            url = port == 443 ? "https://\(name)" : "https://\(name):\(port)"
+        }
+        _ = try await req.settings.update {
+            $0.homeNetworkMode = ServerSettings.HomeNetworkMode(rawValue: fields.mode ?? "attic-local") ?? .atticLocal
+            $0.httpsPort = port
+            $0.lanURL = url
+            // Marked here rather than after the step, so the helpers below start Caddy.
+            if !$0.setupStepsDone.contains("home-network") { $0.setupStepsDone.append("home-network") }
+        }
+        try? await req.application.syncHelpers()
+    }
+
+    func saveRemoteAccess(_ fields: Fields, mode: String, req: Request) async throws {
+        await req.application.setupEvents.reset()
+        switch mode {
+        case "cloudflare":
+            guard let token = fields.apiToken, !token.isEmpty, let host = fields.publicHostname?.trimmingCharacters(in: .whitespaces).lowercased(), host.contains(".") else {
+                throw AtticError(.badRequest, "Paste a Cloudflare API token and the public address, like attic.yourdomain.com.")
+            }
+            var provisioner = CloudflareProvisioner(app: req.application, api: CloudflareAPI(token: token, client: req.client))
+            do {
+                let cloudflare = try await provisioner.provision(hostname: host)
+                _ = try await req.settings.update {
+                    $0.cloudflare = cloudflare
+                    $0.tailscale = nil
+                    $0.remoteURL = "https://\(host)"
+                }
+                try? await req.application.syncHelpers()
+                _ = await provisioner.verify(hostname: host)
+            } catch {
+                await req.application.setupEvents.add(provisioner.events)
+                throw error
+            }
+            await req.application.setupEvents.add(provisioner.events)
+        case "tailscale":
+            guard let key = fields.authKey, key.hasPrefix("tskey-"), let host = fields.tailnetName?.trimmingCharacters(in: .whitespaces).lowercased(), host.contains(".") else {
+                throw AtticError(.badRequest, "Paste a Tailscale auth key (tskey-…) and the machine's full name, like attic.tail1234.ts.net.")
+            }
+            _ = try await req.settings.update {
+                $0.tailscale = .init(sealedAuthKey: try req.application.identity.seal(key), hostname: String(host.split(separator: ".").first ?? "attic"),
+                                     tailnetName: host.split(separator: ".").dropFirst().joined(separator: "."))
+                $0.cloudflare = nil
+                $0.remoteURL = "https://\(host)"
+            }
+            try? await req.application.syncHelpers()
+            let result = try? await Helpers.tailscale(["up", "--authkey=\(key)", "--hostname=\(host.split(separator: ".").first ?? "attic")"], config: req.attic)
+            await req.application.setupEvents.add([.init(time: "", area: "tailscale", text: result == nil ? "couldn't reach tailscaled" : "connected", ok: result != nil)])
+        case "own-proxy":
+            guard let proxy = fields.remoteProxyURL, let url = URL(string: proxy), url.scheme == "https" else {
+                throw AtticError(.badRequest, "Enter the HTTPS address your proxy serves Attic at.")
+            }
+            _ = try await req.settings.update {
+                $0.remoteURL = url.absoluteString
+                $0.cloudflare = nil
+                $0.tailscale = nil
+            }
+        default:
+            _ = try await req.settings.update {
+                $0.remoteURL = nil
+                $0.cloudflare = nil
+                $0.tailscale = nil
+            }
+            try? await req.application.syncHelpers()
+        }
     }
 
     func save(_ step: String, req: Request) async throws -> Response {
@@ -305,31 +402,14 @@ struct SetupController: RouteCollection {
             return next
 
         case "home-network":
-            // ATTIC_HTTPS_PORT is where Caddy listens whatever the form says.
-            let port = req.attic.httpsPort ?? fields.port ?? 443
-            let url: String
-            switch fields.mode {
-            case "domain":
-                guard let host = fields.hostname?.trimmingCharacters(in: .whitespaces), host.contains(".") else {
-                    throw AtticError(.badRequest, "Enter the name on your domain, like attic.yourdomain.com.")
-                }
-                url = "https://\(host)"
-            case "own-proxy":
-                guard let proxy = fields.proxyURL, let parsed = URL(string: proxy), parsed.scheme == "https" else {
-                    throw AtticError(.badRequest, "Enter the HTTPS address your proxy serves Attic at.")
-                }
-                url = parsed.absoluteString
-            default:
-                url = port == 443 ? "https://attic.local" : "https://attic.local:\(port)"
+            try await self.saveHomeNetwork(fields, req: req)
+            let remoteMode = fields.remoteMode ?? "home"
+            try await self.saveRemoteAccess(fields, mode: remoteMode, req: req)
+            // Stay on the page to show how the tunnel or tailnet check went.
+            if remoteMode == "cloudflare" || remoteMode == "tailscale" {
+                _ = try await req.settings.update { if !$0.setupStepsDone.contains(step) { $0.setupStepsDone.append(step) } }
+                return req.redirect(to: "/setup/home-network")
             }
-            _ = try await req.settings.update {
-                $0.homeNetworkMode = ServerSettings.HomeNetworkMode(rawValue: fields.mode ?? "attic-local") ?? .atticLocal
-                $0.httpsPort = port
-                $0.lanURL = url
-                // Marked here rather than after the step, so the helpers below start Caddy.
-                if !$0.setupStepsDone.contains("home-network") { $0.setupStepsDone.append("home-network") }
-            }
-            try? await req.application.syncHelpers()
             return next
 
         case "owner-account":
@@ -348,63 +428,6 @@ struct SetupController: RouteCollection {
             owner.totpSecret = try req.application.identity.seal(secret)
             try await owner.update(on: req.db)
             await req.accounts.audit(user: owner, action: "owner_created", detail: "setup", ip: req.clientIP)
-            return next
-
-        case "remote-access":
-            await req.application.setupEvents.reset()
-            switch fields.mode {
-            case "cloudflare":
-                guard let token = fields.apiToken, !token.isEmpty, let host = fields.hostname?.lowercased(), host.contains(".") else {
-                    throw AtticError(.badRequest, "Paste a Cloudflare API token and the public address, like attic.yourdomain.com.")
-                }
-                var provisioner = CloudflareProvisioner(app: req.application, api: CloudflareAPI(token: token, client: req.client))
-                do {
-                    let cloudflare = try await provisioner.provision(hostname: host)
-                    _ = try await req.settings.update {
-                        $0.cloudflare = cloudflare
-                        $0.tailscale = nil
-                        $0.remoteURL = "https://\(host)"
-                    }
-                    try? await req.application.syncHelpers()
-                    _ = await provisioner.verify(hostname: host)
-                } catch {
-                    await req.application.setupEvents.add(provisioner.events)
-                    throw error
-                }
-                await req.application.setupEvents.add(provisioner.events)
-            case "tailscale":
-                guard let key = fields.authKey, key.hasPrefix("tskey-"), let host = fields.hostname, host.contains(".") else {
-                    throw AtticError(.badRequest, "Paste a Tailscale auth key (tskey-…) and the machine's full name, like attic.tail1234.ts.net.")
-                }
-                _ = try await req.settings.update {
-                    $0.tailscale = .init(sealedAuthKey: try req.application.identity.seal(key), hostname: String(host.split(separator: ".").first ?? "attic"),
-                                         tailnetName: host.split(separator: ".").dropFirst().joined(separator: "."))
-                    $0.cloudflare = nil
-                    $0.remoteURL = "https://\(host)"
-                }
-                try? await req.application.syncHelpers()
-                let result = try? await Helpers.tailscale(["up", "--authkey=\(key)", "--hostname=\(host.split(separator: ".").first ?? "attic")"], config: req.attic)
-                await req.application.setupEvents.add([.init(time: "", area: "tailscale", text: result == nil ? "couldn't reach tailscaled" : "connected", ok: result != nil)])
-            case "own-proxy":
-                guard let proxy = fields.proxyURL, let url = URL(string: proxy), url.scheme == "https" else {
-                    throw AtticError(.badRequest, "Enter the HTTPS address your proxy serves Attic at.")
-                }
-                _ = try await req.settings.update {
-                    $0.remoteURL = url.absoluteString
-                    $0.cloudflare = nil
-                    $0.tailscale = nil
-                }
-            default:
-                _ = try await req.settings.update {
-                    $0.remoteURL = nil
-                    $0.cloudflare = nil
-                    $0.tailscale = nil
-                }
-                try? await req.application.syncHelpers()
-            }
-            return next
-
-        case "public-address":
             return next
 
         case "email":

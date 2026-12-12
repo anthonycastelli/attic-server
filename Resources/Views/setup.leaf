@@ -2,18 +2,17 @@
 #export("body"):
 <div class="setup">
   <aside class="setup-rail">
-    <div class="brand"><img class="lockup" src="/lockup-on-dark.svg" alt="Attic"><span class="tag">SETUP</span></div>
-    <div class="rail-title">SERVER SETUP</div>
+    <div class="brand"><img class="lockup" src="/lockup-on-dark.svg" alt="Attic"></div>
+    <p class="rail-title">Set up your server</p>
     <ol class="rail">
       #for(s in steps):
-      <li class="#(s.state)"><span class="num">#if(s.state == "done"):✓#else:#(s.number)#endif</span>#(s.name)</li>
+      <li class="#(s.state)"#if(s.state == "current"): aria-current="step"#endif><span class="num">#if(s.state == "done"):<svg class="i"><use href="/icons.svg#check"/></svg>#else:#(s.number)#endif</span>#(s.name)</li>
       #endfor
     </ol>
-    <div class="rail-foot">v#(version)</div>
+    <p class="rail-foot">Your progress is saved as you go.<span>Attic #(version)</span></p>
   </aside>
   <main class="setup-main">
-    <div class="setup-top"><span class="crumb">setup / #(step)</span><span class="saved">Progress saved · #(number) / #(total)</span></div>
-    <div class="eyebrow">STEP #(number)</div>
+    <p class="step-count">Step #(number) of #(total)</p>
     <h1>#(heading)</h1>
     #if(lede != ""):<p class="lede">#(lede)</p>#endif
     #if(error):<p class="error">#(error)</p>#endif
@@ -32,8 +31,8 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
           #for(zone in timeZones):<option #if(zone == settings.timeZone):selected#endif>#(zone)</option>#endfor
         </select>
       </label>
-      <p class="hint">Setup is only reachable from your local network. HTTPS is turned on in step 04, before any password is created.</p>
-      <div class="setup-actions"><span></span><button class="primary" type="submit">Unlock and continue →</button></div>
+      <p class="hint">Setup only works from your home network. HTTPS is turned on before you create a password.</p>
+      <div class="setup-actions"><span></span><button class="primary" type="submit">Unlock and continue</button></div>
     #endif
 
     #if(step == "system-check"):
@@ -41,14 +40,14 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <ul class="checks">
         #for(c in report.checks):
         <li class="check #(c.status)">
-          <span class="icon">#(c.icon)</span>
+          <span class="icon"><svg class="i"><use href="/icons.svg##if(c.status == "pass"):check#elseif(c.status == "attention"):alert#else:close#endif"/></svg></span>
           <div><strong>#(c.title)</strong> <small>#(c.meta)</small><p>#(c.detail)</p>
-          #if(c.fix):<div class="fix"><code>#(c.fix)</code><button type="button" data-copy="#(c.fix)">Copy</button></div><p class="hint">#(c.fixHelp)</p>#endif
+          #if(c.fix):<div class="fix"><code>#(c.fix)</code><button type="button" class="small" data-copy="#(c.fix)"><svg class="i"><use href="/icons.svg#copy"/></svg>Copy</button></div><p class="hint">#(c.fixHelp)</p>#endif
           </div>
         </li>
         #endfor
       </ul>
-      <div class="setup-actions"><a class="button" href="/setup/unlock">← Back</a><span><a class="button" href="/setup/system-check">Check again</a> <button class="primary" type="submit" #if(!report.canContinue):disabled#endif>Continue →</button></span></div>
+      <div class="setup-actions"><a class="button" href="/setup/unlock">Back</a><span><a class="button" href="/setup/system-check">Check again</a> <button class="primary" type="submit" #if(!report.canContinue):disabled#endif>Continue</button></span></div>
     #endif
 
     #if(step == "storage"):
@@ -60,21 +59,69 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <p class="hint">Leave empty for no limit. You can set each person's quota later.</p>
       <label class="field">Versions kept per file<input name="versions" type="number" min="0" max="100" value="#(settings.versionsToKeep)"></label>
       <label class="field">Days in the trash<input name="trashDays" type="number" min="1" max="365" value="#(settings.trashDays)"></label>
-      <div class="setup-actions"><a class="button" href="/setup/system-check">← Back</a><button class="primary" type="submit">Continue →</button></div>
+      <div class="setup-actions"><a class="button" href="/setup/system-check">Back</a><button class="primary" type="submit">Continue</button></div>
     #endif
 
     #if(step == "home-network"):
-      #if(lanAddress):<p>Attic found your server at <strong>#(lanAddress)</strong> and will announce it on your network.</p>#endif
-      <label class="option"><input type="radio" name="mode" value="attic-local" checked><span><strong>attic.local</strong> <em>Default</em><small>Found automatically on your network. No domain or DNS setup needed. The apps trust Attic's own certificate; browsers need a one-time trust profile.</small></span></label>
-      <label class="field inline">HTTPS port<input name="port" type="number" value="#(port.port)" #if(port.reason == "fixed"):readonly#endif></label>
+      #if(remoteResult):
+      <div class="result"><svg class="i"><use href="/icons.svg#check"/></svg><div><strong>Remote access is on</strong><p>#(remoteResult)</p></div><a class="button primary" href="/setup/owner-account">Continue</a></div>
+      #endif
+      #if(count(events) > 0):
+      <pre class="log">#for(e in events):#(e.time)  #(e.area)  #(e.text)#if(!e.ok):  (failed)#endif
+#endfor</pre>
+      #endif
+
+      <h2>At home</h2>
+      #if(lanAddress):<p class="hint">Attic found your server at <strong>#(lanAddress)</strong>.</p>#endif
+      <div class="choice">
+      <label class="option"><input type="radio" name="mode" value="attic-local" #if(settings.homeNetworkMode != "domain" && settings.homeNetworkMode != "own-proxy"):checked#endif><span><strong>Your server's own name</strong> <em>Recommended</em><small>Devices on your network already find it by this name. Browsers need a one-time trust profile; the apps trust it on their own.</small></span></label>
+      <div class="choice-fields">
+      <div class="pair">
+        <label class="field">Name on your network<input type="text" name="localName" value="#(localName)" autocapitalize="none" spellcheck="false"></label>
+        <label class="field">HTTPS port<input name="port" type="number" value="#(port.port)" #if(port.reason == "fixed"):readonly#endif></label>
+      </div>
       #if(port.reason == "taken"):<p class="hint">Your NAS's own web interface already uses 443, so Attic picked 8443. Every link includes it.</p>
       #elseif(port.reason == "fixed"):<p class="hint">Set by <code>ATTIC_HTTPS_PORT</code> in the container's settings.</p>
       #else:<p class="hint">443 keeps links short. If your NAS's web interface needs 443 later, pick 8443.</p>#endif
-      <label class="option"><input type="radio" name="mode" value="domain"><span><strong>A name on your domain</strong><small>Resolved to this server at home, with a Let's Encrypt certificate. Browsers need no profile.</small></span></label>
-      <label class="field">Name<input type="text" name="hostname" placeholder="attic.yourdomain.com"></label>
-      <label class="option"><input type="radio" name="mode" value="own-proxy"><span><strong>My reverse proxy handles HTTPS</strong><small>Pass Host, X-Forwarded-For and X-Forwarded-Proto to Attic's port #(port.port).</small></span></label>
-      <label class="field">Proxy address<input type="text" name="proxyURL" placeholder="https://files.example.com"></label>
-      <div class="setup-actions"><a class="button" href="/setup/storage">← Back</a><button class="primary" type="submit">Turn on HTTPS and continue →</button></div>
+      </div></div>
+      <div class="choice">
+      <label class="option"><input type="radio" name="mode" value="domain" #if(settings.homeNetworkMode == "domain"):checked#endif><span><strong>A name on your domain</strong><small>Points to this server at home, with a Let's Encrypt certificate. Browsers need no profile.</small></span></label>
+      <div class="choice-fields">
+      <label class="field">Name<input type="text" name="hostname" placeholder="attic.yourdomain.com" autocapitalize="none"></label>
+      </div></div>
+      <div class="choice">
+      <label class="option"><input type="radio" name="mode" value="own-proxy" #if(settings.homeNetworkMode == "own-proxy"):checked#endif><span><strong>My reverse proxy handles HTTPS</strong><small>Pass Host, X-Forwarded-For and X-Forwarded-Proto to Attic's port #(port.port).</small></span></label>
+      <div class="choice-fields">
+      <label class="field">Proxy address<input type="text" name="proxyURL" placeholder="https://files.example.com" autocapitalize="none"></label>
+      </div></div>
+
+      <h2>Away from home</h2>
+      <p class="hint">How phones and laptops reach Attic when they're out. Share links need this too.</p>
+      <div class="choice">
+      <label class="option"><input type="radio" name="remoteMode" value="home" checked><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network.</small></span></label>
+      </div>
+      <div class="choice">
+      <label class="option"><input type="radio" name="remoteMode" value="cloudflare"><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. The admin console and setup stay home-only.</small></span></label>
+      <div class="choice-fields">
+      <div class="pair">
+        <label class="field">Cloudflare API token<input name="apiToken" type="password" autocomplete="off" placeholder="Tunnel, DNS and Zone access"></label>
+        <label class="field">Public address<input type="text" name="publicHostname" placeholder="attic.yourdomain.com" autocapitalize="none"></label>
+      </div>
+      </div></div>
+      <div class="choice">
+      <label class="option"><input type="radio" name="remoteMode" value="tailscale"><span><strong>Tailscale</strong><small>Only devices on your tailnet can reach Attic. Share links stay home-only.</small></span></label>
+      <div class="choice-fields">
+      <div class="pair">
+        <label class="field">Tailscale auth key<input name="authKey" type="password" autocomplete="off" placeholder="tskey-auth-…"></label>
+        <label class="field">Machine's full name<input type="text" name="tailnetName" placeholder="attic.tail1234.ts.net" autocapitalize="none"></label>
+      </div>
+      </div></div>
+      <div class="choice">
+      <label class="option"><input type="radio" name="remoteMode" value="own-proxy"><span><strong>Own proxy</strong><small>You already publish Attic another way.</small></span></label>
+      <div class="choice-fields">
+      <label class="field">Public HTTPS address<input type="text" name="remoteProxyURL" placeholder="https://files.example.com" autocapitalize="none"></label>
+      </div></div>
+      <div class="setup-actions"><a class="button" href="/setup/storage">Back</a><button class="#if(remoteResult):button#else:primary#endif" type="submit">#if(remoteResult):Save changes#else:Turn on HTTPS and continue#endif</button></div>
     #endif
 
     #if(step == "owner-account"):
@@ -85,35 +132,22 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <label class="field">Username<input type="text" name="username" autocomplete="username" autocapitalize="none" required></label>
       <label class="field">Email<input name="email" type="email" autocomplete="email" placeholder="Optional"></label>
       <label class="field">Password<input name="password" type="password" autocomplete="new-password" minlength="10" required></label>
-      <div class="totp">
-        <strong>Two-factor sign-in</strong>
-        <p class="hint">Add this key to any authenticator app (on a phone, <a href="#(totpURL)">open it directly</a>), then enter the 6-digit code it shows.</p>
-        <code class="key">#(totpSecret)</code>
+      <section class="totp">
+        <h2>Two-factor sign-in</h2>
+        <p class="hint">Scan the code with an authenticator app, like Apple Passwords, 1Password or Google Authenticator.</p>
+        <div class="totp-body">
+          #if(totpQR):<img class="qr" src="#(totpQR)" width="168" height="168" alt="QR code for your authenticator app">#endif
+          <div class="totp-key">
+            <span class="label">Can't scan it? Enter this key instead.</span>
+            <div class="fix"><code class="key">#(totpSecret)</code><button type="button" class="small" data-copy="#(totpKey)"><svg class="i"><use href="/icons.svg#copy"/></svg>Copy</button></div>
+            <a class="link" href="#(totpURL)">Open in an authenticator on this device</a>
+          </div>
+        </div>
         <input type="hidden" name="totpSecret" value="#(form.totpSecret)">
-        <label class="field">6-digit code<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required></label>
-      </div>
+        <label class="field">6-digit code from the app<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required></label>
+      </section>
       #endif
-      <div class="setup-actions"><a class="button" href="/setup/home-network">← Back</a><button class="primary" type="submit">#if(ownerExists):Continue#else:Create account#endif →</button></div>
-    #endif
-
-    #if(step == "remote-access"):
-      <label class="option"><input type="radio" name="mode" value="home" checked><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network.</small></span></label>
-      <label class="option"><input type="radio" name="mode" value="cloudflare"><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests every path from the internet. The admin console and setup stay home-only.</small></span></label>
-      <label class="field">Cloudflare API token<input name="apiToken" type="password" autocomplete="off" placeholder="Tunnel · Edit, DNS · Edit, Zone · Read"></label>
-      <label class="field">Public address<input type="text" name="hostname" placeholder="attic.smithfamily.net"></label>
-      <label class="option"><input type="radio" name="mode" value="tailscale"><span><strong>Tailscale</strong><small>Only devices on your tailnet can reach Attic. Share links stay home-only.</small></span></label>
-      <label class="field">Tailscale auth key<input name="authKey" type="password" autocomplete="off" placeholder="tskey-auth-…"></label>
-      <label class="option"><input type="radio" name="mode" value="own-proxy"><span><strong>Own proxy</strong><small>You already publish Attic another way.</small></span></label>
-      <label class="field">Public HTTPS address<input type="text" name="proxyURL" placeholder="https://files.example.com"></label>
-      <div class="setup-actions"><a class="button" href="/setup/owner-account">← Back</a><button class="primary" type="submit">Continue →</button></div>
-    #endif
-
-    #if(step == "public-address"):
-      #if(count(events) > 0):
-      <pre class="log">#for(e in events):#(e.time)  #(e.area)  #(e.text)#if(!e.ok):  ✗#endif
-#endfor</pre>
-      #endif
-      <div class="setup-actions"><a class="button" href="/setup/remote-access">← Back</a><button class="primary" type="submit">Continue →</button></div>
+      <div class="setup-actions"><a class="button" href="/setup/home-network">Back</a><button class="primary" type="submit">#if(ownerExists):Continue#else:Create account#endif</button></div>
     #endif
 
     #if(step == "email"):
@@ -122,14 +156,14 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <label class="field">Username<input type="text" name="smtpUser" autocomplete="off"></label>
       <label class="field">Password<input name="smtpPassword" type="password" autocomplete="off"></label>
       <label class="field">From address<input name="smtpFrom" type="email" placeholder="attic@yourdomain.com"></label>
-      <div class="setup-actions"><a class="button" href="/setup/public-address">← Back</a><span><button class="button" name="skip" value="1" formnovalidate>Skip</button> <button class="primary" type="submit">Continue →</button></span></div>
+      <div class="setup-actions"><a class="button" href="/setup/owner-account">Back</a><span><button class="button" name="skip" value="1" formnovalidate>Skip</button> <button class="primary" type="submit">Continue</button></span></div>
     #endif
 
     #if(step == "features"):
       <label class="option"><input type="checkbox" name="links" #if(settings.publicLinksEnabled):checked#endif><span><strong>Share links</strong><small>Anyone with a link can open what it points to. Links expire after the default below.</small></span></label>
       <label class="field inline">Default link expiry (days)<input name="linkDays" type="number" min="1" value="#(settings.defaultLinkExpiryDays)"></label>
       <label class="option"><input type="checkbox" name="mcp" #if(settings.mcpEnabled):checked#endif><span><strong>AI assistants (MCP)</strong><small>People can connect Claude and other assistants to their own files. Each assistant asks for permission first and shows in their devices.</small></span></label>
-      <div class="setup-actions"><a class="button" href="/setup/email">← Back</a><button class="primary" type="submit">Continue →</button></div>
+      <div class="setup-actions"><a class="button" href="/setup/email">Back</a><button class="primary" type="submit">Continue</button></div>
     #endif
 
     #if(step == "invite"):
@@ -140,7 +174,7 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <p class="hint">Send each person their link. Opening it in Attic fills in the server; they choose their own password.</p>
       #endif
       <label class="field">One person per line: name, then username<textarea name="people" rows="4" placeholder="Jordan Smith, jordan&#10;Riley Smith, riley"></textarea></label>
-      <div class="setup-actions"><a class="button" href="/setup/features">← Back</a><span><button class="button" type="submit">Create invitations</button> <a class="button primary" href="/setup/complete">Continue →</a></span></div>
+      <div class="setup-actions"><a class="button" href="/setup/features">Back</a><span><button class="button" type="submit">Create invitations</button> <a class="button primary" href="/setup/complete">Continue</a></span></div>
     #endif
 
     #if(step == "complete"):
@@ -149,7 +183,7 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
         <div><strong>Attic for Mac</strong><small>Finder integration</small></div>
         <div><strong>iPhone and iPad</strong><small>Files app integration</small></div>
       </div>
-      <div class="setup-actions"><a class="button" href="/setup/settings.json">Download settings backup</a><button class="primary" type="submit">Open admin console →</button></div>
+      <div class="setup-actions"><a class="button" href="/setup/settings.json">Download settings backup</a><button class="primary" type="submit">Open admin console</button></div>
     #endif
 
     </form>

@@ -77,6 +77,8 @@ enum DevSeed {
 /// Seeds the dev server once it has booted.
 struct DevSeedLifecycle: LifecycleHandler {
     func didBootAsync(_ app: Application) async throws {
+        // ATTIC_DEV_SETUP=1 skips the seed, so the dev server starts in the setup wizard.
+        if Environment.get("ATTIC_DEV_SETUP") == "1" { return }
         try await DevSeed.run(app)
     }
 }

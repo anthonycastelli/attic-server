@@ -2,8 +2,9 @@
 
 ## Signing in
 
-The apps find Attic on your home network over Bonjour. If they don't, tap **Enter Server
-Address** and type the address from the setup wizard. The first time an app connects at
+The apps look for Attic at `attic.local`. If your server goes by another name, like
+`intersect.local:8443`, tap **Enter Server Address** and type the address from the setup
+wizard. The first time an app connects at
 home it remembers the server's certificate, and it refuses a different one later.
 
 Family members you invited open the invite link on their phone or Mac, which fills in the

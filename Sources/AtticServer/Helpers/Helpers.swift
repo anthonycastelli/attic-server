@@ -13,9 +13,12 @@ enum Helpers {
     /// certificate through Cloudflare's DNS challenge instead.
     static func caddyfile(settings: ServerSettings, config: AtticConfig) -> String {
         let upstream = "127.0.0.1:\(config.httpPort)"
+        // The chosen home name, plus the server's own .local name and address, so any of
+        // them works in a browser or the apps.
         var hosts = ["attic.local", "localhost"]
-        if let lan = settings.lanBaseURL?.host(), !hosts.contains(lan) {
-            hosts.append(lan)
+        for host in [settings.lanBaseURL?.host(), SetupLifecycle.localName(), SetupLifecycle.lanAddress()].compactMap({ $0 })
+        where !hosts.contains(host) {
+            hosts.append(host)
         }
         // Caddy listens on the port the wizard chose (443, or 8443 when the NAS's own
         // interface has 443), unless ATTIC_HTTPS_PORT sets it for Docker port mapping.

@@ -27,7 +27,8 @@ Use your folder's path in both places. `ATTIC_DATA_HOST_PATH` only lets the wiza
 where your files are; leave it out and everything still works. Prefer Compose? Copy
 [`deploy/compose.yml`](../deploy/compose.yml), set `ATTIC_DATA`, and `docker compose up -d`.
 
-Attic uses host networking so it can announce `attic.local` over Bonjour. On Docker
+Attic uses host networking so it shares the NAS's own name on your network (like
+`intersect.local`, which the NAS already announces) and can serve HTTPS for it. On Docker
 Desktop, map ports instead (`-p 8080:8080 -p 443:8443 -e ATTIC_HTTPS_PORT=8443`).
 
 ### Optional settings

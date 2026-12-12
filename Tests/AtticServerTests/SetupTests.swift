@@ -61,21 +61,28 @@ struct SetupTests {
             }
             #expect(try await self.post(app, "storage", cookie: cookie, ["quotaGB": "50", "versions": "5", "trashDays": "14"]).1 == "/setup/home-network")
             #expect(try await app.settings.current().defaultQuotaBytes == 50_000_000_000)
-            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "port": "8443"]).1 == "/setup/owner-account")
-            #expect(try await app.settings.current().lanURL == "https://attic.local:8443")
+            // Network is one step: home and away. A name that isn't a .local name is refused.
+            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "nas.example.com", "port": "8443"]).0 == .badRequest)
+            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "intersect.local", "port": "8443", "remoteMode": "home"]).1 == "/setup/owner-account")
+            #expect(try await app.settings.current().lanURL == "https://intersect.local:8443")
+            #expect(try await app.settings.current().remoteURL == nil)
+
+            // The two-factor key comes with a QR code and the key to copy.
+            try await app.testing().test(.GET, "setup/owner-account", headers: headers) { res in
+                #expect(res.body.string.contains("data:image/svg+xml;base64,"))
+                #expect(res.body.string.contains("data-copy="))
+            }
 
             // The owner needs a working two-factor code.
             let secret = TOTP.makeSecret()
             let owner = ["displayName": "Alex Smith", "username": "alex", "password": "correct horse battery", "totpSecret": secret]
             #expect(try await self.post(app, "owner-account", cookie: cookie, owner.merging(["code": "000000"]) { $1 }).0 == .badRequest)
             let code = TOTP.code(secret: secret) ?? ""
-            #expect(try await self.post(app, "owner-account", cookie: cookie, owner.merging(["code": code]) { $1 }).1 == "/setup/remote-access")
+            #expect(try await self.post(app, "owner-account", cookie: cookie, owner.merging(["code": code]) { $1 }).1 == "/setup/email")
             let alex = try await UserRecord.query(on: app.db).filter(\.$username == "alex").first()
             #expect(alex?.role == .owner)
             #expect(alex?.totpSecret != nil)
 
-            #expect(try await self.post(app, "remote-access", cookie: cookie, ["mode": "home"]).1 == "/setup/public-address")
-            #expect(try await self.post(app, "public-address", cookie: cookie, [:]).1 == "/setup/email")
             #expect(try await self.post(app, "email", cookie: cookie, ["skip": "1"]).1 == "/setup/features")
             #expect(try await self.post(app, "features", cookie: cookie, ["links": "on", "linkDays": "14"]).1 == "/setup/invite")
             #expect(try await app.settings.current().mcpEnabled == false)
@@ -88,7 +95,7 @@ struct SetupTests {
             }
             try await app.testing().test(.GET, "setup/complete", headers: headers) { res in
                 #expect(res.status == .ok)
-                #expect(res.body.string.contains("https://attic.local:8443"))
+                #expect(res.body.string.contains("https://intersect.local:8443"))
             }
             #expect(try await self.post(app, "complete", cookie: cookie, [:]).1 == "/login?next=/admin")
             #expect(try await app.settings.current().setupComplete)

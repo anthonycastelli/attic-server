@@ -78,6 +78,20 @@ struct SetupLifecycle: LifecycleHandler {
             || FileManager.default.fileExists(atPath: "/run/.containerenv")
     }
 
+    /// The machine's own Bonjour name, like intersect.local. With host networking a container
+    /// shares the host's name, which DSM, macOS and most Linux systems already announce.
+    /// Falls back to attic.local when the name looks like a container id or isn't set.
+    static func localName() -> String {
+        var buffer = [CChar](repeating: 0, count: 256)
+        guard gethostname(&buffer, buffer.count) == 0 else { return "attic.local" }
+        let full = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        let label = (full.split(separator: ".").first.map(String.init) ?? "").lowercased()
+        let isContainerID = label.count == 12 && label.allSatisfy(\.isHexDigit)
+        guard !label.isEmpty, label != "localhost", !isContainerID,
+              label.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return "attic.local" }
+        return label + ".local"
+    }
+
     /// The first private IPv4 address, for the log line.
     static func lanAddress() -> String? {
         var addresses: UnsafeMutablePointer<ifaddrs>?

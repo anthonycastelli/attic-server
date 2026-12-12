@@ -19,14 +19,6 @@ struct SystemCheck: Sendable {
         /// A command that fixes it, shown with a Copy button.
         var fix: String?
         var fixHelp: String?
-
-        var icon: String {
-            switch self.status {
-            case .pass: "✓"
-            case .attention: "!"
-            case .fail: "×"
-            }
-        }
     }
 
     struct Report: Encodable, Sendable {

@@ -27,6 +27,7 @@ Variables dev mode reads:
 | `ATTIC_HTTP_PORT` | `8080` |
 | `ATTIC_HTTP_HOST` | `127.0.0.1` |
 | `ATTIC_WATCHER` | off |
+| `ATTIC_DEV_SETUP` | off. `1` skips the seeded data and starts in the setup wizard |
 
 The Mac and iOS apps can sign in to a dev server at `http://127.0.0.1:8080`. The iOS
 Simulator reaches the Mac's localhost directly.
