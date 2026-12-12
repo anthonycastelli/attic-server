@@ -1,6 +1,7 @@
 import AtticAPI
 import Fluent
 import FluentSQLiteDriver
+import JWT
 import Leaf
 import Vapor
 
@@ -22,6 +23,11 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
         }
     }
 
+    let signingKey = Data(base64Encoded: app.identity.signingKey) ?? Data()
+    await app.jwt.keys.add(hmac: HMACKey(from: signingKey), digestAlgorithm: .sha256)
+    // bcrypt's default cost in production; a cheap one keeps the tests fast.
+    app.passwords.use(.bcrypt(cost: config.isTesting ? 4 : 12))
+
     app.http.server.configuration.hostname = config.httpHost
     app.http.server.configuration.port = config.httpPort
     // Chunks are 8 MB; leave room for headers and a little slack.
@@ -31,9 +37,11 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     ContentConfiguration.global.use(decoder: AtticJSON.makeDecoder(), for: .json)
 
     app.middleware = Middlewares()
+    // Outermost first: Vapor's handler catches anything the API one doesn't turn into JSON.
     app.middleware.use(RouteLoggingMiddleware(logLevel: .debug))
-    app.middleware.use(APIErrorMiddleware())
     app.middleware.use(ErrorMiddleware.default(environment: app.environment))
+    app.middleware.use(APIErrorMiddleware())
+    app.middleware.use(AuthenticateMiddleware())
 
     app.views.use(.leaf)
     app.leaf.cache.isEnabled = !config.isDevelopment
@@ -42,6 +50,8 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
 
     Migrations.register(on: app)
     try await app.autoMigrate()
+    // Load the settings now, so no request reads them while holding a transaction.
+    _ = try await app.settings.current()
     if !config.isTesting, !config.isDevelopment {
         try await app.db.enableWAL()
     }

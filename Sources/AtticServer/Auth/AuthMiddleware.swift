@@ -1,0 +1,119 @@
+import AtticAPI
+import Fluent
+import Foundation
+import JWT
+import Vapor
+
+/// The signed-in user behind a request.
+struct AuthContext: Sendable {
+    var user: UserRecord
+    var userID: UUID
+    var deviceID: UUID
+    var deviceName: String
+    var platform: DevicePlatform
+    var scopes: Set<Scope>
+
+    var actor: Actor { Actor(userID: self.userID, deviceName: self.deviceName) }
+
+    func allows(_ scope: Scope) -> Bool {
+        if scope == .admin, !self.user.role.isAdmin { return false }
+        return self.scopes.contains(.full) || self.scopes.contains(scope)
+    }
+}
+
+extension Request {
+    private struct AuthKey: StorageKey {
+        typealias Value = AuthContext
+    }
+
+    var authContext: AuthContext? {
+        get { self.storage[AuthKey.self] }
+        set { self.storage[AuthKey.self] = newValue }
+    }
+
+    /// The signed-in user, or 401.
+    func requireAuth(_ scope: Scope = .read) throws -> AuthContext {
+        guard let context = self.authContext else { throw AtticError.unauthenticated }
+        guard context.allows(scope) else { throw AtticError.forbidden }
+        return context
+    }
+
+    func requireAdmin() throws -> AuthContext {
+        let context = try self.requireAuth(.admin)
+        guard context.user.role.isAdmin else { throw AtticError.forbidden }
+        return context
+    }
+}
+
+/// Accepts a bearer access token (the apps and MCP clients) or the web session cookie.
+/// Doesn't refuse anything itself: routes call `requireAuth`.
+struct AuthenticateMiddleware: AsyncMiddleware {
+    static let sessionCookie = "attic_session"
+
+    func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        if let bearer = request.headers.bearerAuthorization {
+            request.authContext = try await self.context(fromAccessToken: bearer.token, request: request)
+        } else if let cookie = request.cookies[Self.sessionCookie]?.string {
+            request.authContext = try await self.context(fromSession: cookie, request: request)
+        }
+        return try await next.respond(to: request)
+    }
+
+    private func context(fromAccessToken token: String, request: Request) async throws -> AuthContext {
+        let payload: AccessPayload
+        do {
+            payload = try await request.jwt.verify(token, as: AccessPayload.self)
+        } catch {
+            throw AtticError(.notAuthenticated, "The access token is invalid or has expired.")
+        }
+        guard let userID = UUID(uuidString: payload.sub.value), let deviceID = UUID(uuidString: payload.did),
+              let device = try await DeviceRecord.find(deviceID, on: request.db), device.revokedAt == nil,
+              device.$user.id == userID,
+              let user = try await UserRecord.find(userID, on: request.db)
+        else { throw AtticError(.notAuthenticated, "This device was signed out.") }
+        guard user.status == .active else { throw AtticError(.forbidden, "This account is turned off.") }
+        try await self.touch(device, request: request)
+        return AuthContext(
+            user: user,
+            userID: userID,
+            deviceID: deviceID,
+            deviceName: device.name,
+            platform: device.platform,
+            scopes: Scope.parse(payload.scp),
+        )
+    }
+
+    /// The web pages keep a long-lived session token in an HttpOnly cookie, backed by a
+    /// device record like any app, so it shows in the device list and can be revoked.
+    private func context(fromSession token: String, request: Request) async throws -> AuthContext? {
+        guard let device = try await DeviceRecord.query(on: request.db)
+            .filter(\.$refreshTokenHash == RandomToken.hash(token))
+            .filter(\.$platform == .web)
+            .filter(\.$revokedAt == nil)
+            .with(\.$user)
+            .first(),
+            device.user.status == .active
+        else { return nil }
+        try await self.touch(device, request: request)
+        return try AuthContext(
+            user: device.user,
+            userID: device.user.requireID(),
+            deviceID: device.requireID(),
+            deviceName: device.name,
+            platform: .web,
+            scopes: [.full],
+        )
+    }
+
+    /// Updates "last seen" at most once a minute per device.
+    private func touch(_ device: DeviceRecord, request: Request) async throws {
+        let now = Date()
+        if let last = device.lastSeenAt, now.timeIntervalSince(last) < 60 { return }
+        device.lastSeenAt = now
+        try await device.update(on: request.db)
+        try await UserRecord.query(on: request.db)
+            .filter(\.$id == device.$user.id)
+            .set(\.$lastSeenAt, to: now)
+            .update()
+    }
+}
