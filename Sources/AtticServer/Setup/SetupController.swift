@@ -183,7 +183,8 @@ struct SetupController: RouteCollection {
 
     func render(_ req: Request, step: String, error: String? = nil, status: HTTPStatus = .ok) async throws -> Response {
         let context = try await self.context(req, step: step, error: error)
-        let response = try await req.view.render("setup", context).encodeResponse(status: status, for: req)
+        // Typed, so older compilers pick the async overload rather than the EventLoopFuture one.
+        let response: Response = try await req.view.render("setup", context).encodeResponse(status: status, for: req)
         response.headers.replaceOrAdd(name: .cacheControl, value: "no-store")
         return response
     }

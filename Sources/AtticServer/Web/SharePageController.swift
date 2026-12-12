@@ -258,7 +258,7 @@ struct SharePageController: RouteCollection {
             }
             if context.preview != "none" { context.inlineHref = "/files/\(token)/view/\(itemID.uuidString)" }
         }
-        let response = try await req.view.render("share", context).encodeResponse(for: req)
+        let response: Response = try await req.view.render("share", context).encodeResponse(for: req)
         response.headers.replaceOrAdd(name: "Referrer-Policy", value: "no-referrer")
         return response
     }
