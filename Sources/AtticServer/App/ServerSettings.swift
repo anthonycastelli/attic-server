@@ -1,0 +1,211 @@
+import AtticAPI
+import Fluent
+import Foundation
+import Vapor
+
+/// Everything an admin can change in the console. Stored as one JSON row so adding a
+/// setting needs no migration; every field has a working default.
+public struct ServerSettings: Codable, Sendable, Equatable {
+    public var name = "Attic"
+    public var timeZone = "UTC"
+
+    // Addresses
+    /// `https://attic.local` (plus a port when 443 is taken).
+    public var lanURL: String?
+    /// `https://attic.<your domain>` through Cloudflare, or the Tailscale name.
+    public var remoteURL: String?
+    public var lanCertificatePin: String?
+    public var homeNetworkMode: HomeNetworkMode = .atticLocal
+    public var httpsPort = 443
+
+    // Storage
+    public var defaultQuotaBytes: Int64? = 200 * 1_000_000_000
+    /// Refuse uploads when the volume has less than this fraction free.
+    public var reserveFraction = 0.05
+    /// Versions kept per file; 0 turns versioning off.
+    public var versionsToKeep = 10
+    public var trashDays = 30
+
+    // Features
+    public var publicLinksEnabled = true
+    public var defaultLinkExpiryDays = 30
+    /// 0 means links may never expire.
+    public var maxLinkExpiryDays = 365
+    public var mcpEnabled = true
+    public var mcpAdminScopeAllowed = false
+    /// Serve /admin from the internet (off: LAN and tailnet only).
+    public var remoteAdminAllowed = false
+    public var backupPath: String?
+
+    // Email and push
+    public var smtp: SMTPSettings?
+    public var pushMode: PushMode = .relay
+
+    // Remote access
+    public var tailscale: TailscaleSettings?
+    public var cloudflare: CloudflareSettings?
+
+    // Setup
+    public var setupComplete = false
+    /// Steps the wizard has finished, by ID.
+    public var setupStepsDone: [String] = []
+
+    public init() {}
+
+    public enum HomeNetworkMode: String, Codable, Sendable, CaseIterable {
+        case atticLocal = "attic-local"
+        case domain
+        case ownProxy = "own-proxy"
+    }
+
+    public enum PushMode: String, Codable, Sendable, CaseIterable {
+        case relay
+        case ownKey = "own-key"
+        case off
+    }
+
+    public struct SMTPSettings: Codable, Sendable, Equatable {
+        public var host: String
+        public var port: Int
+        public var username: String
+        /// Sealed with the server's encryption key.
+        public var sealedPassword: String?
+        public var from: String
+        public var useTLS: Bool
+    }
+
+    public struct TailscaleSettings: Codable, Sendable, Equatable {
+        public var sealedAuthKey: String?
+        public var hostname: String
+        public var tailnetName: String?
+    }
+
+    public struct CloudflareSettings: Codable, Sendable, Equatable {
+        public var sealedToken: String
+        public var accountID: String
+        public var zoneID: String
+        public var zoneName: String
+        public var hostname: String
+        public var tunnelID: String
+        public var tunnelName: String
+        /// The tunnel was created by Attic (not an existing one of the owner's).
+        public var tunnelCreatedByAttic: Bool
+        public var dnsRecordID: String?
+        /// Sealed connector token for the built-in cloudflared.
+        public var sealedTunnelToken: String?
+        public var lastCheckAt: Date?
+        public var lastCheckProblem: String?
+    }
+
+    public var lanBaseURL: URL? { self.lanURL.flatMap(URL.init(string:)) }
+    public var remoteBaseURL: URL? { self.remoteURL.flatMap(URL.init(string:)) }
+
+    /// The address links are built from: remote when set up, otherwise home.
+    public var publicBaseURL: URL? { self.remoteBaseURL ?? self.lanBaseURL }
+}
+
+final class SettingRecord: Model, @unchecked Sendable {
+    static let schema = "settings"
+
+    @ID(custom: "key", generatedBy: .user) var id: String?
+    @Field(key: "value") var value: String
+
+    init() {}
+
+    init(key: String, value: String) {
+        self.id = key
+        self.value = value
+    }
+}
+
+struct CreateSettings: AsyncMigration {
+    func prepare(on database: any Database) async throws {
+        try await database.schema(SettingRecord.schema)
+            .field("key", .string, .identifier(auto: false))
+            .field("value", .string, .required)
+            .create()
+    }
+
+    func revert(on database: any Database) async throws {
+        try await database.schema(SettingRecord.schema).delete()
+    }
+}
+
+/// Caches the settings in memory; every change is written through to the database.
+public actor SettingsStore {
+    private let database: any Database
+    private var cached: ServerSettings?
+    private static let key = "server"
+
+    init(database: any Database) {
+        self.database = database
+    }
+
+    public func current() async throws -> ServerSettings {
+        if let cached { return cached }
+        let settings: ServerSettings
+        if let record = try await SettingRecord.find(Self.key, on: self.database) {
+            settings = try JSONDecoder().decode(ServerSettings.self, from: Data(record.value.utf8))
+        } else {
+            settings = ServerSettings()
+        }
+        self.cached = settings
+        return settings
+    }
+
+    @discardableResult
+    public func update(_ change: (inout ServerSettings) throws -> Void) async throws -> ServerSettings {
+        var settings = try await self.current()
+        try change(&settings)
+        let json = try String(decoding: JSONEncoder().encode(settings), as: UTF8.self)
+        if let record = try await SettingRecord.find(Self.key, on: self.database) {
+            record.value = json
+            try await record.update(on: self.database)
+        } else {
+            try await SettingRecord(key: Self.key, value: json).create(on: self.database)
+        }
+        self.cached = settings
+        return settings
+    }
+}
+
+extension Application {
+    private struct SettingsKey: StorageKey {
+        typealias Value = SettingsStore
+    }
+
+    public var settings: SettingsStore {
+        if let store = self.storage[SettingsKey.self] { return store }
+        let store = SettingsStore(database: self.db)
+        self.storage[SettingsKey.self] = store
+        return store
+    }
+
+    private struct IdentityKey: StorageKey {
+        typealias Value = ServerIdentity
+    }
+
+    public var identity: ServerIdentity {
+        get {
+            guard let identity = self.storage[IdentityKey.self] else {
+                fatalError("ServerIdentity is loaded in configure(_:config:)")
+            }
+            return identity
+        }
+        set { self.storage[IdentityKey.self] = newValue }
+    }
+
+    private struct StartedKey: StorageKey {
+        typealias Value = Date
+    }
+
+    public var startedAt: Date {
+        get { self.storage[StartedKey.self] ?? Date() }
+        set { self.storage[StartedKey.self] = newValue }
+    }
+}
+
+extension Request {
+    public var settings: SettingsStore { self.application.settings }
+    public var attic: AtticConfig { self.application.attic }
+}
