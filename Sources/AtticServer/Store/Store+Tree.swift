@@ -206,9 +206,10 @@ extension Store {
             .update()
     }
 
-    func trashEntries(for userID: UUID) async throws -> [ItemRecord] {
-        let spaceIDs = try await self.accessibleSpaces(for: userID).filter(\.canWrite).map(\.spaceID)
-        return try await ItemRecord.query(on: self.database)
+    func trashEntries(for userID: UUID, on db: (any Database)? = nil) async throws -> [ItemRecord] {
+        let db = db ?? self.database
+        let spaceIDs = try await self.accessibleSpaces(for: userID, on: db).filter(\.canWrite).map(\.spaceID)
+        return try await ItemRecord.query(on: db)
             .filter(\.$spaceID ~~ spaceIDs)
             .filter(\.$isTrashRoot == true)
             .sort(\.$deletedAt, .descending)
@@ -305,7 +306,7 @@ extension Store {
     func emptyTrash(_ itemID: UUID?, by actor: Actor) async throws {
         try await self.exclusive {
             try await self.database.transaction { db in
-                let entries = try await self.trashEntries(for: actor.userID).filter { itemID == nil || $0.id == itemID }
+                let entries = try await self.trashEntries(for: actor.userID, on: db).filter { itemID == nil || $0.id == itemID }
                 var owners: Set<UUID> = []
                 for root in entries {
                     try await self.purge(root, on: db)
