@@ -237,6 +237,15 @@ struct WebTests {
         }
     }
 
+    @Test func staticFilesAreRevalidated() async throws {
+        try await withTestApp { app in
+            try await app.testing().test(.GET, "attic.js") { res in
+                #expect(res.status == .ok)
+                #expect(res.headers.first(name: .cacheControl) == "no-cache")
+            }
+        }
+    }
+
     @Test func privateAddressesCountAsHome() {
         for ip in ["192.168.1.40", "10.0.0.2", "172.20.1.1", "100.101.102.103", "127.0.0.1", "fd12::1"] {
             #expect(Web.isPrivateAddress(ip), "\(ip)")

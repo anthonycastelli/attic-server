@@ -46,6 +46,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     app.middleware.use(RouteLoggingMiddleware(logLevel: .debug))
     app.middleware.use(ErrorMiddleware.default(environment: app.environment))
     app.middleware.use(APIErrorMiddleware())
+    app.middleware.use(RevalidateStaticFilesMiddleware())
     app.middleware.use(FileMiddleware(publicDirectory: ResourcePaths.directory(app) + "Public/"))
     app.middleware.use(AuthenticateMiddleware())
 
@@ -89,5 +90,18 @@ enum ResourcePaths {
             return path.hasSuffix("/") ? path : path + "/"
         }
         return app.directory.workingDirectory + "Resources/"
+    }
+}
+
+/// Static files (the script, styles and logos) carry no version in their address, so
+/// browsers must check back each time, or they keep running an old script after an update.
+/// The check is a cheap ETag round trip.
+struct RevalidateStaticFilesMiddleware: AsyncMiddleware {
+    func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
+        let response = try await next.respond(to: request)
+        if response.headers[.cacheControl].isEmpty, response.headers[.eTag].first != nil {
+            response.headers.replaceOrAdd(name: .cacheControl, value: "no-cache")
+        }
+        return response
     }
 }
