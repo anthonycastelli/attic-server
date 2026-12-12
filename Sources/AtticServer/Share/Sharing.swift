@@ -1,0 +1,128 @@
+import AtticAPI
+import Fluent
+import Foundation
+import Vapor
+
+/// Share links: creating them with the admin's limits, and presenting them.
+struct Sharing {
+    let app: Application
+
+    var db: any Database { self.app.db }
+
+    func create(_ request: CreateShareLinkRequest, for itemID: UUID, by context: AuthContext) async throws -> ShareLinkRecord {
+        let settings = try await self.app.settings.current()
+        guard settings.publicLinksEnabled else {
+            throw AtticError(.linksDisabled, "Share links are turned off on this server.")
+        }
+        guard context.user.canSharePublic else {
+            throw AtticError(.linksDisabled, "Your account can't create share links. Ask an admin.")
+        }
+        let (item, _) = try await self.app.store.item(itemID, for: context.userID)
+        guard item.parentID != nil || item.kind == .file else {
+            throw AtticError(.badRequest, "Your top folder can't be shared by link.")
+        }
+
+        // A plain public link is reused, so Copy Link twice gives the same URL.
+        if request.kind == .public, request.password == nil, request.expiresInDays == nil, !request.requireSignIn {
+            let existing = try await ShareLinkRecord.query(on: self.db)
+                .filter(\.$itemID == itemID)
+                .filter(\.$kind == .public)
+                .filter(\.$createdBy == context.userID)
+                .filter(\.$passwordHash == nil)
+                .filter(\.$revokedAt == nil)
+                .all()
+                .first { $0.isActive() && !$0.requireSignIn }
+            if let existing { return existing }
+        }
+
+        if request.kind == .private {
+            guard let password = request.password, password.count >= 6 else {
+                throw AtticError(.badRequest, "A private link needs a password of at least 6 characters.")
+            }
+        }
+        var days = request.expiresInDays ?? request.kind.defaultExpiryDays
+        if days == 0, settings.maxLinkExpiryDays != 0 { days = settings.maxLinkExpiryDays }
+        if settings.maxLinkExpiryDays > 0 { days = min(days, settings.maxLinkExpiryDays) }
+
+        let link = ShareLinkRecord()
+        link.token = RandomToken.shareToken()
+        link.itemID = itemID
+        link.createdBy = context.userID
+        link.kind = request.kind
+        link.expiresAt = days > 0 ? Date().addingTimeInterval(Double(days) * 86400) : nil
+        if let password = request.password, !password.isEmpty {
+            link.passwordHash = try await self.app.password.async.hash(password)
+        }
+        link.requireSignIn = request.requireSignIn
+        link.allowDownload = request.allowDownload
+        link.allowUpload = false
+        link.downloadCount = 0
+        try await link.create(on: self.db)
+        // The item now shows the "link active" badge in Finder.
+        try await self.app.store.recordChange(item, .upsert, on: self.db)
+        await self.app.store.didCommitChanges()
+        await self.app.accounts.audit(
+            user: context.user,
+            action: "link_created",
+            detail: "\(request.kind.rawValue) link to \(item.name)",
+        )
+        return link
+    }
+
+    func revoke(_ linkID: UUID, by context: AuthContext) async throws {
+        guard let link = try await ShareLinkRecord.find(linkID, on: self.db) else { throw AtticError.notFound("Link") }
+        guard link.createdBy == context.userID || context.user.role.isAdmin else { throw AtticError.forbidden }
+        link.revokedAt = Date()
+        try await link.update(on: self.db)
+        if let item = try await ItemRecord.find(link.itemID, on: self.db) {
+            try await self.app.store.recordChange(item, .upsert, on: self.db)
+            await self.app.store.didCommitChanges()
+        }
+        await self.app.accounts.audit(user: context.user, action: "link_revoked", detail: link.token)
+    }
+
+    /// `https://attic.<domain>/files/<token>`, or the home address until remote access is set up.
+    func url(for token: String) async throws -> (URL, isHomeOnly: Bool) {
+        let settings = try await self.app.settings.current()
+        if let remote = settings.remoteBaseURL {
+            return (remote.appending(path: Endpoint.sharePage(token)), false)
+        }
+        let home = settings.lanBaseURL ?? URL(string: "https://attic.local")!
+        return (home.appending(path: Endpoint.sharePage(token)), true)
+    }
+
+    func dtos(_ links: [ShareLinkRecord]) async throws -> [ShareLinkDTO] {
+        let items = try await ItemRecord.query(on: self.db).filter(\.$id ~~ links.map(\.itemID)).all()
+        let users = try await UserRecord.query(on: self.db).filter(\.$id ~~ links.map(\.createdBy)).all()
+        var result: [ShareLinkDTO] = []
+        for link in links {
+            let (url, homeOnly) = try await self.url(for: link.token)
+            try result.append(ShareLinkDTO(
+                id: link.requireID(),
+                token: link.token,
+                url: url,
+                itemID: link.itemID,
+                itemName: items.first { $0.id == link.itemID }?.name ?? "",
+                kind: link.kind,
+                createdBy: users.first { $0.id == link.createdBy }?.displayName ?? "",
+                createdAt: link.createdAt ?? Date(),
+                expiresAt: link.expiresAt,
+                hasPassword: link.passwordHash != nil,
+                requireSignIn: link.requireSignIn,
+                allowDownload: link.allowDownload,
+                downloadCount: link.downloadCount,
+                revokedAt: link.revokedAt,
+                isHomeOnly: homeOnly,
+            ))
+        }
+        return result
+    }
+}
+
+extension Application {
+    var sharing: Sharing { Sharing(app: self) }
+}
+
+extension Request {
+    var sharing: Sharing { self.application.sharing }
+}
