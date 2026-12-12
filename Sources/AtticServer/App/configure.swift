@@ -57,9 +57,12 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
         try await app.db.enableWAL()
     }
 
-    app.lifecycle.use(HelpersLifecycle())
-    app.lifecycle.use(BackgroundLifecycle())
-    app.lifecycle.use(SetupLifecycle())
+    if config.runsServer {
+        app.lifecycle.use(HelpersLifecycle())
+        app.lifecycle.use(BackgroundLifecycle())
+        app.lifecycle.use(SetupLifecycle())
+    }
+    Commands.register(on: app)
     try routes(app)
 }
 

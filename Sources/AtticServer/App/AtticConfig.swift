@@ -23,6 +23,8 @@ public struct AtticConfig: Sendable {
     /// Run Caddy, cloudflared and Tailscale as helper processes.
     public var helpersEnabled: Bool
     public var version: String
+    /// False for `attic doctor` and the other one-off commands: no jobs, helpers or watcher.
+    public var runsServer = true
 
     public init(
         dataPath: String,
