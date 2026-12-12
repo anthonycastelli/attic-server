@@ -1,0 +1,181 @@
+import AtticAPI
+@testable import AtticServer
+import Fluent
+import Foundation
+import NIOCore
+import Testing
+import VaporTesting
+
+struct SetupTests {
+    /// Posts a form on a wizard step with the setup cookie.
+    func post(_ app: Application, _ step: String, cookie: String, _ form: [String: String]) async throws -> (HTTPStatus, String, String) {
+        var result: (HTTPStatus, String, String) = (.ok, "", "")
+        var headers = HTTPHeaders()
+        headers.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)")
+        try await app.testing().test(.POST, "setup/\(step)", headers: headers, beforeRequest: { req in
+            try req.content.encode(form, as: .urlEncodedForm)
+        }, afterResponse: { res in
+            result = (res.status, res.headers.first(name: .location) ?? "", res.body.string)
+        })
+        return result
+    }
+
+    @Test func theWizardRunsFromTokenToReady() async throws {
+        try await withTestApp { app in
+            let token = await app.setupToken.issue()
+
+            // Without the token, every step sends you back to unlock.
+            try await app.testing().test(.GET, "setup/storage") { res in
+                #expect(res.status == .seeOther)
+                #expect(res.headers.first(name: .location) == "/setup/unlock")
+            }
+            try await app.testing().test(.GET, "setup/unlock") { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("Welcome to Attic"), "\(res.body.string.prefix(600))")
+            }
+            var cookie = ""
+            try await app.testing().test(.POST, "setup/unlock", beforeRequest: { req in
+                try req.content.encode(["token": "ATTC-WRONG-WRONG-WRNG", "name": "x"], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.status == .badRequest)
+            })
+            try await app.testing().test(.POST, "setup/unlock", beforeRequest: { req in
+                try req.content.encode(["token": token.lowercased(), "name": "Smith Family Attic", "timeZone": "America/New_York"], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.headers.first(name: .location) == "/setup/system-check")
+                cookie = res.headers.setCookie?[SetupController.cookieName]?.string ?? ""
+            })
+            #expect(try await app.settings.current().name == "Smith Family Attic")
+
+            var headers = HTTPHeaders()
+            headers.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)")
+            try await app.testing().test(.GET, "setup/system-check", headers: headers) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("File identity"))
+            }
+            #expect(try await self.post(app, "system-check", cookie: cookie, [:]).1 == "/setup/storage")
+            #expect(try await self.post(app, "storage", cookie: cookie, ["quotaGB": "50", "versions": "5", "trashDays": "14"]).1 == "/setup/home-network")
+            #expect(try await app.settings.current().defaultQuotaBytes == 50_000_000_000)
+            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "port": "8443"]).1 == "/setup/owner-account")
+            #expect(try await app.settings.current().lanURL == "https://attic.local:8443")
+
+            // The owner needs a working two-factor code.
+            let secret = TOTP.makeSecret()
+            let owner = ["displayName": "Alex Smith", "username": "alex", "password": "correct horse battery", "totpSecret": secret]
+            #expect(try await self.post(app, "owner-account", cookie: cookie, owner.merging(["code": "000000"]) { $1 }).0 == .badRequest)
+            let code = TOTP.code(secret: secret) ?? ""
+            #expect(try await self.post(app, "owner-account", cookie: cookie, owner.merging(["code": code]) { $1 }).1 == "/setup/remote-access")
+            let alex = try await UserRecord.query(on: app.db).filter(\.$username == "alex").first()
+            #expect(alex?.role == .owner)
+            #expect(alex?.totpSecret != nil)
+
+            #expect(try await self.post(app, "remote-access", cookie: cookie, ["mode": "home"]).1 == "/setup/public-address")
+            #expect(try await self.post(app, "public-address", cookie: cookie, [:]).1 == "/setup/email")
+            #expect(try await self.post(app, "email", cookie: cookie, ["skip": "1"]).1 == "/setup/features")
+            #expect(try await self.post(app, "features", cookie: cookie, ["links": "on", "linkDays": "14"]).1 == "/setup/invite")
+            #expect(try await app.settings.current().mcpEnabled == false)
+
+            let invited = try await self.post(app, "invite", cookie: cookie, ["people": "Jordan Smith, jordan\nRiley Smith, riley"])
+            #expect(invited.1 == "/setup/invite")
+            try await app.testing().test(.GET, "setup/invite", headers: headers) { res in
+                #expect(res.body.string.contains("jordan"))
+                #expect(res.body.string.contains("attic://") || res.body.string.contains("invite"))
+            }
+            try await app.testing().test(.GET, "setup/complete", headers: headers) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("https://attic.local:8443"))
+            }
+            #expect(try await self.post(app, "complete", cookie: cookie, [:]).1 == "/login?next=/admin")
+            #expect(try await app.settings.current().setupComplete)
+
+            // After setup, the wizard is gone.
+            try await app.testing().test(.GET, "setup/unlock") { res in
+                #expect(res.status == .seeOther)
+                #expect(res.headers.first(name: .location) == "/")
+            }
+        }
+    }
+
+    @Test func theSetupTokenExpires() async {
+        let token = SetupToken()
+        let issued = await token.issue(now: Date(timeIntervalSince1970: 0))
+        #expect(await token.verify(issued, now: Date(timeIntervalSince1970: 60)))
+        #expect(await !token.verify(issued, now: Date(timeIntervalSince1970: SetupToken.lifetime + 1)))
+        #expect(SetupToken.generate().hasPrefix("ATTC-"))
+        #expect(!SetupToken.generate().contains("0"))
+    }
+
+    @Test func theTunnelKeepsTheAdminConsoleAtHome() throws {
+        let ingress = CloudflareAPI.ingress(hostname: "attic.example.com", origin: "http://127.0.0.1:8080")
+        let block = try #require(ingress.first)
+        let regex = try Regex(block.path ?? "")
+        #expect("/admin/storage".wholeMatch(of: regex) != nil)
+        #expect("/setup/unlock".wholeMatch(of: regex) != nil)
+        #expect("/administrator".wholeMatch(of: regex) == nil)
+        #expect("/files/abc".wholeMatch(of: regex) == nil)
+        #expect(block.service == "http_status:404")
+        #expect(ingress.last?.service == "http_status:404")
+    }
+
+    /// Answers Cloudflare API calls from a script, and records them.
+    final class FakeCloudflare: Client, @unchecked Sendable {
+        let eventLoop: any EventLoop
+        var calls: [String] = []
+        var failOn: String?
+
+        init(eventLoop: any EventLoop) { self.eventLoop = eventLoop }
+
+        func delegating(to eventLoop: any EventLoop) -> any Client { self }
+
+        func send(_ request: ClientRequest) -> EventLoopFuture<ClientResponse> {
+            let path = request.url.path.replacingOccurrences(of: "/client/v4", with: "")
+            let call = "\(request.method.rawValue) \(path)"
+            self.calls.append(call)
+            let result: String
+            if let failOn, call.hasPrefix(failOn) {
+                return self.eventLoop.makeSucceededFuture(Self.reply(#"{"success":false,"errors":[{"code":1,"message":"nope"}],"result":null}"#))
+            }
+            switch call {
+            case "GET /user/tokens/verify": result = #"{"status":"active"}"#
+            case "GET /zones": result = #"[{"id":"z1","name":"example.com","account":{"id":"a1"}}]"#
+            case "POST /accounts/a1/cfd_tunnel": result = #"{"id":"t1234567","name":"attic"}"#
+            case "GET /accounts/a1/cfd_tunnel/t1234567/token": result = #""connector-token""#
+            case "POST /zones/z1/dns_records": result = #"{"id":"r1"}"#
+            case "DELETE /accounts/a1/cfd_tunnel/t1234567": result = #"{"id":"t1234567","name":"attic"}"#
+            case "DELETE /zones/z1/dns_records/r1": result = #"{"id":"r1"}"#
+            default: result = "{}"
+            }
+            return self.eventLoop.makeSucceededFuture(Self.reply(#"{"success":true,"errors":[],"result":"# + result + "}"))
+        }
+
+        static func reply(_ json: String) -> ClientResponse {
+            var headers = HTTPHeaders()
+            headers.contentType = .json
+            return ClientResponse(status: .ok, headers: headers, body: ByteBuffer(string: json))
+        }
+    }
+
+    @Test func provisioningCreatesTheTunnelAndRecord() async throws {
+        try await withTestApp { app in
+            let fake = FakeCloudflare(eventLoop: app.eventLoopGroup.any())
+            var provisioner = CloudflareProvisioner(app: app, api: CloudflareAPI(token: "cf-token", client: fake))
+            let result = try await provisioner.provision(hostname: "attic.example.com")
+            #expect(result.tunnelID == "t1234567")
+            #expect(result.dnsRecordID == "r1")
+            #expect(try app.identity.open(result.sealedTunnelToken ?? "") == "connector-token")
+            #expect(fake.calls.contains("PUT /accounts/a1/cfd_tunnel/t1234567/configurations"))
+        }
+    }
+
+    @Test func aFailedStepRollsBackTheTunnel() async throws {
+        try await withTestApp { app in
+            let fake = FakeCloudflare(eventLoop: app.eventLoopGroup.any())
+            fake.failOn = "POST /zones/z1/dns_records"
+            var provisioner = CloudflareProvisioner(app: app, api: CloudflareAPI(token: "cf-token", client: fake))
+            await #expect(throws: CloudflareAPI.Failure.self) {
+                _ = try await provisioner.provision(hostname: "attic.example.com")
+            }
+            #expect(fake.calls.contains("DELETE /accounts/a1/cfd_tunnel/t1234567"))
+        }
+    }
+}
