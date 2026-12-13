@@ -154,9 +154,14 @@ health_version() {
     printf '%s' "$out" | json_version
 }
 
+# The release an image holds: its ATTIC_VERSION setting, which the build bakes in, else
+# the version label (which the build used to set to the tag, so "latest" on that image).
 image_version() {
-    v=$(imf '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null) || v=
-    [ "$v" = "<no value>" ] && v=
+    v=$(imf '{{range .Config.Env}}{{println .}}{{end}}' "$1" 2>/dev/null | sed -n 's/^ATTIC_VERSION=//p' | head -n 1) || v=
+    if ! is_version "$v"; then
+        v=$(imf '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null) || v=
+        [ "$v" = "<no value>" ] && v=
+    fi
     printf '%s' "$v"
 }
 

@@ -113,6 +113,9 @@ jobs:
             type=raw,value=latest
             type=raw,value=${{ inputs.version }}
             type=sha,format=short
+          # Without this the version label is the first tag, "latest".
+          labels: |
+            org.opencontainers.image.version=${{ inputs.version }}
       - name: Build for amd64 and arm64 and publish
         uses: docker/build-push-action@v6
         with:
