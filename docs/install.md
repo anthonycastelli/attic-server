@@ -3,6 +3,38 @@
 Attic runs as one container with one folder. Files live in it as normal files, so they
 stay readable over SMB and in your NAS's own file manager.
 
+## Install with one command
+
+`deploy/install.sh` does steps 1 and 2 below, then reads the setup token from the log for
+step 3. It's plain `sh`, so it runs on Synology DSM as it is, and asks `sudo` for root itself.
+From the `Server` folder on your Mac (use your NAS's name in place of `intersect`):
+
+```bash
+ssh intersect 'cat > /tmp/attic-install.sh' < deploy/install.sh && ssh -t intersect sudo sh /tmp/attic-install.sh
+```
+
+The repository is private, so the NAS can't fetch the script from GitHub itself; this copies
+it over SSH first. It asks for each setting, offering a default you can keep with Return:
+
+| Setting | Flag | Default |
+| --- | --- | --- |
+| Files folder | `--data DIR` | `/volume1/Attic` |
+| User and group Attic runs as | `--uid N`, `--gid N` | yours (the folder's owner, if it exists), like 1026 and 100 on Synology |
+| Time zone | `--tz ZONE` | the NAS's |
+| Container name | `--name NAME` | `attic` |
+| Image tag or version | `--tag TAG` | `latest` |
+
+`--yes` takes the flags and defaults without asking, and `--dry-run` shows each step and
+the `docker run` command without changing anything. Then it makes the folder (owned by that
+user) if it's new, pulls the image, starts the container with host networking and
+`--restart unless-stopped`, waits for it, and prints the HTTPS setup address (by name and
+by IP), the setup token and when it expires.
+
+It never changes an existing install. If the container already exists it stops and points
+to `upgrade.sh` (see [Upgrading](#4-upgrading)). A folder that already holds Attic's
+`.attic` from an earlier install is used as it is, and the script says so; with no token to
+show, it prints the address to sign in at instead.
+
 ## 1. Pick a folder
 
 Make a shared folder for Attic, such as `Attic` on your main volume. Everyone's files go

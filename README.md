@@ -44,6 +44,20 @@ git clone https://github.com/anthonycastelli/attic-app.git Apple
 
 ## Install (about 15 minutes)
 
+[`deploy/install.sh`](deploy/install.sh) does the whole install on a NAS in one step. It
+checks Docker, asks for the files folder, user, group and time zone (the defaults fit a
+Synology), makes the folder, starts the container, then prints the setup address and the
+one-time setup token in a box with the next steps. From the `Server` folder on your Mac:
+
+```bash
+ssh intersect 'cat > /tmp/attic-install.sh' < deploy/install.sh && ssh -t intersect sudo sh /tmp/attic-install.sh
+```
+
+It never touches an existing install: if an `attic` container is already there it stops
+and points to `upgrade.sh`. More in [docs/install.md](docs/install.md#install-with-one-command).
+
+By hand instead:
+
 1. Start the container with the folder your files should live in:
 
    ```bash
