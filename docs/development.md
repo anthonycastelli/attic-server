@@ -85,7 +85,9 @@ provisioning is tested with a fake API client; nothing in the tests reaches the 
 ## Continuous integration
 
 `.github/workflows/server.yml` tests the server and AtticAPI on Linux, then builds and pushes the
-image to GitHub Packages as `latest`, its commit, and the version you give. Nothing runs on push:
+image to GitHub Packages as `latest`, its commit, and the version you give. Every push to
+`main` runs only the tests, so a Linux-only break shows up right away; to check before you
+push, run `Tools/linux-test.sh` (same image, in Docker). Publishing never happens on push:
 start it from the Actions tab (Test and Publish the Server › Run workflow), or with
 
 ```bash
@@ -108,6 +110,9 @@ someone running Attic, not for the code: what they'll see, not which file moved.
 
 To release a version:
 
+0. Make sure `main` passes on Linux: the latest push run of the workflow is green, or
+   `Tools/linux-test.sh` passes locally (it runs the tests in CI's `swift:6.2-noble` image,
+   in Docker). A Mac build doesn't show Linux-only errors.
 1. In CHANGELOG.md, rename `## [Unreleased]` to `## [0.1.7] - YYYY-MM-DD`, add a fresh empty
    `## [Unreleased]` above it, and update the compare links at the bottom.
 2. Commit that as `Release 0.1.7` and push it to `main`.

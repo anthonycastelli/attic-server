@@ -1,5 +1,18 @@
 # Attic server
 
+## Linux
+
+The server ships as a Linux image, and Linux's Swift fails code that builds on the Mac:
+Vapor resolves other overloads (`req.view.render(...).encodeResponse(for:)` needs a
+`let response: Response` annotation, or it picks the `EventLoopFuture` one), Darwin-only
+calls like `lremovexattr` don't exist, and long `+` chains of arrays or strings time out the
+type checker (build them with `+=` a piece at a time).
+
+- Before pushing Swift changes, run `Tools/linux-test.sh --build` (or with no argument to
+  run the tests too). It uses CI's `swift:6.2-noble` image in Docker.
+- Every push to `main` runs the tests on Linux in `server.yml`. If that run fails, fix it
+  before anything else lands; the release skill won't release over a red run.
+
 ## Changelog
 
 - Every fix or feature commit also adds a line to `CHANGELOG.md` under `## [Unreleased]`

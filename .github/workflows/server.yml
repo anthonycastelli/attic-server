@@ -1,9 +1,13 @@
 name: Test and Publish the Server
-run-name: ${{ inputs.publish && format('Publish {0}', inputs.version != '' && inputs.version || 'latest') || 'Test only' }}
+run-name: ${{ inputs.publish && format('Publish {0}', inputs.version != '' && inputs.version || 'latest') || github.event_name == 'push' && format('Test {0}', github.event.head_commit.message) || 'Test only' }}
 
-# Run by hand from the Actions tab (or `gh workflow run server.yml`): nothing runs on push.
-# It tests the server, then builds and pushes the image to ghcr.io/<owner>/attic.
+# Every push to main runs the tests on Linux, so a break that only Linux's compiler finds
+# shows up minutes after the commit instead of at release time. Releasing is run by hand
+# from the Actions tab (or `gh workflow run server.yml`): it tests the server, then builds
+# and pushes the image to ghcr.io/<owner>/attic. A push never publishes.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       version:
@@ -14,6 +18,11 @@ on:
         description: "Build and push the Docker image after the tests pass"
         type: boolean
         default: true
+
+# A newer push to main makes an older push's test run moot; releases are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'push' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   test:

@@ -24,6 +24,26 @@ Be on `main`, level with `origin/main` (pull with `--rebase` if behind). Other s
 uncommitted files are fine to leave; anything of this release must already be committed and
 pushed, because the workflow builds what is on GitHub.
 
+Then make sure `origin/main` builds and passes on Linux. Every push to main runs the tests
+there, so look at that run first:
+
+```bash
+gh run list -R anthonycastelli/attic-server -w server.yml -e push -c "$(git rev-parse origin/main)" \
+  --json databaseId,status,conclusion,url
+```
+
+- `success`: go on.
+- Still running: wait for it (`gh run watch <id> -R anthonycastelli/attic-server --exit-status`).
+- `failure`: don't release. Read `gh run view <id> --log-failed`, fix it in a normal commit,
+  check the fix with `Tools/linux-test.sh` (the same Linux image, locally in Docker), push,
+  and wait for that push's run to pass.
+- No run (pushed before the push trigger existed, or cancelled): run `Tools/linux-test.sh`
+  and go on only if it passes.
+
+A macOS `swift build` or `swift test` is not enough: Linux's compiler picks other Vapor
+overloads, lacks some Darwin calls and gives up on long expressions sooner. Every release
+before 0.1.7 that failed its first run failed for one of those reasons.
+
 ## 2. Bring the changelog up to date
 
 ```bash
@@ -91,7 +111,8 @@ Report the release URL and the image tag `ghcr.io/anthonycastelli/attic:X.Y.Z`. 
 NAS is the user's call (docs/upgrade.md); don't do it unasked.
 
 If the run fails, nothing is tagged. Read `gh run view <run-id> --log-failed`, explain the
-failure, and fix it in a normal commit (add its Fixed line under the X.Y.Z section if it
+failure, and fix it in a normal commit, checked with `Tools/linux-test.sh` before pushing
+so the rerun doesn't fail on the next Linux error (add its Fixed line under the X.Y.Z section if it
 changes behavior, not under Unreleased). Push, then run the workflow again with the same
 version. If it failed at "Check the version", the changelog section or the version is wrong:
 fix that rather than picking another number.
