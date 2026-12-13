@@ -1,123 +1,142 @@
-# Attic server
-
-The Attic sync server: a Swift app on Vapor with a SQLite index, serving the REST API for
-the Mac and iOS apps, the web file browser, share pages, the admin console, the setup
-wizard and an MCP endpoint. It runs in one Docker container on any home server or NAS.
-
-Files stay normal files on disk (`/data/users/<username>/…`), so they remain browsable
-and editable over SMB. A file watcher keeps the index in step with changes made outside
-the apps.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/attic-lockup-on-dark.svg">
+    <img src="docs/images/attic-lockup.svg" alt="Attic" width="280">
+  </picture>
+</p>
 
 <p align="center">
-  <img src="docs/screenshots/web-browse.png" alt="The web file browser in grid view" width="49%">
+  <strong>Your family's files, on a server you own.</strong><br>
+  A self-hosted Dropbox replacement that lives in Finder, the Files app and your browser.
+</p>
+
+<p align="center">
+  <a href="docs/getting-started.md"><strong>Get started</strong></a> ·
+  <a href="docs/install.md">Install</a> ·
+  <a href="docs/upgrade.md">Upgrade</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="https://github.com/anthonycastelli/attic-app">Mac and iPhone app</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/sponsors/anthonycastelli"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor Attic on GitHub"></a>
+  <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-FSL--1.1--ALv2-2b3a8c?style=for-the-badge" alt="License: FSL-1.1-ALv2"></a>
+  <img src="https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?style=for-the-badge&logo=docker&logoColor=white" alt="Docker image for amd64 and arm64">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/web-browse.png" alt="The Attic web file browser in grid view" width="100%">
+</p>
+
+## What is Attic?
+
+Attic is one Docker container that turns a NAS or any Linux box into your family's own
+cloud drive. Everyone gets a private folder, you share the ones you choose, and the apps
+put it all in the Finder sidebar on a Mac and in the Files app on iPhone and iPad.
+
+Your files stay normal files in a normal folder (`users/<name>/…`), not blobs in a
+database. You can still open them over SMB or in your NAS's own file manager, and Attic
+notices changes made there. If you ever stop using Attic, your files are just there.
+
+## Features
+
+**Everywhere you already work**
+- **Finder on the Mac.** Attic shows up under Locations. Files download when you open
+  them, and you can keep any folder offline.
+- **Files on iPhone and iPad.** Browse, save, upload and rename from any app.
+- **A web app.** Previews photos, video, audio, PDFs, text and Markdown, with Picture in
+  Picture for video. Light and dark.
+
+**Sharing**
+- **Links** for any file or folder, with an optional password, expiry date, and download
+  or upload permissions. Right-click › Copy Link in Finder.
+- **Shared folders** between people on the same server.
+
+**Safe by default**
+- **Version history and trash** on every file, kept as long as you choose.
+- **Two-factor sign-in**, plus Sign in with Apple and Google if you want it.
+- **HTTPS at home** with its own certificate, and the apps pin it on first connect.
+- **Nightly index backups**, and `attic doctor` to check everything is healthy.
+
+**Run by you**
+- **A setup wizard** that walks you through storage, network, your account and invites.
+- **An admin console** for people, quotas, links and storage.
+- **Remote access** through Cloudflare Tunnel, Tailscale or your own reverse proxy.
+- **AI assistants.** An MCP endpoint (with OAuth) lets Claude and other clients work with
+  your files, if you turn it on.
+- **One-command install and upgrade**, with automatic rollback if an upgrade fails.
+
+## Screenshots
+
+<p align="center">
   <img src="docs/screenshots/web-video-dark.png" alt="A video playing in the viewer, in dark mode" width="49%">
+  <img src="docs/screenshots/web-markdown.png" alt="A Markdown file shown rendered, with its details" width="49%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/web-markdown.png" alt="A Markdown file shown rendered, with its details" width="49%">
   <img src="docs/screenshots/web-admin-people.png" alt="The admin console's People list with quota bars" width="49%">
+  <img src="docs/screenshots/web-share-dark.png" alt="A shared link's public page, in dark mode" width="49%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/iphone-files.png" alt="The Files tab in the iPhone app" width="24%">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/iphone-folder-dark.png" alt="A folder in the iPhone app, in dark mode" width="24%">
 </p>
 
-The web pages preview photos, video, audio, PDFs, text and Markdown, with a player that
-supports Picture in Picture. The iPhone and Mac apps are in
-[attic-app](https://github.com/anthonycastelli/attic-app).
+## Get started
+
+You need a NAS or Linux machine with Docker (Synology, Unraid, TrueNAS, a Raspberry Pi 4
+or newer, or any server), and about 15 minutes. On the NAS, run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anthonycastelli/attic-server/main/deploy/install.sh -o attic-install.sh && sudo sh attic-install.sh
+```
+
+The installer asks a few questions, starts Attic, and prints the address to open and a
+one-time setup token. The setup wizard takes it from there.
+
+- **[Getting started](docs/getting-started.md)**: from nothing to your family signed in, step by step.
+- **[Install guide](docs/install.md)**: every option, Docker Compose, Synology, Unraid and plain Linux.
+- **[Upgrade guide](docs/upgrade.md)**: moving to a new version, with a backup and automatic rollback.
+
+## Documentation
+
+| Guide | For |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | The short path: install, setup wizard, apps, invites |
+| [Install](docs/install.md) | Running the container on a NAS or Linux box, and the setup wizard |
+| [Upgrade](docs/upgrade.md) | Updating to a new release, and rolling back |
+| [Remote access](docs/remote-access.md) | Reaching Attic away from home |
+| [Apps](docs/apps.md) | The Mac and iPhone apps, Finder actions and sharing |
+| [Google and Apple sign-in](docs/sign-in.md) | Letting people sign in with Google or Apple |
+| [AI assistants](docs/assistants.md) | Connecting Claude and other MCP clients to your files |
+| [Moving to another NAS](docs/moving.md) | Taking Attic, its people, devices and links to a new NAS |
+| [Backups and the CLI](docs/backups.md) | Index backups, `attic doctor`, `backup`, `restore` and `setup reset` |
+| [Development](docs/development.md) | Building from source, dev mode, tests and the code layout |
+
+## Support Attic
+
+Attic is built and maintained by one person in their spare time. If it keeps your
+family's photos safe, or saves you a cloud storage bill, please consider sponsoring it.
+
+<a href="https://github.com/sponsors/anthonycastelli"><img src="https://img.shields.io/badge/Sponsor%20Attic-%E2%9D%A4-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor Attic on GitHub"></a>
+
+Bug reports, ideas and pull requests are welcome too.
 
 ## Repositories
 
-This repo expects the shared API models checked out beside it:
+Attic is three repositories:
 
-```
-Attic/
-  AtticAPI/   attic-api: shared Codable models
-  Server/     attic-server: this repo
-  Apple/      attic-app: the Mac and iOS apps
-```
-
-Clone all three into one folder, under these folder names (the packages refer to
-`../AtticAPI`, and the Docker build copies `AtticAPI/` and `Server/`):
-
-```bash
-mkdir Attic && cd Attic
-git clone https://github.com/anthonycastelli/attic-api.git AtticAPI
-git clone https://github.com/anthonycastelli/attic-server.git Server
-git clone https://github.com/anthonycastelli/attic-app.git Apple
-```
-
-## Install (about 15 minutes)
-
-[`deploy/install.sh`](deploy/install.sh) does the whole install on a NAS in one step. It
-checks Docker, asks for the files folder, user, group and time zone (the defaults fit a
-Synology), makes the folder, starts the container, then prints the setup address and the
-one-time setup token in a box with the next steps. From the `Server` folder on your Mac:
-
-```bash
-ssh intersect 'cat > /tmp/attic-install.sh' < deploy/install.sh && ssh -t intersect sudo sh /tmp/attic-install.sh
-```
-
-It never touches an existing install: if an `attic` container is already there it stops
-and points to `upgrade.sh`. More in [docs/install.md](docs/install.md#install-with-one-command).
-
-By hand instead:
-
-1. Start the container with the folder your files should live in:
-
-   ```bash
-   docker run -d --name attic --network host --restart unless-stopped \
-     -v /volume1/Attic:/data -e ATTIC_DATA_HOST_PATH=/volume1/Attic \
-     ghcr.io/anthonycastelli/attic
-   ```
-
-   Or use [`deploy/compose.yml`](deploy/compose.yml). Attic runs as the folder's owner, keeps
-   its index inside it, and finds a free HTTPS port; there's nothing else to set.
-2. Open `http://<server-ip>:8080`. The one-time setup token is in `docker logs attic`.
-
-The full guide, with Synology and Unraid notes, is in [docs/install.md](docs/install.md).
-
-## Upgrade
-
-[`deploy/upgrade.sh`](deploy/upgrade.sh) moves the running container to the newest release
-(or to a version you name), keeping every setting it was started with. It backs up the
-hidden `.attic` folder first, and if the new version doesn't come up healthy it puts the old
-container and its index back. Your files are never touched.
-
-This repo is private, so the NAS can't download the script from GitHub: copy it over and run
-it in one go, from the `Server` folder on your Mac:
-
-```bash
-ssh intersect 'cat > /tmp/attic-upgrade.sh' < deploy/upgrade.sh && ssh -t intersect sudo sh /tmp/attic-upgrade.sh
-```
-
-Add `--dry-run` to see each step and the new container's settings without changing anything,
-or a version like `0.1.3` to pick one. More in [docs/install.md](docs/install.md#4-upgrading).
-
-## Develop
-
-```bash
-swift run attic serve --dev      # seeded family, files and links: http://127.0.0.1:8080/_dev
-swift test
-```
-
-`Tools/dev-up.sh` runs the full stack in Docker (Attic plus a Samba server sharing the
-same folder) in a throwaway folder; `Tools/dev-down.sh` and `Tools/dev-reset.sh` stop it.
-
-Build the image from the folder that holds both repos:
-
-```bash
-docker build -f Server/Dockerfile -t attic .
-```
-
-## Layout
-
-| Path | What lives there |
+| Repo | What's there |
 | --- | --- |
-| `Sources/AtticServer/` | The server: `App`, `API`, `Auth`, `Store`, `Watcher`, `Sync`, `Share`, `Web`, `MCP` (with OAuth), `Setup`, `Commands`, `Jobs`, `Helpers`, `Dev` |
-| `Sources/attic/` | The `attic` binary (`serve`, `doctor`, `backup`, `restore`, `setup reset`) |
-| `Resources/Views/` | Leaf templates for setup, share pages, the file browser, admin and account |
-| `Resources/Public/` | CSS and scripts |
-| `deploy/` | Compose files for production and local development, the container start script and `upgrade.sh` |
-| `Tools/` | Dev stack scripts |
-| `docs/` | Install, remote access, apps, Google and Apple sign-in, AI assistants, backups and development guides |
+| [attic-server](https://github.com/anthonycastelli/attic-server) | This one: the server, web app, Docker image, install scripts and docs |
+| [attic-app](https://github.com/anthonycastelli/attic-app) | The Mac and iPhone/iPad app, with the Finder and Files extensions |
+| [attic-api](https://github.com/anthonycastelli/attic-api) | The API models shared by the server and the apps |
+
+To build from source, see [Development](docs/development.md).
 
 ## License
 
-Not chosen yet. The build plan suggests AGPL-3.0, which keeps hosted modifications open;
-add a `LICENSE` file before publishing.
+Attic is source-available under the [Functional Source License 1.1, Apache 2.0 future license](LICENSE.md) (FSL-1.1-ALv2).
+You can use, self-host, modify and share it, for yourself, your family or your company.
+You can't sell it, or a hosted service built on it, as a product that competes with Attic.
+Two years after each release, that release also becomes available under the Apache License 2.0.

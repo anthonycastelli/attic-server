@@ -7,7 +7,7 @@ itself over Bonjour once the setup wizard's network step is done, whatever the s
 called. Pick yours and sign in. The first time the app asks, allow it to find devices on
 your local network; without that it can't see the server. If your server isn't listed
 (you're away, or the network blocks Bonjour), tap **Enter Server Address** and type the
-address from the setup wizard, like `intersect.local:8443`. The first time an app connects
+address from the setup wizard, like `nas.local:8443`. The first time an app connects
 at home it remembers the server's certificate, and it refuses a different one later.
 
 Family members you invited open the invite link on their phone or Mac, which fills in the

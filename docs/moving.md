@@ -35,7 +35,7 @@ before Attic looks at the folder, so nothing is taken for a new file.
    first copy can take as long as it needs. With rsync from the new NAS:
 
    ```bash
-   sudo rsync -aHX --info=progress2 --exclude=/.attic/system intersect:/volume1/Attic/ /volume1/Attic/
+   sudo rsync -aHX --info=progress2 --exclude=/.attic/system old-nas:/volume1/Attic/ /volume1/Attic/
    ```
 
    The files should belong to the user Attic runs as on the new NAS (`--uid`/`--gid` of the
@@ -88,7 +88,7 @@ Nothing is deleted: the new NAS's own fresh index and keys are kept in
 
 The apps know the server by its ID, which moves with it, and by its addresses.
 
-- **At home**, with Attic's own `.local` name (`http://intersect.local:8080`): the simplest
+- **At home**, with Attic's own `.local` name (`http://nas.local:8080`): the simplest
   is to give the new NAS the old one's name (rename the old one first). The restore page
   asks for the name to use; with the old name, nothing changes for anyone.
 - **With a new name**, apps that also have an away-from-home address (Cloudflare Tunnel, or

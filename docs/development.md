@@ -1,5 +1,39 @@
 # Development
 
+## Get the code
+
+The server needs the shared API models checked out beside it. Clone all three repos into
+one folder, under these folder names (the packages refer to `../AtticAPI`, and the Docker
+build copies `AtticAPI/` and `Server/`):
+
+```bash
+mkdir Attic && cd Attic
+git clone https://github.com/anthonycastelli/attic-api.git AtticAPI
+git clone https://github.com/anthonycastelli/attic-server.git Server
+git clone https://github.com/anthonycastelli/attic-app.git Apple
+```
+
+Build the image from the `Attic` folder, which holds both:
+
+```bash
+docker build -f Server/Dockerfile -t attic .
+```
+
+The Mac and iPhone app has its own build notes in the
+[attic-app README](https://github.com/anthonycastelli/attic-app#build).
+
+## Layout
+
+| Path | What lives there |
+| --- | --- |
+| `Sources/AtticServer/` | The server: `App`, `API`, `Auth`, `Store`, `Watcher`, `Sync`, `Share`, `Web`, `MCP` (with OAuth), `Setup`, `Commands`, `Jobs`, `Helpers`, `Dev` |
+| `Sources/attic/` | The `attic` binary (`serve`, `doctor`, `backup`, `restore`, `setup reset`) |
+| `Resources/Views/` | Leaf templates for setup, share pages, the file browser, admin and account |
+| `Resources/Public/` | CSS and scripts |
+| `deploy/` | Compose files for production and local development, the container start script, `install.sh` and `upgrade.sh` |
+| `Tools/` | Dev stack scripts |
+| `docs/` | These guides, with their screenshots and images |
+
 ## Dev mode
 
 ```bash

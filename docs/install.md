@@ -5,16 +5,22 @@ stay readable over SMB and in your NAS's own file manager.
 
 ## Install with one command
 
-`deploy/install.sh` does steps 1 and 2 below, then reads the setup token from the log for
-step 3. It's plain `sh`, so it runs on Synology DSM as it is, and asks `sudo` for root itself.
-From the `Server` folder on your Mac (use your NAS's name in place of `intersect`):
+[`deploy/install.sh`](../deploy/install.sh) does steps 1 and 2 below, then reads the setup
+token from the log for step 3. It's plain `sh`, so it runs on Synology DSM as it is. Sign in
+to your NAS over SSH and run:
 
 ```bash
-ssh intersect 'cat > /tmp/attic-install.sh' < deploy/install.sh && ssh -t intersect sudo sh /tmp/attic-install.sh
+curl -fsSL https://raw.githubusercontent.com/anthonycastelli/attic-server/main/deploy/install.sh -o attic-install.sh && sudo sh attic-install.sh
 ```
 
-The repository is private, so the NAS can't fetch the script from GitHub itself; this copies
-it over SSH first. It asks for each setting, offering a default you can keep with Return:
+Have the repo cloned on your Mac instead? Copy the script over and run it in one go, from
+the `Server` folder (use your NAS's name in place of `nas`):
+
+```bash
+ssh nas 'cat > /tmp/attic-install.sh' < deploy/install.sh && ssh -t nas sudo sh /tmp/attic-install.sh
+```
+
+It asks for each setting, offering a default you can keep with Return:
 
 | Setting | Flag | Default |
 | --- | --- | --- |
@@ -34,7 +40,7 @@ moves to after its Network step (port 8443 on Synology, since DSM has 443), wher
 Attic's certificate to trust at `/attic-root.crt`.
 
 It never changes an existing install. If the container already exists it stops and points
-to `upgrade.sh` (see [Upgrading](#4-upgrading)). A folder that already holds Attic's
+to `upgrade.sh` (see [Upgrade](upgrade.md)). A folder that already holds Attic's
 `.attic` from an earlier install is used as it is, and the script says so; with no token to
 show, it prints the address to sign in at instead.
 
@@ -63,7 +69,7 @@ where your files are; leave it out and everything still works. Prefer Compose? C
 [`deploy/compose.yml`](../deploy/compose.yml), set `ATTIC_DATA`, and `docker compose up -d`.
 
 Attic uses host networking so it shares the NAS's own name on your network (like
-`intersect.local`, which the NAS already announces) and can serve HTTPS for it. Once HTTPS
+`nas.local`, which the NAS already announces) and can serve HTTPS for it. Once HTTPS
 is set up, Attic also announces itself as a Bonjour service (`_attic._tcp`) pointing at
 that name, which is how the apps find it without an address. It answers only questions
 about Attic and shares UDP port 5353 with the NAS's own responder (avahi on DSM), on the
@@ -120,44 +126,8 @@ When it finishes, download `settings.json` from the last page and keep it with y
 backups. To run the wizard again later, use `attic setup reset` (see
 [Backups and the CLI](backups.md)).
 
-## 4. Upgrading
+## 4. Next steps
 
-`deploy/upgrade.sh` upgrades the running container in one step. It's plain `sh`, so it runs
-on Synology DSM as it is, and it asks `sudo` for root itself. From the `Server` folder on
-your Mac (use your NAS's name in place of `intersect`):
-
-```bash
-ssh intersect 'cat > /tmp/attic-upgrade.sh' < deploy/upgrade.sh && ssh -t intersect sudo sh /tmp/attic-upgrade.sh
-```
-
-The repository is private, so the NAS can't fetch the script from GitHub itself; this copies
-it over SSH first. Already on the NAS? `sudo sh attic-upgrade.sh` there does the same.
-
-What it does:
-
-1. Reads the running version from the health check and finds the newest release: the
-   version label of the `latest` image (it pulls that image to read it), or the newest
-   `v*` tag on GitHub when `GITHUB_TOKEN` is set. If they match, it stops there.
-2. Pulls the new image while Attic keeps running.
-3. Stops Attic and copies its `.attic` folder (index, version history and trash; not
-   uploads in progress) to `.attic/upgrade-backups/<time>-<from>-to-<to>`, plus the
-   `/system` folder if you mounted one. On Btrfs it clones the files, so this is quick.
-4. Recreates the container from `docker inspect` with the same name, environment, folders,
-   network, user, restart policy and labels, on the new version's image.
-5. Waits for the health check to report the new version. If it doesn't within three
-   minutes, it puts back the index from step 3 and the old container, and starts it. The
-   failed container is kept as `attic-failed-<version>` so you can read its log.
-
-| Option | Does |
-| --- | --- |
-| `0.1.3` | Installs this version instead of the newest |
-| `--dry-run` | Shows each step and the new container's settings; changes nothing |
-| `--name NAME` | Upgrades a container with another name than `attic` |
-| `--backup-dir DIR` | Puts the backup somewhere else, such as another volume |
-| `--timeout SECS` | Waits this long for the new version to be healthy |
-| `--force` | Reinstalls the same version, or installs an older one |
-| `--keep-images` | Leaves Attic's older images on the NAS; by default they're removed once the new version is healthy |
-
-The image on `ghcr.io` is private too: if the pull fails, sign the NAS in once with
-`sudo docker login ghcr.io` and a GitHub token that can read packages. Delete old backups
-once you're happy with an upgrade; the script prints the path.
+- Install the apps and sign in: [Apps](apps.md).
+- Reach Attic away from home: [Remote access](remote-access.md).
+- Keep it up to date: [Upgrade](upgrade.md).
