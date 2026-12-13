@@ -15,6 +15,8 @@ func routes(_ app: Application) throws {
     try app.register(collection: SignInWebController())
     try app.register(collection: SharePageController())
     try app.register(collection: AdminWebController())
+    try app.register(collection: AdminPeopleController())
+    try app.register(collection: JoinWebController())
     try app.register(collection: OAuthController())
     try app.register(collection: MCPController())
     try app.register(collection: SetupController())

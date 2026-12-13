@@ -233,7 +233,8 @@ struct WebTests {
                 #expect(res.status == .seeOther)
             })
             _ = try await TestClient.login(app, username: "riley", password: "a brand new password")
-            try await app.testing().test(.GET, "admin", headers: self.cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "admin/people/\(member.tokens.user.id)?saved=password", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.body.string.contains("password is set"))
                 #expect(res.body.string.contains("Set Password"))
             }
         }

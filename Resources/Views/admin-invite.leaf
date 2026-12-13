@@ -1,0 +1,55 @@
+#extend("shell"):
+#export("content"):
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><a href="/admin/people/#(personID)">#(personName)</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>#if(isReset):Sign-in link#else:Invite#endif</span></nav>
+<div class="invite-hero">
+  <span class="success-mark"><svg class="i"><use href="/icons.svg#check"/></svg></span>
+  #if(isNew):
+  <h1>#(personName) is added</h1>
+  <p class="lede">Send #(firstName) this invite. They open it in any browser, pick a password and they're in. No app needed.</p>
+  #elseif(isReset):
+  <h1>New sign-in link for #(firstName)</h1>
+  <p class="lede">They open it, choose a new password and they're signed in. Their files don't change. Any older link stops working.</p>
+  #else:
+  <h1>New invite for #(firstName)</h1>
+  <p class="lede">Any earlier invite link for #(firstName) stops working. Send them this one instead.</p>
+  #endif
+</div>
+
+<div class="invite-card">
+  <div class="invite-qr">
+    #if(qr):<img class="qr" src="#(qr)" alt="QR code for the invite link" width="184" height="184">#endif
+    <small>Scan with a phone camera</small>
+  </div>
+  <div class="invite-body">
+    <div class="invite-person"><span class="avatar-sm">#(initials)</span><div><strong>#(personName)</strong><small>@#(username)#if(email): · #(email)#endif</small></div></div>
+    <label class="field">Invite link
+      <span class="copy-field"><input type="text" value="#(joinURL)" readonly data-select-on-focus><button type="button" class="primary" data-copy="#(joinURL)"><svg class="i"><use href="/icons.svg#copy"/></svg>Copy Link</button></span>
+    </label>
+    <div class="invite-meta">
+      <span><svg class="i"><use href="/icons.svg#clock"/></svg>Works once, until #(expires)</span>
+      <span><svg class="i"><use href="/icons.svg#key"/></svg>Code <code class="code-chip">#(code)</code> <button type="button" class="small ghost" data-copy="#(code)">Copy</button></span>
+    </div>
+    <div class="invite-actions">
+      #if(mailto):<a class="button" href="#(mailto)"><svg class="i"><use href="/icons.svg#mail"/></svg>Email #(firstName)</a>#endif
+      <button type="button" class="button" data-copy="#(message)"><svg class="i"><use href="/icons.svg#copy"/></svg>Copy as Message</button>
+      <button type="button" class="button" data-share-invite data-title="#(serverName)" data-text="#(message)" hidden><svg class="i"><use href="/icons.svg#share"/></svg>Share…</button>
+    </div>
+  </div>
+</div>
+
+<section class="panel invite-help">
+  <h2>What #(firstName) sees</h2>
+  <ol class="steps">
+    <li><strong>Opens the link</strong><span>On a phone, tablet or computer. Any browser works.</span></li>
+    <li><strong>Checks their name and email</strong><span>And picks a password of at least 10 characters.</span></li>
+    <li><strong>Lands in their Attic</strong><span>Signed in on the web. They can add the Mac or iPhone app any time, and the link opens there too if they have it.</span></li>
+  </ol>
+  <p class="small muted">This page is the only place the code is shown. If you lose it, make a new one from #(firstName)'s page.</p>
+</section>
+
+<div class="form-actions plain">
+  <a class="button" href="/admin/people/#(personID)">View #(firstName)'s Account</a>
+  <span>#if(isNew):<a class="button" href="/admin/people/new"><svg class="i"><use href="/icons.svg#plus"/></svg>Add Another</a>#endif<a class="button primary" href="/admin">Done</a></span>
+</div>
+#endexport
+#endextend

@@ -118,6 +118,7 @@ const attic = (() => {
     const bar = panel.querySelector(".progress > span");
     const line = panel.querySelector(".line");
     const list = [...files];
+    const failed = [];
     for (const [i, file] of list.entries()) {
       title.textContent = `Uploading ${list.length - i} file${list.length - i === 1 ? "" : "s"}`;
       try {
@@ -126,8 +127,18 @@ const attic = (() => {
           line.textContent = `${file.name} · ${Math.round(fraction * 100)}%`;
         });
       } catch (error) {
-        alert(`${file.name}: ${error.message}`);
+        failed.push(`${file.name}: ${error.message}`);
       }
+    }
+    if (failed.length) {
+      // Keep the panel open with what went wrong; reload once they've read it.
+      title.textContent = failed.length === list.length ? "Upload failed" : `${list.length - failed.length} of ${list.length} uploaded`;
+      line.textContent = "";
+      await alertDialog({
+        title: failed.length === 1 ? "A file didn't upload" : `${failed.length} files didn't upload`,
+        message: failed.join("\n"),
+        confirmTitle: "OK",
+      });
     }
     location.reload();
   }
@@ -151,6 +162,128 @@ const attic = (() => {
     if (!copied) throw new Error("Couldn't copy. Select the text and copy it instead.");
   }
 
+  // ---------- In-app dialogs and toasts: no browser prompt(), confirm() or alert() ----------
+
+  function validName(value) {
+    if (!value.trim()) return "Enter a name.";
+    if (value.includes("/")) return "Names can't contain a slash.";
+    if (value === "." || value === "..") return "Choose another name.";
+    if (value.length > 255) return "That name is too long.";
+    return null;
+  }
+
+  /// A small sheet with a title, an optional message and buttons. Resolves with what
+  /// `build` hands to `finish`, or null when cancelled.
+  function sheet({ title, message, destructive, confirmTitle = "OK", cancelTitle = "Cancel", body, onConfirm, wide }) {
+    return new Promise((resolve) => {
+      let result = null;
+      const error = element("p", { class: "error", role: "alert", hidden: "" });
+      const confirmButton = element("button", { class: destructive ? "primary destructive" : "primary", type: "submit" }, confirmTitle);
+      const actions = element("div", { class: "dialog-actions" },
+        cancelTitle ? element("button", { type: "button", onclick: () => dialog.close() }, cancelTitle) : null,
+        confirmButton);
+      const form = element("form", { method: "dialog", class: "sheet-form" },
+        element("h2", {}, title),
+        message ? element("p", { class: "dialog-message" }, message) : null,
+        body || null, error, actions);
+      const dialog = element("dialog", { class: "app-dialog" + (wide ? " wide" : ""), "aria-label": title }, form);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!onConfirm) { result = true; dialog.close(); return; }
+        confirmButton.disabled = true;
+        error.hidden = true;
+        try {
+          const value = await onConfirm({ showError });
+          if (value === undefined) return; // stays open: showError was called
+          result = value;
+          dialog.close();
+        } catch (e) {
+          showError(e.message);
+        } finally {
+          confirmButton.disabled = false;
+        }
+      });
+      function showError(text) { error.textContent = text; error.hidden = false; }
+      dialog.addEventListener("close", () => { dialog.remove(); resolve(result); });
+      document.body.append(dialog);
+      dialog.showModal();
+      (dialog.querySelector("input") || confirmButton).focus();
+    });
+  }
+
+  function confirmDialog(options) { return sheet(options); }
+
+  function alertDialog({ title, message, confirmTitle = "OK" }) {
+    return sheet({ title, message, confirmTitle, cancelTitle: null });
+  }
+
+  /// One text field. `action(value)` runs before the sheet closes, so a server error
+  /// shows under the field instead of losing what they typed.
+  function askText({ title, message, label, value = "", confirmTitle, validate, action, selectStem, type = "text" }) {
+    const input = element("input", { type, value, autocomplete: "off", spellcheck: "false" });
+    const field = element("label", { class: "field" }, label, input);
+    const promise = sheet({
+      title, message, confirmTitle, body: field,
+      onConfirm: async ({ showError }) => {
+        const text = type === "password" ? input.value : input.value.trim();
+        const problem = validate ? validate(text) : null;
+        if (problem) { showError(problem); input.setAttribute("aria-invalid", "true"); input.focus(); return undefined; }
+        if (action) await action(text);
+        return text;
+      },
+    });
+    requestAnimationFrame(() => {
+      input.focus();
+      const dot = value.lastIndexOf(".");
+      if (selectStem && dot > 0) input.setSelectionRange(0, dot); else input.select();
+    });
+    return promise;
+  }
+
+  /// A password-protected link: choose the password, then copy the link right there.
+  async function privateLinkDialog(id, name) {
+    const password = element("input", { type: "password", autocomplete: "new-password", minlength: "6" });
+    const reveal = element("button", { type: "button", class: "ghost reveal", onclick: () => {
+      password.type = password.type === "password" ? "text" : "password";
+      reveal.textContent = password.type === "password" ? "Show" : "Hide";
+    } }, "Show");
+    const body = element("div", {},
+      element("label", { class: "field" }, "Password", element("span", { class: "password-wrap" }, password, reveal)),
+      element("p", { class: "hint" }, "At least 6 characters. Attic keeps only a hash, so send the password separately from the link."));
+    const link = await sheet({
+      title: `Private link to “${name}”`,
+      confirmTitle: "Create Link",
+      body,
+      onConfirm: async ({ showError }) => {
+        if (password.value.length < 6) { showError("Use at least 6 characters."); return undefined; }
+        return api("POST", `items/${id}/links`, { kind: "private", password: password.value, requireSignIn: false, allowDownload: true });
+      },
+    });
+    if (!link) return;
+    const url = element("input", { type: "text", value: link.url, readonly: "" });
+    const copyButton = element("button", { type: "button", class: "primary", onclick: async () => {
+      try { await copy(link.url); copyButton.textContent = "Copied"; } catch (e) { toast(e.message, "error"); }
+    } }, "Copy Link");
+    await sheet({
+      title: "Link ready",
+      message: "Anyone with the link and the password can open it. Manage it any time from Links.",
+      confirmTitle: "Done",
+      cancelTitle: null,
+      body: element("span", { class: "copy-field" }, url, copyButton),
+    });
+  }
+
+  /// A short message at the bottom of the window.
+  function toast(message, kind = "info") {
+    let stack = document.querySelector(".toasts");
+    if (!stack) { stack = element("div", { class: "toasts", role: "status", "aria-live": "polite" }); document.body.append(stack); }
+    const node = element("div", { class: `toast ${kind}` }, element("span", {}, message),
+      element("button", { type: "button", class: "ghost", "aria-label": "Dismiss", onclick: () => node.remove() }, "×"));
+    stack.append(node);
+    setTimeout(() => node.classList.add("leaving"), 5200);
+    setTimeout(() => node.remove(), 5600);
+  }
+
   function wireFolderPage() {
     const page = document.querySelector("[data-folder]");
     if (!page) return;
@@ -164,10 +297,15 @@ const attic = (() => {
       ["dragleave", "drop"].forEach((e) => document.addEventListener(e, (ev) => { ev.preventDefault(); zone.classList.remove("over"); }));
       document.addEventListener("drop", (ev) => { if (ev.dataTransfer.files.length) uploadFiles(ev.dataTransfer.files, folderID); });
     }
-    document.querySelector("[data-action=new-folder]")?.addEventListener("click", async () => {
-      const name = prompt("Folder name");
-      if (!name) return;
-      try { await api("POST", "items", { parentID: folderID, name }); location.reload(); } catch (e) { alert(e.message); }
+    document.querySelector("[data-action=new-folder]")?.addEventListener("click", () => {
+      askText({
+        title: "New Folder",
+        label: "Name",
+        value: "Untitled Folder",
+        confirmTitle: "Create",
+        validate: validName,
+        action: async (name) => { await api("POST", "items", { parentID: folderID, name }); },
+      }).then((name) => { if (name) location.reload(); });
     });
   }
 
@@ -241,7 +379,13 @@ const attic = (() => {
     }
 
     async function remove(member) {
-      if (!confirm(`Remove ${member.displayName}? The folder disappears from their Attic.`)) return;
+      const sure = await confirmDialog({
+        title: `Remove ${member.displayName}?`,
+        message: `“${name}” disappears from their Attic on every device. You can add them again later.`,
+        confirmTitle: "Remove",
+        destructive: true,
+      });
+      if (!sure) return;
       try {
         await api("DELETE", `spaces/${state.spaceID}/members/${member.userID}`);
         state = { ...state, members: state.members.filter((m) => m.userID !== member.userID) };
@@ -267,33 +411,41 @@ const attic = (() => {
       try {
         switch (button.dataset.itemAction) {
           case "rename": {
-            const next = prompt("Rename", name);
-            if (!next || next === name) return;
-            await api("PATCH", `items/${id}`, { name: next });
-            location.reload();
+            const next = await askText({
+              title: "Rename",
+              label: "Name",
+              value: name,
+              confirmTitle: "Rename",
+              selectStem: true,
+              validate: validName,
+              action: async (value) => { if (value !== name) await api("PATCH", `items/${id}`, { name: value }); },
+            });
+            if (next && next !== name) location.reload();
             break;
           }
-          case "delete":
-            if (!confirm(`Move “${name}” to the trash? You can restore it for 30 days.`)) return;
+          case "delete": {
+            const sure = await confirmDialog({
+              title: `Move “${name}” to the trash?`,
+              message: "You can restore it from Trash for 30 days. Anyone it's shared with loses it too.",
+              confirmTitle: "Move to Trash",
+              destructive: true,
+            });
+            if (!sure) return;
             await api("DELETE", `items/${id}`);
             // On a file's own page, go back to its folder; the file is in the trash now.
             if (document.querySelector(".viewer-page")) location.href = document.querySelector(".viewer-bar a[title=Close]").href;
             else location.reload();
             break;
+          }
           case "copy-link": {
             const link = await api("POST", `items/${id}/links`, { kind: "public", requireSignIn: false, allowDownload: true });
             await copy(link.url);
             button.textContent = "Link copied";
             break;
           }
-          case "private-link": {
-            const password = prompt("Password for this link (at least 6 characters). Attic keeps only a hash, so send it separately.");
-            if (!password) return;
-            const link = await api("POST", `items/${id}/links`, { kind: "private", password, requireSignIn: false, allowDownload: true });
-            await copy(link.url);
-            button.textContent = "Private link copied";
+          case "private-link":
+            await privateLinkDialog(id, name);
             break;
-          }
           case "share-with":
             await shareDialog(id, name);
             break;
@@ -302,7 +454,12 @@ const attic = (() => {
             location.reload();
             break;
           case "purge":
-            if (!confirm(`Delete “${name}” for good? This can't be undone.`)) return;
+            if (!await confirmDialog({
+              title: `Delete “${name}” for good?`,
+              message: "It's removed from the disk, with its older versions. This can't be undone.",
+              confirmTitle: "Delete Forever",
+              destructive: true,
+            })) return;
             await api("DELETE", `trash/${id}`);
             location.reload();
             break;
@@ -316,54 +473,190 @@ const attic = (() => {
             break;
         }
       } catch (error) {
-        alert(error.message);
+        toast(error.message, "error");
       }
     });
   }
 
+  // ---------- Admin › People pages ----------
+
+  function slugify(name) {
+    return name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, ".").replace(/^[._-]+|[._-]+$/g, "").replace(/\.{2,}/g, ".").slice(0, 32);
+  }
+
+  function strength(password) {
+    if (!password) return [0, "At least 10 characters"];
+    if (password.length < 10) return [1, `${10 - password.length} more character${10 - password.length === 1 ? "" : "s"}`];
+    let score = 2;
+    const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(password)).length;
+    if (password.length >= 14 || kinds >= 3) score = 3;
+    if (password.length >= 16 && kinds >= 2) score = 4;
+    return [score, ["", "Too short", "Okay", "Strong", "Very strong"][score]];
+  }
+
+  function suggestPassword() {
+    const words = ["amber", "attic", "birch", "cedar", "comet", "delta", "ember", "fable", "harbor", "indigo", "juniper", "lantern",
+      "maple", "meadow", "nimbus", "orbit", "pebble", "quartz", "river", "saffron", "summit", "thistle", "velvet", "willow"];
+    const pick = () => words[crypto.getRandomValues(new Uint32Array(1))[0] % words.length];
+    const n = crypto.getRandomValues(new Uint32Array(1))[0] % 90 + 10;
+    return `${pick()}-${pick()}-${pick()}-${n}`;
+  }
+
+  function wirePasswordFields(root) {
+    root.querySelectorAll("[data-reveal]").forEach((button) => button.addEventListener("click", () => {
+      const input = button.parentElement.querySelector("input");
+      input.type = input.type === "password" ? "text" : "password";
+      button.textContent = input.type === "password" ? "Show" : "Hide";
+      button.setAttribute("aria-label", input.type === "password" ? "Show password" : "Hide password");
+    }));
+    const field = root.querySelector("[data-strength]");
+    const meter = root.querySelector("[data-strength-meter]");
+    const confirmField = root.querySelector("[data-confirm]");
+    const update = () => {
+      if (!field || !meter) return;
+      const [level, label] = strength(field.value);
+      meter.dataset.level = level;
+      meter.querySelector("em").textContent = label;
+      if (confirmField?.value) confirmField.setCustomValidity(confirmField.value === field.value ? "" : "The passwords don't match.");
+    };
+    field?.addEventListener("input", update);
+    confirmField?.addEventListener("input", update);
+    root.querySelector("[data-generate-password]")?.addEventListener("click", () => {
+      const password = suggestPassword();
+      field.value = password;
+      if (confirmField) confirmField.value = password;
+      field.type = "text";
+      const reveal = field.parentElement.querySelector("[data-reveal]");
+      if (reveal) reveal.textContent = "Hide";
+      update();
+      copy(password).then(() => toast("Password suggested and copied. Keep it somewhere safe to pass along.")).catch(() => {});
+    });
+    update();
+  }
+
+  function wireNewPerson() {
+    const form = document.querySelector("[data-new-person]");
+    if (!form) return;
+    const name = form.querySelector("[data-name]");
+    const username = form.querySelector("[data-username]");
+    const hint = form.querySelector("[data-username-hint]");
+    const out = (key) => document.querySelector(`[data-summary-${key}]`);
+    let usernameTouched = username.value !== "";
+    username.dataset.serverInvalid = String(username.getAttribute("aria-invalid") === "true");
+    form.querySelectorAll("input[aria-invalid=true]").forEach((input) => input.addEventListener("input", () => {
+      input.removeAttribute("aria-invalid");
+      input.dataset.serverInvalid = "false";
+    }, { once: true }));
+    name.addEventListener("input", () => { if (!usernameTouched) username.value = slugify(name.value); refresh(); });
+    username.addEventListener("input", () => {
+      usernameTouched = username.value !== "";
+      const cleaned = username.value.toLowerCase().replace(/\s+/g, ".");
+      if (cleaned !== username.value) username.value = cleaned;
+      refresh();
+    });
+    form.addEventListener("input", refresh);
+    form.addEventListener("change", refresh);
+    wirePasswordFields(form);
+
+    function refresh() {
+      const n = name.value.trim();
+      const u = username.value.trim();
+      out("initials").textContent = n ? initials(n) : "?";
+      out("name").textContent = n || "New person";
+      out("username").textContent = "@" + (u || "username");
+      out("folder").textContent = u || "username";
+      const valid = /^[a-z0-9][a-z0-9._-]{1,31}$/.test(u);
+      // Keep the server's mark (a taken name) until they change the field.
+      if (u && !valid) username.setAttribute("aria-invalid", "true");
+      else if (username.dataset.serverInvalid !== "true") username.removeAttribute("aria-invalid");
+      hint.classList.toggle("bad", Boolean(u) && !valid);
+      const role = form.querySelector("input[name=role]:checked");
+      out("role-out").textContent = role?.dataset.summaryRole || "Member";
+      const mode = form.querySelector("input[name=quotaMode]:checked")?.value;
+      const gb = form.querySelector("[data-quota-gb]").value;
+      const defaultLabel = form.querySelector("input[name=quotaMode][value=default] + span em")?.textContent;
+      out("quota").textContent = mode === "none" ? "No limit" : mode === "custom" ? (gb ? `${gb} GB` : "—") : (defaultLabel || "Server default");
+      out("links").textContent = form.querySelector("input[name=canSharePublic]").checked ? "Allowed" : "Off";
+      const access = form.querySelector("input[name=access]:checked")?.value;
+      out("access").textContent = access === "password" ? "Password set now" : "Invite link";
+      const submit = form.querySelector("button[type=submit]");
+      submit.textContent = access === "password" ? submit.dataset.submitLabelPassword : submit.dataset.submitLabelInvite;
+      form.querySelectorAll("input[name=password], input[name=confirm]").forEach((i) => { i.required = access === "password"; });
+    }
+    refresh();
+  }
+
+  function wirePeopleList() {
+    const tools = document.querySelector("[data-people-filter]");
+    if (!tools) return;
+    const rows = [...document.querySelectorAll("table.people tbody tr")];
+    const text = tools.querySelector("[data-filter-text]");
+    const empty = document.querySelector("[data-filter-empty]");
+    let filter = "all";
+    const apply = () => {
+      const q = text.value.trim().toLowerCase();
+      let shown = 0;
+      for (const row of rows) {
+        const matchesFilter = filter === "all"
+          || (filter === "admins" && (row.dataset.role === "admin" || row.dataset.role === "owner"))
+          || row.dataset.status === filter;
+        const visible = matchesFilter && (!q || row.dataset.search.toLowerCase().includes(q));
+        row.hidden = !visible;
+        if (visible) shown++;
+      }
+      empty.hidden = shown > 0;
+    };
+    text.addEventListener("input", apply);
+    tools.querySelectorAll("[data-filter]").forEach((button) => button.addEventListener("click", () => {
+      filter = button.dataset.filter;
+      tools.querySelectorAll("[data-filter]").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      apply();
+    }));
+    // The whole row opens the person, not just their name.
+    document.querySelector("table.people").addEventListener("click", (event) => {
+      if (event.target.closest("a, button")) return;
+      const row = event.target.closest("tr[data-href]");
+      if (row) location.href = row.dataset.href;
+    });
+  }
+
   function wireAdmin() {
-    document.querySelector("[data-action=invite]")?.addEventListener("click", async () => {
-      const username = prompt("Username for the new person");
-      if (!username) return;
-      const displayName = prompt("Their name", username) || username;
-      try {
-        const created = await api("POST", "admin/users", { username, displayName, role: "member", canSharePublic: true });
-        prompt("Send them this invite. The code works once, for 14 days.", `${created.inviteURL}  (code ${created.inviteCode})`);
-        location.reload();
-      } catch (e) { alert(e.message); }
+    wirePeopleList();
+    wireNewPerson();
+    const join = document.querySelector("[data-join]");
+    if (join) wirePasswordFields(join);
+    const password = document.querySelector("form.settings input[name=password]");
+    if (password && !join) wirePasswordFields(password.form);
+    // Delete: the button wakes up once the username is typed exactly.
+    const del = document.querySelector("[data-confirm-delete]");
+    if (del) {
+      const input = del.querySelector("input[name=confirmUsername]");
+      const button = del.querySelector("[data-confirm-button]");
+      input.addEventListener("input", () => { button.disabled = input.value.trim().toLowerCase() !== del.dataset.confirmDelete; });
+    }
+    document.querySelectorAll("[data-select-on-focus]").forEach((i) => i.addEventListener("focus", () => i.select()));
+    const share = document.querySelector("[data-share-invite]");
+    if (share && navigator.share) {
+      share.hidden = false;
+      share.addEventListener("click", () => navigator.share({ title: share.dataset.title, text: share.dataset.text }).catch(() => {}));
+    }
+    // The account-off form asks first, in a sheet.
+    document.querySelectorAll("form[action$='/status']").forEach((form) => {
+      if (form.querySelector("input[name=status]").value !== "off") return;
+      form.addEventListener("submit", async (event) => {
+        if (form.dataset.confirmed) return;
+        event.preventDefault();
+        const name = document.querySelector(".person-id h1")?.childNodes[0]?.textContent.trim() || "this person";
+        if (await confirmDialog({
+          title: `Turn off ${name}'s account?`,
+          message: "Every device is signed out right away and they can't sign in. Their files, shares and links stay, and you can turn it back on any time.",
+          confirmTitle: "Turn Off",
+          destructive: true,
+        })) { form.dataset.confirmed = "1"; form.submit(); }
+      });
     });
-    document.addEventListener("click", async (event) => {
-      const button = event.target.closest("[data-user-action]");
-      if (!button) return;
-      const id = button.dataset.id;
-      try {
-        switch (button.dataset.userAction) {
-          case "quota": {
-            const gb = prompt("Quota in GB (empty for none)", button.dataset.quota || "");
-            if (gb === null) return;
-            const body = gb.trim() === "" ? { clearQuota: true } : { quotaBytes: Math.round(parseFloat(gb) * 1e9) };
-            await api("PATCH", `admin/users/${id}`, body);
-            break;
-          }
-          case "disable":
-            await api("PATCH", `admin/users/${id}`, { status: button.dataset.status === "disabled" ? "active" : "disabled" });
-            break;
-          case "set-password":
-            location.href = `/admin/users/${id}/password`;
-            return;
-          case "reset": {
-            const invite = await api("POST", `admin/users/${id}/invite`);
-            prompt("New one-time code. They open it in the app and choose a new password.", `${invite.inviteURL}  (code ${invite.inviteCode})`);
-            break;
-          }
-          case "delete":
-            if (!confirm("Delete this account? Their files are held for 30 days, then removed.")) return;
-            await api("DELETE", `admin/users/${id}`);
-            break;
-        }
-        location.reload();
-      } catch (e) { alert(e.message); }
-    });
+    if (new URLSearchParams(location.search).get("welcome")) toast("Welcome to Attic. Your space is ready.");
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -372,7 +665,7 @@ const attic = (() => {
     wireAdmin();
   });
 
-  return { api, upload, copy };
+  return { api, upload, copy, toast, confirmDialog, askText };
 })();
 
 // Copy buttons: <button data-copy="text">.

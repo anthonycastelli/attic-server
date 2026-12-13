@@ -180,6 +180,15 @@ struct Accounts {
         return try await self.issueTokens(for: user, deviceName: request.deviceName, platform: request.platform)
     }
 
+    /// The person an unexpired invite or sign-in code belongs to, for the web Join page.
+    func invitedUser(code: String) async throws -> UserRecord? {
+        let hash = RandomToken.hash(RandomToken.normalizedInvite(code))
+        guard let user = try await UserRecord.query(on: self.db).filter(\.$inviteCodeHash == hash).first(),
+              let expires = user.inviteExpiresAt, expires > Date()
+        else { return nil }
+        return user
+    }
+
     func redeemInvite(_ request: RedeemInviteRequest, ip: String) async throws -> TokenResponse {
         let limiter = self.app.signInLimiter
         try await limiter.check("ip:" + ip)

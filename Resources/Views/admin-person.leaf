@@ -1,0 +1,115 @@
+#extend("shell"):
+#export("content"):
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>#(person.name)</span></nav>
+<header class="person-head">
+  <span class="avatar-xl #(person.status)">#(person.initials)</span>
+  <div class="person-id">
+    <h1>#(person.name)#if(person.isMe): <span class="you">You</span>#endif</h1>
+    <p class="lede">@#(person.username)#if(person.email): · #(person.email)#endif</p>
+    <p class="badges"><span class="badge role-#(person.role)">#(person.roleLabel)</span>#if(person.statusLabel):<span class="badge status-#(person.status)">#(person.statusLabel)</span>#endif<span class="muted small">Joined #(joined)</span></p>
+  </div>
+  <div class="grow"></div>
+  <div class="head-actions">
+    #if(can.newCode):<form method="post" action="/admin/people/#(person.id)/code"><button type="submit"><svg class="i"><use href="/icons.svg#link"/></svg>#if(person.status == "invited"):New Invite Link#else:Send Sign-In Link#endif</button></form>#endif
+    #if(can.setPassword):<a class="button" href="/admin/users/#(person.id)/password"><svg class="i"><use href="/icons.svg#key"/></svg>Set Password</a>#endif
+  </div>
+</header>
+#if(notice):<p class="notice success" role="status"><svg class="i"><use href="/icons.svg#check"/></svg>#(notice)</p>#endif
+#if(inviteExpires):<p class="notice warn-note"><svg class="i"><use href="/icons.svg#clock"/></svg>#(person.name) hasn't joined yet. Their invite works until #(inviteExpires).</p>#endif
+
+<div class="stats compact">
+  <div class="stat"><div class="small muted">Storage</div><div class="value">#(storage.used)</div><div class="small muted">#if(storage.percent):#(storage.percent)% of #(storage.limit)#else:#(storage.limit)#endif</div>#if(storage.percent):<div class="quota-bar wide #(storage.level)"><span style="width:#(storage.percent)%"></span></div>#endif</div>
+  <div class="stat"><div class="small muted">Devices</div><div class="value">#(person.devices)</div><div class="small muted">Apps signed in</div></div>
+  <div class="stat"><div class="small muted">Last active</div><div class="value small-value">#(person.lastActive)</div><div class="small muted">Any device or browser</div></div>
+</div>
+
+<div class="detail-layout">
+<div class="detail-main">
+<form class="sheet" method="post" action="/admin/people/#(person.id)" novalidate>
+  #if(error):<p class="error" role="alert">#(error)</p>#endif
+  <fieldset #if(!can.edit):disabled#endif>
+  <section class="form-section">
+    <header><h2>Profile</h2></header>
+    <div class="fields">
+      <div class="pair">
+        <label class="field">Full name<input type="text" name="displayName" value="#(form.displayName)" maxlength="80" required #if(errorField == "displayName"):aria-invalid="true" autofocus#endif></label>
+        <label class="field">Username<input type="text" value="#(person.username)" disabled></label>
+      </div>
+      <label class="field"><span class="label-row">Email <span class="optional">Optional</span></span><input type="email" name="email" value="#(form.email)" #if(errorField == "email"):aria-invalid="true" autofocus#endif></label>
+    </div>
+  </section>
+  #if(can.changeRole):
+  <section class="form-section">
+    <header><h2>Role</h2></header>
+    <div class="choice-grid">
+      <label class="option"><input type="radio" name="role" value="member" #if(form.role != "admin"):checked#endif><span><strong>Member</strong><small>Their own files and shared folders.</small></span></label>
+      <label class="option"><input type="radio" name="role" value="admin" #if(form.role == "admin"):checked#endif><span><strong>Admin</strong><small>Also manages people, storage and settings.</small></span></label>
+    </div>
+  </section>
+  #endif
+  <section class="form-section">
+    <header><h2>Storage limit</h2></header>
+    <div class="choice">
+      <label class="option"><input type="radio" name="quotaMode" value="default" #if(form.quota.mode == "default"):checked#endif><span><strong>Server default</strong> #if(form.quota.defaultLabel):<em>#(form.quota.defaultLabel)</em>#endif</span></label>
+      <div class="choice"><label class="option"><input type="radio" name="quotaMode" value="custom" #if(form.quota.mode == "custom"):checked#endif><span><strong>A different limit</strong></span></label>
+      <div class="choice-fields">
+        <label class="field inline-unit">Limit<span class="suffixed"><input type="number" name="quotaGB" value="#(form.quota.gb)" min="0.1" step="any" inputmode="decimal" #if(errorField == "quotaGB"):aria-invalid="true" autofocus#endif><span>GB</span></span></label>
+      </div>
+      </div>
+      <label class="option"><input type="radio" name="quotaMode" value="none" #if(form.quota.mode == "none"):checked#endif><span><strong>No limit</strong></span></label>
+    </div>
+  </section>
+  <section class="form-section">
+    <header><h2>Sharing</h2></header>
+    <label class="toggle-row"><span><strong>Public share links</strong><small>#if(linksEnabled):Links anyone can open. Turning this off doesn't revoke links they already made.#else:Share links are off for the whole server right now.#endif</small></span><input type="checkbox" role="switch" name="canSharePublic" #if(form.canSharePublic):checked#endif></label>
+  </section>
+  </fieldset>
+  #if(can.edit):<div class="form-actions"><a class="button" href="/admin">Cancel</a><button class="primary" type="submit">Save Changes</button></div>#else:<p class="small muted">Only the owner can change the owner's account.</p>#endif
+</form>
+
+<section class="panel" id="devices">
+  <div class="panel-head"><h2>Devices and sessions</h2>#if(count(devices) > 1):#if(can.edit):#if(!can.isMe):<form method="post" action="/admin/people/#(person.id)/devices/sign-out"><button type="submit" class="small danger">Sign Out Everywhere</button></form>#endif#endif#endif</div>
+  #if(count(devices) == 0):<p class="muted">Not signed in anywhere.</p>#else:
+  <ul class="device-list">
+    #for(d in devices):
+    <li><span class="device-icon"><svg class="i"><use href="/icons.svg\##(d.icon)"/></svg></span><div><strong>#(d.name)</strong><small>#(d.kind) · Last seen #(d.lastSeen) · Added #(d.added)</small></div>
+      #if(can.edit):<form method="post" action="/admin/people/#(person.id)/devices/#(d.id)/sign-out"><button type="submit" class="small">Sign Out</button></form>#endif</li>
+    #endfor
+  </ul>
+  #endif
+</section>
+
+<section class="panel">
+  <h2>Recent activity</h2>
+  #if(count(activity) == 0):<p class="muted">Nothing yet.</p>#else:
+  <ul class="activity">
+    #for(a in activity):<li><span class="dot"></span><div><strong>#(a.what)</strong><small>#(a.when)#if(a.detail): · #(a.detail)#endif</small></div></li>#endfor
+  </ul>
+  #endif
+</section>
+</div>
+
+<aside class="detail-side">
+  <section class="panel">
+    <h2>Sign-in methods</h2>
+    <ul class="methods">
+      #for(m in methods):<li class="#if(m.on):on#endif"><span class="state"></span><div><strong>#(m.name)</strong><small>#(m.detail)</small></div></li>#endfor
+    </ul>
+  </section>
+  #if(can.turnOff):
+  <section class="panel danger-zone">
+    <h2>Account</h2>
+    #if(person.status == "disabled"):
+    <p class="small muted">#(person.name) can't sign in or sync. Their files are kept.</p>
+    <form method="post" action="/admin/people/#(person.id)/status"><input type="hidden" name="status" value="on"><button type="submit" class="full"><svg class="i"><use href="/icons.svg#power"/></svg>Turn Account On</button></form>
+    #else:
+    <p class="small muted">Turning off signs out every device at once and blocks sign-in. Files, shares and links stay.</p>
+    <form method="post" action="/admin/people/#(person.id)/status"><input type="hidden" name="status" value="off"><button type="submit" class="full"><svg class="i"><use href="/icons.svg#power"/></svg>Turn Account Off</button></form>
+    #endif
+    #if(can.delete):<a class="button danger full" href="/admin/people/#(person.id)/delete"><svg class="i"><use href="/icons.svg#trash"/></svg>Delete Account…</a>#endif
+  </section>
+  #endif
+</aside>
+</div>
+#endexport
+#endextend

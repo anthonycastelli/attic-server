@@ -1,0 +1,28 @@
+#extend("base"):
+#export("body"):
+<main class="center join">
+  <form class="card join-card" method="post" action="/join/#(code)" data-join novalidate>
+    <div class="brand">#extend("mark")#(serverName)</div>
+    #if(isReset):
+    <h1>Choose a New Password</h1>
+    <p class="lede">For <strong>#(username)</strong> on #(serverName). Your files and folders stay just as they are.</p>
+    #else:
+    <h1>Welcome to #(serverName)</h1>
+    <p class="lede">You've been invited to your own space on this Attic. Check your details and pick a password to get started.</p>
+    #endif
+    #if(error):<p class="error" role="alert">#(error)</p>#endif
+    <div class="join-user"><span class="avatar-lg">#(initials)</span><div><div class="small muted">Username</div><strong>#(username)</strong></div></div>
+    <label class="field">Your name<input type="text" name="displayName" value="#(displayName)" autocomplete="name" required maxlength="80" #if(errorField == "displayName"):aria-invalid="true" autofocus#endif></label>
+    <label class="field"><span class="label-row">Email <span class="optional">Optional</span></span><input type="email" name="email" value="#(email)" autocomplete="email" placeholder="you@example.com" #if(errorField == "email"):aria-invalid="true" autofocus#endif></label>
+    <p class="hint">Only the people who run this Attic see it.</p>
+    <label class="field">Password
+      <span class="password-wrap"><input type="password" name="password" autocomplete="new-password" minlength="10" required data-strength #if(errorField == "password"):aria-invalid="true"#endif #if(!error):autofocus#endif><button type="button" class="ghost reveal" data-reveal aria-label="Show password">Show</button></span>
+    </label>
+    <div class="strength" data-strength-meter aria-live="polite"><span></span><span></span><span></span><span></span><em>At least 10 characters</em></div>
+    <label class="field">Confirm password<input type="password" name="confirm" autocomplete="new-password" minlength="10" required data-confirm #if(errorField == "confirm"):aria-invalid="true" autofocus#endif></label>
+    <button class="primary" type="submit">#if(isReset):Save Password and Sign In#else:Create My Account#endif</button>
+    <p class="card-foot">Have the Attic app? <a class="link" href="#(appURL)">Open this invite in the app</a> instead.<br>This link works once, until #(expires).</p>
+  </form>
+</main>
+#endexport
+#endextend

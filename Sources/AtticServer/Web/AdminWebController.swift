@@ -72,70 +72,10 @@ struct AdminWebController: RouteCollection {
         return try await (context, req.accounts.userDTO(context.user), settings)
     }
 
+    /// Admin › People has its own page; see `AdminPeopleController`.
     @Sendable
     func people(req: Request) async throws -> View {
-        let (context, me, settings) = try await self.requireAdmin(req)
-        let users = try await UserRecord.query(on: req.db).sort(\.$usedBytes, .descending).all()
-        let devices = try await DeviceRecord.query(on: req.db).filter(\.$revokedAt == nil).all()
-        let links = try await ShareLinkRecord.query(on: req.db).filter(\.$revokedAt == nil).all().filter { $0.isActive() }
-        let report = try await req.store.storageReport()
-        let weekAhead = Date().addingTimeInterval(7 * 86400)
-
-        var notice = req.query[String.self, at: "passwordSet"].map { "\($0)'s password is set. Let them know the new one." }
-        var rows: [WebController.ListRow] = []
-        for user in users {
-            let dto = try await req.accounts.userDTO(user)
-            let id = try user.requireID()
-            if notice == nil, dto.quotaLevel != .normal, let quota = dto.quotaBytes, let fraction = dto.quotaFraction {
-                notice = "\(dto.displayName) is at \(Int(fraction * 100))% of a \(Web.size(quota)) quota."
-            }
-            let deviceCount = devices.filter { $0.$user.id == id && $0.platform != .web }.count
-            var actions = [
-                WebController.ListAction(kind: "user", name: "quota", title: "Quota", id: id, label: dto.username,
-                                         extra: dto.quotaBytes.map { String(format: "%.0f", Double($0) / 1e9) }),
-            ]
-            if id != context.userID, user.role == .member || context.user.role == .owner {
-                actions.append(WebController.ListAction(kind: "user", name: "set-password", title: "Set Password", id: id, label: dto.username))
-            }
-            if user.role != .owner {
-                actions.append(WebController.ListAction(kind: "user", name: "reset", title: dto.status == .invited ? "New Invite" : "Sign-In Code", id: id, label: dto.username))
-                actions.append(WebController.ListAction(kind: "user", name: "disable", title: dto.status == .disabled ? "Turn On" : "Turn Off",
-                                                        id: id, label: dto.username, extra: dto.status.rawValue))
-                if id != context.userID {
-                    actions.append(WebController.ListAction(kind: "user", name: "delete", title: "Delete", id: id, label: dto.username, style: "danger"))
-                }
-            }
-            rows.append(WebController.ListRow(
-                cells: [
-                    "\(dto.displayName) (\(dto.username))",
-                    dto.status == .active ? dto.role.rawValue.capitalized : "\(dto.role.rawValue.capitalized) · \(dto.status.rawValue)",
-                    dto.quotaBytes.map { "\(Web.size(dto.usedBytes)) of \(Web.size($0))" } ?? Web.size(dto.usedBytes),
-                    "\(deviceCount)",
-                    dto.lastSeenAt.map { Web.date($0, timeZone: settings.timeZone) } ?? "Never",
-                ],
-                actions: actions,
-                meter: .quota(used: dto.usedBytes, of: dto.quotaBytes, column: 2),
-            ))
-        }
-        let total = max(report.volumeTotalBytes, 1)
-        return try await req.view.render("admin", Context(
-            title: "People – Attic admin",
-            tab: "people",
-            user: Web.shellUser(me),
-            heading: "People",
-            lede: "Accounts, quotas and devices for everyone on this server.",
-            stats: [
-                Stat(label: "Storage used", value: String(format: "%.1f%%", Double(report.atticUsedBytes) / Double(total) * 100),
-                     detail: "\(Web.size(report.atticUsedBytes)) of \(Web.size(report.volumeTotalBytes))"),
-                Stat(label: "Active share links", value: "\(links.count)",
-                     detail: "\(links.filter { ($0.expiresAt ?? .distantFuture) < weekAhead }.count) expire this week"),
-                Stat(label: "Devices syncing", value: "\(devices.filter { $0.platform == .macOS || $0.platform == .iOS }.count)", detail: "Signed in"),
-            ],
-            notice: notice,
-            columns: ["Name", "Role", "Storage", "Devices", "Last active"],
-            rows: rows,
-            empty: "No one yet.",
-        ))
+        try await AdminPeopleController().peoplePage(req: req)
     }
 
     @Sendable
@@ -338,8 +278,7 @@ struct AdminWebController: RouteCollection {
             guard form.password == form.confirm else { throw AtticError(.badRequest, "The two passwords don't match.") }
             try await req.accounts.setPassword(of: person, to: form.password, signOutDevices: form.signOutDevices == "on",
                                                by: context.user, ip: req.clientIP)
-            let name = person.displayName.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-            return req.redirect(to: "/admin?passwordSet=\(name)")
+            return req.redirect(to: "/admin/people/\(id)?saved=password")
         } catch let error as AtticError {
             return try await req.view.render("admin-password", self.passwordContext(req, error: error.reason))
                 .encodeResponse(status: .badRequest, for: req)
