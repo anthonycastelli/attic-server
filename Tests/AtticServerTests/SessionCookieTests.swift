@@ -15,9 +15,33 @@ import VaporTesting
         try await app.testing().test(.POST, "login", headers: headers, beforeRequest: { req in
             try req.content.encode(form, as: .urlEncodedForm)
         }, afterResponse: { res in
-            cookie = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]
+            let secure = headers.first(name: "X-Forwarded-Proto") == "https"
+            cookie = res.headers.setCookie?[secure ? AuthenticateMiddleware.secureSessionCookie : AuthenticateMiddleware.sessionCookie]
         })
         return cookie
+    }
+
+    /// Cookies are shared by every port of a host, and a browser won't let a plain-HTTP page
+    /// replace a Secure cookie. Using the HTTPS address once must not lock out the HTTP one.
+    @Test func httpAndHTTPSSessionsUseTheirOwnCookies() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            let plain = try #require(try await self.signIn(app))
+            #expect(!plain.isSecure)
+            var https = HTTPHeaders()
+            https.add(name: "X-Forwarded-Proto", value: "https")
+            let secure = try #require(try await self.signIn(app, headers: https))
+            #expect(secure.isSecure)
+            #expect(AuthenticateMiddleware.secureSessionCookie.hasPrefix("__Secure-"))
+            #expect(AuthenticateMiddleware.sessionCookie != AuthenticateMiddleware.legacySessionCookie)
+            // Each works on its own scheme, and the HTTPS one isn't read over HTTP.
+            var onHTTPS = https
+            onHTTPS.add(name: .cookie, value: "\(AuthenticateMiddleware.secureSessionCookie)=\(secure.string)")
+            try await app.testing().test(.GET, "browse", headers: onHTTPS) { res in #expect(res.status == .ok) }
+            var both = HTTPHeaders()
+            both.add(name: .cookie, value: "\(AuthenticateMiddleware.legacySessionCookie)=stale; \(AuthenticateMiddleware.sessionCookie)=\(plain.string)")
+            try await app.testing().test(.GET, "browse", headers: both) { res in #expect(res.status == .ok) }
+        }
     }
 
     @Test func plainHTTPKeepsTheCookieUsable() async throws {

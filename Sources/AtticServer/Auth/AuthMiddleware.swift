@@ -48,19 +48,30 @@ extension Request {
 /// Accepts a bearer access token (the apps and MCP clients) or the web session cookie.
 /// Doesn't refuse anything itself: routes call `requireAuth`.
 struct AuthenticateMiddleware: AsyncMiddleware {
-    static let sessionCookie = "attic_session"
+    /// The session cookie's name on plain HTTP. Not "attic_session": that name may still be
+    /// held by a Secure cookie from the HTTPS address on the same host (cookies don't keep
+    /// ports apart), and a browser won't let a plain-HTTP page replace a Secure cookie.
+    static let sessionCookie = "attic_web_session"
+    /// Its name on HTTPS. The prefix makes browsers insist on Secure, so the two never meet.
+    static let secureSessionCookie = "__Secure-attic_session"
+    /// The name from before the two were kept apart, cleared on sign-out.
+    static let legacySessionCookie = "attic_session"
+
+    static func sessionCookie(for request: Request) -> String {
+        Web.isHTTPS(request) ? self.secureSessionCookie : self.sessionCookie
+    }
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         if let bearer = request.headers.bearerAuthorization {
             request.authContext = try await self.context(fromAccessToken: bearer.token, request: request)
-        } else if let cookie = request.cookies[Self.sessionCookie]?.string, Self.allowsCookie(request) {
+        } else if let cookie = request.cookies[Self.sessionCookie(for: request)]?.string, Self.allowsCookie(request) {
             let session = WebController.session(fromCookie: cookie)
             request.authContext = try await self.context(fromSession: session.token, request: request)
             let response = try await next.respond(to: request)
             // Start a remembered session's lifetime over on each page visit, unless the page
             // just signed in or out (and set the cookie itself).
             if session.remember, request.authContext != nil, request.method == .GET, !request.url.path.hasPrefix("/api/"),
-               response.cookies[Self.sessionCookie] == nil {
+               response.cookies[Self.sessionCookie(for: request)] == nil {
                 WebController.setSession(token: session.token, remember: true, on: response, req: request)
             }
             return response

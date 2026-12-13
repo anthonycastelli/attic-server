@@ -78,7 +78,7 @@ struct WebController: RouteCollection {
     static let sessionLifetime: TimeInterval = 180 * 86400
 
     static func setSession(token: String, remember: Bool, on response: Response, req: Request) {
-        response.cookies[AuthenticateMiddleware.sessionCookie] = HTTPCookies.Value(
+        response.cookies[AuthenticateMiddleware.sessionCookie(for: req)] = HTTPCookies.Value(
             string: remember ? token : self.sessionOnlyPrefix + token,
             expires: remember ? Date().addingTimeInterval(self.sessionLifetime) : nil,
             maxAge: remember ? Int(self.sessionLifetime) : nil,
@@ -98,13 +98,19 @@ struct WebController: RouteCollection {
     }
 
     /// Holds a sign-in waiting for its code, between the sign-in page and the code page.
-    static let pendingCookie = "attic_pending"
+    static let pendingCookie = "attic_code"
+    static let securePendingCookie = "__Secure-attic_code"
+
+    /// Kept apart by scheme like the session cookie, for the same reason.
+    static func pendingCookie(for req: Request) -> String {
+        Web.isHTTPS(req) ? self.securePendingCookie : self.pendingCookie
+    }
 
     /// Sends the browser to the code page, a page of its own so password managers fill
     /// the one-time code there.
     static func askForCode(_ pending: String, req: Request) -> Response {
         let response = req.redirect(to: "/login/code")
-        response.cookies[Self.pendingCookie] = HTTPCookies.Value(
+        response.cookies[Self.pendingCookie(for: req)] = HTTPCookies.Value(
             string: pending, maxAge: Int(SignInTickets.codeLifetime), path: "/login",
             isSecure: Web.isHTTPS(req), isHTTPOnly: true, sameSite: .lax,
         )
@@ -191,8 +197,8 @@ struct WebController: RouteCollection {
 
     @Sendable
     func codePage(req: Request) async throws -> Response {
-        if let response = await Self.alreadyFinished(req.cookies[Self.pendingCookie]?.string, req: req) { return response }
-        guard let pending = req.cookies[Self.pendingCookie]?.string,
+        if let response = await Self.alreadyFinished(req.cookies[Self.pendingCookie(for: req)]?.string, req: req) { return response }
+        guard let pending = req.cookies[Self.pendingCookie(for: req)]?.string,
               await req.application.signInTickets.isPending(pending)
         else { return Self.uncached(req.redirect(to: req.authContext == nil ? "/login" : "/browse")) }
         let settings = try await req.settings.current()
@@ -204,8 +210,8 @@ struct WebController: RouteCollection {
     func submitCode(req: Request) async throws -> Response {
         let form = try req.content.decode(CodeForm.self)
         let settings = try await req.settings.current()
-        if let response = await Self.alreadyFinished(req.cookies[Self.pendingCookie]?.string, req: req) { return response }
-        guard let pending = req.cookies[Self.pendingCookie]?.string,
+        if let response = await Self.alreadyFinished(req.cookies[Self.pendingCookie(for: req)]?.string, req: req) { return response }
+        guard let pending = req.cookies[Self.pendingCookie(for: req)]?.string,
               let entry = await req.application.signInTickets.pendingTwoFactor(pending)
         else {
             return try await Self.uncached(req.view.render("login", LoginContext(
@@ -255,7 +261,10 @@ struct WebController: RouteCollection {
             try await device.update(on: req.db)
         }
         let response = req.redirect(to: "/login")
-        response.cookies[AuthenticateMiddleware.sessionCookie] = HTTPCookies.Value(string: "", expires: Date(timeIntervalSince1970: 0), maxAge: 0, path: "/")
+        for name in [AuthenticateMiddleware.sessionCookie(for: req), AuthenticateMiddleware.legacySessionCookie] {
+            response.cookies[name] = HTTPCookies.Value(string: "", expires: Date(timeIntervalSince1970: 0), maxAge: 0, path: "/",
+                                                       isSecure: Web.isHTTPS(req))
+        }
         return response
     }
 
