@@ -54,13 +54,14 @@ struct AuthenticateMiddleware: AsyncMiddleware {
         if let bearer = request.headers.bearerAuthorization {
             request.authContext = try await self.context(fromAccessToken: bearer.token, request: request)
         } else if let cookie = request.cookies[Self.sessionCookie]?.string, Self.allowsCookie(request) {
-            request.authContext = try await self.context(fromSession: cookie, request: request)
+            let session = WebController.session(fromCookie: cookie)
+            request.authContext = try await self.context(fromSession: session.token, request: request)
             let response = try await next.respond(to: request)
-            // Start the session's lifetime over on each page visit, unless the page just
-            // signed in or out (and set the cookie itself).
-            if request.authContext != nil, request.method == .GET, !request.url.path.hasPrefix("/api/"),
+            // Start a remembered session's lifetime over on each page visit, unless the page
+            // just signed in or out (and set the cookie itself).
+            if session.remember, request.authContext != nil, request.method == .GET, !request.url.path.hasPrefix("/api/"),
                response.cookies[Self.sessionCookie] == nil {
-                WebController.setSession(token: cookie, on: response, req: request)
+                WebController.setSession(token: session.token, remember: true, on: response, req: request)
             }
             return response
         }

@@ -1,4 +1,5 @@
 @testable import AtticServer
+import Fluent
 import Foundation
 import Testing
 import Vapor
@@ -7,10 +8,12 @@ import VaporTesting
 @Suite struct SessionCookieTests {
     let web = WebTests()
 
-    func signIn(_ app: Application, headers: HTTPHeaders = [:]) async throws -> HTTPCookies.Value? {
+    func signIn(_ app: Application, headers: HTTPHeaders = [:], remember: Bool = true) async throws -> HTTPCookies.Value? {
         var cookie: HTTPCookies.Value?
+        var form = ["username": "anthony", "password": "correct horse battery", "next": "/browse"]
+        if remember { form["remember"] = "on" }
         try await app.testing().test(.POST, "login", headers: headers, beforeRequest: { req in
-            try req.content.encode(["username": "anthony", "password": "correct horse battery", "next": "/browse"], as: .urlEncodedForm)
+            try req.content.encode(form, as: .urlEncodedForm)
         }, afterResponse: { res in
             cookie = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]
         })
@@ -51,6 +54,81 @@ import VaporTesting
             // Signing out still clears it.
             try await app.testing().test(.POST, "logout", headers: self.web.cookieHeaders(cookie)) { res in
                 #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string == "")
+            }
+        }
+    }
+
+    @Test func withoutRememberMeTheCookieEndsWithTheBrowser() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            let cookie = try #require(try await self.signIn(app, remember: false))
+            #expect(cookie.maxAge == nil)
+            #expect(cookie.expires == nil)
+            // It still signs pages in, and a visit doesn't turn it into a lasting one.
+            try await app.testing().test(.GET, "browse", headers: self.web.cookieHeaders(cookie.string)) { res in
+                #expect(res.status == .ok)
+                #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie] == nil)
+            }
+        }
+    }
+
+    @Test func signedInTheSignInPageMovesOn() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            let cookie = try await self.web.signIn(app)
+            // Back to the sign-in page after signing in goes where it was headed.
+            try await app.testing().test(.GET, "login?next=/links", headers: self.web.cookieHeaders(cookie)) { res in
+                #expect(res.headers.first(name: .location) == "/links")
+                #expect(res.headers.first(name: .cacheControl) == "no-store")
+            }
+            try await app.testing().test(.GET, "login") { res in
+                #expect(res.status == .ok)
+                #expect(res.headers.first(name: .cacheControl) == "no-store")
+            }
+        }
+    }
+
+    @Test func twoFactorCodeHasItsOwnPage() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            let secret = TOTP.makeSecret()
+            let owner = try #require(try await UserRecord.query(on: app.db).filter(\.$username == "anthony").first())
+            owner.totpSecret = try app.identity.seal(secret)
+            try await owner.update(on: app.db)
+
+            var pending = ""
+            try await app.testing().test(.POST, "login", beforeRequest: { req in
+                try req.content.encode(["username": "anthony", "password": "correct horse battery", "next": "/links"], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.headers.first(name: .location) == "/login/code")
+                #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie] == nil)
+                pending = res.headers.setCookie?[WebController.pendingCookie]?.string ?? ""
+            })
+            #expect(!pending.isEmpty)
+            var headers = HTTPHeaders()
+            headers.add(name: .cookie, value: "\(WebController.pendingCookie)=\(pending)")
+            try await app.testing().test(.GET, "login/code", headers: headers) { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("autocomplete=\"one-time-code\""))
+                #expect(!res.body.string.contains("type=\"password\""))
+            }
+            try await app.testing().test(.POST, "login/code", headers: headers, beforeRequest: { req in
+                try req.content.encode(["code": "000000"], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.status == .unauthorized)
+            })
+            try await app.testing().test(.POST, "login/code", headers: headers, beforeRequest: { req in
+                try req.content.encode(["code": TOTP.code(secret: secret) ?? ""], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.headers.first(name: .location) == "/links")
+                let session = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]
+                // Remember me was left off.
+                #expect(session?.string.hasPrefix(WebController.sessionOnlyPrefix) == true)
+                #expect(session?.maxAge == nil)
+            })
+            // The code is used up.
+            try await app.testing().test(.GET, "login/code", headers: headers) { res in
+                #expect(res.headers.first(name: .location) == "/login")
             }
         }
     }

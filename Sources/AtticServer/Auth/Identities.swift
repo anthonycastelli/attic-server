@@ -224,9 +224,19 @@ actor SignInTickets {
     }
 
     /// A web sign-in waiting for its two-factor code.
+    /// A sign-in that passed its first step and waits for the authenticator code.
     struct PendingTwoFactor: Sendable {
-        var identityID: UUID
+        enum Who: Sendable {
+            /// Signed in with Google or Apple.
+            case identity(UUID)
+            /// The password was right.
+            case password(userID: UUID)
+        }
+
+        var who: Who
         var next: String
+        /// Remember me: the session cookie outlives the browser.
+        var remember: Bool
         var attempts = 0
         var expires: Date
     }
@@ -287,12 +297,18 @@ actor SignInTickets {
         self.appCodes[code] = nil
     }
 
-    func holdForTwoFactor(identityID: UUID, next: String) -> String {
+    func holdForTwoFactor(_ who: PendingTwoFactor.Who, next: String, remember: Bool) -> String {
         self.sweep()
         let token = RandomToken.make()
-        self.pending[token] = PendingTwoFactor(identityID: identityID, next: next,
+        self.pending[token] = PendingTwoFactor(who: who, next: next, remember: remember,
                                                expires: Date().addingTimeInterval(Self.codeLifetime))
         return token
+    }
+
+    /// Whether a code is still awaited, without counting an attempt.
+    func isPending(_ token: String) -> Bool {
+        self.sweep()
+        return self.pending[token] != nil
     }
 
     func pendingTwoFactor(_ token: String) -> PendingTwoFactor? {
@@ -365,6 +381,20 @@ extension Accounts {
         try await record.update(on: self.db)
         await self.audit(user: user, action: "sign_in_\(record.provider.rawValue)",
                          detail: "\(platform.rawValue): \(deviceName)", ip: ip)
+        return try await self.issueTokens(for: user, deviceName: deviceName, platform: platform)
+    }
+
+    /// Finishes a password sign-in that stopped for the authenticator code. The password was
+    /// checked a moment ago, when the code was asked for.
+    func finishPasswordSignIn(userID: UUID, code: String, deviceName: String, platform: DevicePlatform, ip: String) async throws -> TokenResponse {
+        guard let user = try await UserRecord.find(userID, on: self.db) else { throw AtticError.unauthenticated }
+        guard user.status == .active else {
+            throw AtticError(.forbidden, "This account is turned off. Ask the person who runs your Attic.")
+        }
+        let key = "user:" + user.username
+        try await self.checkTwoFactor(user, code: code, limiterKey: key)
+        await self.app.signInLimiter.reset(key)
+        await self.audit(user: user, action: "sign_in", detail: "\(platform.rawValue): \(deviceName)", ip: ip)
         return try await self.issueTokens(for: user, deviceName: deviceName, platform: platform)
     }
 

@@ -9,7 +9,7 @@ struct WebTests {
     func signIn(_ app: Application, password: String = "correct horse battery") async throws -> String {
         var cookie = ""
         try await app.testing().test(.POST, "login", beforeRequest: { req in
-            try req.content.encode(["username": "anthony", "password": password, "next": "/browse"], as: .urlEncodedForm)
+            try req.content.encode(["username": "anthony", "password": password, "next": "/browse", "remember": "on"], as: .urlEncodedForm)
         }, afterResponse: { res in
             #expect(res.status == .seeOther)
             #expect(res.headers.first(name: .location) == "/browse")

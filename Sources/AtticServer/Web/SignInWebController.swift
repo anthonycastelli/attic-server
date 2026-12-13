@@ -16,7 +16,6 @@ struct SignInWebController: RouteCollection {
         auth.get("apple", "start") { req in try await self.start(req: req, provider: .apple) }
         auth.get("google", "callback", use: self.googleCallback)
         auth.post("apple", "callback", use: self.appleCallback)
-        auth.post("two-factor", use: self.twoFactor)
 
         routes.get("account", use: self.account)
         routes.post("account", "short-links", use: self.saveShortLinkChoice)
@@ -218,18 +217,15 @@ struct SignInWebController: RouteCollection {
     }
 
     func signInToWeb(_ req: Request, record: IdentityRecord, code: String?, next: String) async throws -> Response {
-        let agent = req.headers.first(name: .userAgent).map(WebController.browserName) ?? "Web browser"
         do {
-            let tokens = try await req.accounts.signIn(identity: record, totpCode: code, deviceName: agent, platform: .web, ip: req.clientIP)
+            let tokens = try await req.accounts.signIn(identity: record, totpCode: code, deviceName: WebController.deviceName(req),
+                                                       platform: .web, ip: req.clientIP)
             let response = req.redirect(to: next)
-            WebController.setSession(tokens, on: response, req: req)
+            WebController.setSession(tokens, remember: true, on: response, req: req)
             return response
         } catch let error as AtticError where error.code == .twoFactorRequired {
-            let pending = await req.application.signInTickets.holdForTwoFactor(identityID: try record.requireID(), next: next)
-            let settings = try await req.settings.current()
-            return try await req.view.render("login", WebController.LoginContext(
-                serverName: settings.name, next: next, username: "", needsCode: true, settings: settings, pending: pending,
-            )).encodeResponse(for: req)
+            let pending = await req.application.signInTickets.holdForTwoFactor(.identity(try record.requireID()), next: next, remember: true)
+            return WebController.askForCode(pending, req: req)
         }
     }
 
@@ -260,36 +256,8 @@ struct SignInWebController: RouteCollection {
     func loginPage(_ req: Request, next: String, error: String?) async throws -> Response {
         let settings = try await req.settings.current()
         return try await req.view.render("login", WebController.LoginContext(
-            serverName: settings.name, next: next, username: "", error: error, needsCode: false, settings: settings,
+            serverName: settings.name, next: next, username: "", error: error, settings: settings,
         )).encodeResponse(status: error == nil ? .ok : .unauthorized, for: req)
-    }
-
-    // MARK: Two-factor after Google or Apple
-
-    struct TwoFactorForm: Content {
-        var pending: String
-        var code: String
-    }
-
-    @Sendable
-    func twoFactor(req: Request) async throws -> Response {
-        let form = try req.content.decode(TwoFactorForm.self)
-        guard let entry = await req.application.signInTickets.pendingTwoFactor(form.pending),
-              let record = try await IdentityRecord.query(on: req.db).filter(\.$id == entry.identityID).with(\.$user).first()
-        else {
-            return try await self.loginPage(req, next: "/browse", error: "That sign-in has expired. Try again.")
-        }
-        do {
-            let response = try await self.signInToWeb(req, record: record, code: form.code, next: entry.next)
-            if response.status == .seeOther { await req.application.signInTickets.consumePending(form.pending) }
-            return response
-        } catch let error as AtticError {
-            let settings = try await req.settings.current()
-            return try await req.view.render("login", WebController.LoginContext(
-                serverName: settings.name, next: entry.next, username: "", error: error.reason, needsCode: true,
-                settings: settings, pending: form.pending,
-            )).encodeResponse(status: .unauthorized, for: req)
-        }
     }
 
     // MARK: Account
