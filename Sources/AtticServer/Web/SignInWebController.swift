@@ -19,6 +19,7 @@ struct SignInWebController: RouteCollection {
 
         routes.get("account", use: self.account)
         routes.post("account", "short-links", use: self.saveShortLinkChoice)
+        routes.post("account", "link-expiry", use: self.saveLinkExpiry)
         routes.post("account", "identities", ":identityID", "remove", use: self.removeIdentity)
 
         routes.get("server", "sign-in", use: self.adminPage)
@@ -281,6 +282,8 @@ struct SignInWebController: RouteCollection {
         var canConnectGoogle: Bool
         var setUpHint: Bool
         var shortLinks: [ShortLinkOption]
+        var linkExpiry: [LinkExpiryOption]
+        var linkExpiryLimit: Int
         var notice: String?
         var error: String?
     }
@@ -290,6 +293,26 @@ struct SignInWebController: RouteCollection {
         var title: String
         var example: String
         var selected: Bool
+    }
+
+    struct LinkExpiryOption: Encodable {
+        var value: Int
+        var title: String
+        var selected: Bool
+        /// Longer than the admin allows.
+        var disabled: Bool
+    }
+
+    /// 30, 60 or 90 days, or never: the same choice as Settings › Account in the apps.
+    static func linkExpiryOptions(_ preferences: LinkPreferencesDTO) -> [LinkExpiryOption] {
+        LinkPreferencesDTO.choices.map { days in
+            LinkExpiryOption(
+                value: days,
+                title: days == 0 ? "Never" : "After \(days) days",
+                selected: days == preferences.publicLinkExpiryDays,
+                disabled: !preferences.allows(days),
+            )
+        }
     }
 
     /// One choice per short domain, then Off. Empty without short domains or remote access.
@@ -329,6 +352,7 @@ struct SignInWebController: RouteCollection {
             )
         }
         let connected = req.query[String.self, at: "connected"].flatMap(SignInProvider.init(rawValue:))
+        let preferences = LinkPreferences.dto(for: context.user, settings: settings)
         return try await req.view.render("account", AccountContext(
             user: Web.shellUser(req.accounts.userDTO(context.user)),
             displayName: context.user.displayName,
@@ -338,7 +362,10 @@ struct SignInWebController: RouteCollection {
             canConnectGoogle: availability.google && !identities.contains { $0.provider == .google },
             setUpHint: !availability.appleOnWeb && !availability.google,
             shortLinks: Self.shortLinkOptions(settings: settings, choice: context.user.shortLinkDomain),
+            linkExpiry: Self.linkExpiryOptions(preferences),
+            linkExpiryLimit: settings.maxLinkExpiryDays,
             notice: req.query[String.self, at: "saved"] != nil ? "Saved. Your links use it from now on, old ones included."
+                : req.query[String.self, at: "expirySaved"] != nil ? "Saved. New public links use it; links you've already made keep their dates."
                 : connected.map { "\(Self.name($0)) is connected. You can use it to sign in from now on." },
             error: req.query[String.self, at: "error"],
         ))
@@ -362,6 +389,25 @@ struct SignInWebController: RouteCollection {
         try await user.update(on: req.db)
         await req.accounts.audit(user: user, action: "short_domain_chosen", detail: form.choice, ip: req.clientIP)
         return req.redirect(to: "/account?saved=1")
+    }
+
+    struct LinkExpiryForm: Content {
+        var days: Int
+    }
+
+    /// The web side of Settings › Account › Public links expire, stored on the person.
+    @Sendable
+    func saveLinkExpiry(req: Request) async throws -> Response {
+        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
+        let context = try Web.requireUser(req)
+        let form = try req.content.decode(LinkExpiryForm.self)
+        guard LinkPreferencesDTO.choices.contains(form.days) else { throw Abort(.badRequest) }
+        guard let user = try await UserRecord.find(context.userID, on: req.db) else { throw Abort(.notFound) }
+        user.publicLinkExpiryDays = form.days
+        try await user.update(on: req.db)
+        let detail = form.days == 0 ? "never" : "\(form.days) days"
+        await req.accounts.audit(user: user, action: "link_expiry_changed", detail: detail, ip: req.clientIP)
+        return req.redirect(to: "/account?expirySaved=1")
     }
 
     @Sendable

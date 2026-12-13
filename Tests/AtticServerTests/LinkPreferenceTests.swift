@@ -1,5 +1,6 @@
 import AtticAPI
 @testable import AtticServer
+import Fluent
 import Foundation
 import Testing
 import VaporTesting
@@ -58,6 +59,35 @@ struct LinkPreferenceTests {
             let client = try await TestClient.owner(app)
             let error = try await client.error(.PUT, Endpoint.myLinkPreferences, body: UpdateLinkPreferencesRequest(publicLinkExpiryDays: 45))
             #expect(error.error == .badRequest)
+        }
+    }
+
+    @Test func theAccountPageSetsItToo() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            let web = WebTests()
+            let cookie = try await web.signIn(app)
+            try await app.testing().test(.GET, "account", headers: web.cookieHeaders(cookie)) { res in
+                let body = res.body.string
+                #expect(body.contains("Public links expire"))
+                #expect(body.contains(#"<option value="30" selected>"#))
+                // Past the admin's 365-day limit.
+                #expect(body.contains(#"<option value="0" disabled>Never"#))
+            }
+            try await app.testing().test(.POST, "account/link-expiry", headers: web.cookieHeaders(cookie), beforeRequest: { req in
+                try req.content.encode(["days": "90"], as: .urlEncodedForm)
+            }) { res in
+                #expect(res.headers.first(name: .location) == "/account?expirySaved=1")
+            }
+            #expect(try await UserRecord.query(on: app.db).filter(\.$username == "anthony").first()?.publicLinkExpiryDays == 90)
+            try await app.testing().test(.GET, "account?expirySaved=1", headers: web.cookieHeaders(cookie)) { res in
+                #expect(res.body.string.contains(#"<option value="90" selected>"#))
+            }
+            try await app.testing().test(.POST, "account/link-expiry", headers: web.cookieHeaders(cookie), beforeRequest: { req in
+                try req.content.encode(["days": "45"], as: .urlEncodedForm)
+            }) { res in
+                #expect(res.status == .badRequest)
+            }
         }
     }
 }

@@ -38,6 +38,18 @@
   <button type="button" data-set-theme="dark" aria-pressed="false">Dark</button>
 </div>
 </section>
+<section class="panel">
+<h2>Links</h2>
+<form method="post" action="/account/link-expiry">
+  <label class="field">Public links expire
+    <select name="days">
+      #for(option in linkExpiry):<option value="#(option.value)"#if(option.selected): selected#endif#if(option.disabled): disabled#endif>#(option.title)</option>#endfor
+    </select>
+  </label>
+  <p class="hint">Applies to new links you copy, here and in the Attic apps. Links you've already made keep their dates.#if(linkExpiryLimit > 0): This server allows links up to #(linkExpiryLimit) days.#endif</p>
+  <button class="primary" type="submit">Save</button>
+</form>
+</section>
 #if(count(shortLinks) > 0):
 <section class="panel">
 <h2>Short links</h2>
