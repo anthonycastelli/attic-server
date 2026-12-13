@@ -8,7 +8,13 @@ enum Web {
     struct ShellUser: Encodable {
         var displayName: String
         var usage: String
-        var quotaPercent: Int?
+        /// The storage meter, against the quota or the server's disk, whichever is smaller.
+        var hasMeter: Bool
+        var storagePercent: Int
+        /// `normal`, `warning` (80%), `critical` (95%) or `full`: the meter's color.
+        var storageLevel: String
+        /// "Almost full" or "Full" past 80%, so the meter's color isn't the only sign.
+        var storageWarning: String?
         var isAdmin: Bool
         var initials: String
     }
@@ -29,11 +35,19 @@ enum Web {
 
     static func shellUser(_ user: UserDTO) -> ShellUser {
         let used = self.size(user.usedBytes)
-        let usage = user.quotaBytes.map { "\(used) of \(self.size($0))" } ?? "\(used) used"
+        let warning: String? = switch user.storageLevel {
+        case .normal: nil
+        case .warning, .critical: "Almost full"
+        case .full: "Full"
+        }
+        let usage = user.storageTotalBytes.map { "\(used) of \(self.size($0))" } ?? "\(used) used"
         return ShellUser(
             displayName: user.displayName,
             usage: usage,
-            quotaPercent: user.quotaFraction.map { min(100, Int(($0 * 100).rounded())) },
+            hasMeter: user.storageFraction != nil,
+            storagePercent: user.storageFraction.map { min(100, Int(($0 * 100).rounded())) } ?? 0,
+            storageLevel: user.storageLevel.rawValue,
+            storageWarning: warning,
             isAdmin: user.role.isAdmin,
             initials: self.initials(user.displayName),
         )

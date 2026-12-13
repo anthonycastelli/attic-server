@@ -13,8 +13,8 @@
     #endif
     <div class="grow"></div>
     <div class="storage">
-      <div class="row"><strong>Storage</strong>#if(user.quotaPercent):<span>#(user.quotaPercent)%</span>#endif</div>
-      #if(user.quotaPercent):<div class="meter"><span style="width:#(user.quotaPercent)%"></span></div>#endif
+      <div class="row"><strong>Storage</strong>#if(user.hasMeter):<span#if(user.storageWarning): class="storage-warning #(user.storageLevel)"#endif>#if(user.storageWarning):#(user.storageWarning) · #endif#(user.storagePercent)%</span>#endif</div>
+      #if(user.hasMeter):<div class="meter #(user.storageLevel)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="#(user.storagePercent)" aria-label="Storage used"><span style="width:#(user.storagePercent)%"></span></div>#endif
       <div class="row"><span>#(user.usage)</span></div>
     </div>
     <p class="sidebar-version">Attic #atticVersion()</p>

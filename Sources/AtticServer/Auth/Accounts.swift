@@ -141,6 +141,7 @@ struct Accounts {
     func userDTO(_ user: UserRecord) async throws -> UserDTO {
         let id = try user.requireID()
         let root = try? await self.app.store.personalSpace(of: id).rootItemID
+        let available = await self.app.store.availableBytes(for: user)
         return UserDTO(
             id: id,
             username: user.username,
@@ -153,6 +154,7 @@ struct Accounts {
             status: user.status,
             rootItemID: root,
             lastSeenAt: user.lastSeenAt,
+            availableBytes: available,
         )
     }
 

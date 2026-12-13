@@ -4,6 +4,19 @@ import Foundation
 import Vapor
 
 extension Store {
+    /// Space someone can still use: what's left of their quota, or of the data volume above
+    /// its free-space reserve, whichever is smaller. `nil` when the volume can't be read and
+    /// there's no quota.
+    func availableBytes(for user: UserRecord) async -> Int64? {
+        let quotaLeft = user.quotaBytes.map { max(0, $0 - user.usedBytes) }
+        guard let volume = DiskIO.volume(self.config.dataPath),
+              let settings = try? await self.settings.current()
+        else { return quotaLeft }
+        let reserve = Int64(Double(volume.totalBytes) * settings.reserveFraction)
+        let diskLeft = max(0, volume.freeBytes - reserve)
+        return min(quotaLeft ?? diskLeft, diskLeft)
+    }
+
     func storageReport() async throws -> StorageReport {
         let volume = DiskIO.volume(self.config.dataPath)
         let settings = try await self.settings.current()
