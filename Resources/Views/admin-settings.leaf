@@ -5,7 +5,7 @@
 <p class="lede">The choices from setup, to change any time. Network and Sign-in have their own pages.</p>
 #if(saved):<p class="notice space-above">Saved.</p>#endif
 #if(error):<p class="error">#(error)</p>#endif
-<form class="settings" method="post" action="/admin/settings">
+<form class="settings" method="post" action="/server/settings">
   <h2>General</h2>
   <label class="field">Server name<input type="text" name="name" value="#(form.name)" maxlength="60" required></label>
   <p class="hint">Shown in the apps and on share pages.</p>

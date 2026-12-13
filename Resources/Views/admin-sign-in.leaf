@@ -6,7 +6,7 @@
 #if(saved):<p class="notice space-above">Saved.</p>#endif
 #if(error):<p class="error">#(error)</p>#endif
 #if(!baseURL):<p class="notice space-above">Google, and Sign in with Apple on the web, need a public https address to send people back to. Set up remote access first (a Cloudflare Tunnel or your own domain).</p>#endif
-<form class="settings" method="post" action="/admin/sign-in">
+<form class="settings" method="post" action="/server/sign-in">
   <h2>Sign in with Apple</h2>
   <label class="check-row"><input type="checkbox" name="appleInApps" #if(appleInApps):checked#endif> Allow Sign in with Apple in the Mac and iPhone apps</label>
   <p class="hint">Works without any setup: the apps get the sign-in from the system.</p>

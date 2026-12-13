@@ -1,6 +1,6 @@
 #extend("shell"):
 #export("content"):
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><a href="/admin/people/#(personID)">#(personName)</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>#if(isReset):Sign-in link#else:Invite#endif</span></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/server">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><a href="/server/people/#(personID)">#(personName)</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>#if(isReset):Sign-in link#else:Invite#endif</span></nav>
 <div class="invite-hero">
   <span class="success-mark"><svg class="i"><use href="/icons.svg#check"/></svg></span>
   #if(isNew):
@@ -48,8 +48,8 @@
 </section>
 
 <div class="form-actions plain">
-  <a class="button" href="/admin/people/#(personID)">View #(firstName)'s Account</a>
-  <span>#if(isNew):<a class="button" href="/admin/people/new"><svg class="i"><use href="/icons.svg#plus"/></svg>Add Another</a>#endif<a class="button primary" href="/admin">Done</a></span>
+  <a class="button" href="/server/people/#(personID)">View #(firstName)'s Account</a>
+  <span>#if(isNew):<a class="button" href="/server/people/new"><svg class="i"><use href="/icons.svg#plus"/></svg>Add Another</a>#endif<a class="button primary" href="/server">Done</a></span>
 </div>
 #endexport
 #endextend

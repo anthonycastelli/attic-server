@@ -147,15 +147,15 @@ struct WebTests {
             _ = try await TestClient.member(app, username: "riley")
             let cookie = try await self.signIn(app)
             // Test requests come from no address at all, so they don't count as home.
-            try await app.testing().test(.GET, "admin", headers: self.cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server", headers: self.cookieHeaders(cookie)) { res in
                 #expect(res.status == .notFound)
             }
             try await app.settings.update { $0.remoteAdminAllowed = true }
-            try await app.testing().test(.GET, "admin", headers: self.cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server", headers: self.cookieHeaders(cookie)) { res in
                 #expect(res.status == .ok)
                 #expect(res.body.string.contains("riley"))
             }
-            for page in ["admin/storage", "admin/links", "admin/health"] {
+            for page in ["server/storage", "server/links", "server/health"] {
                 try await app.testing().test(.GET, page, headers: self.cookieHeaders(cookie)) { res in
                     #expect(res.status == .ok, "\(page)")
                 }
@@ -179,13 +179,13 @@ struct WebTests {
                 $0.remoteAdminAllowed = true
                 $0.remoteURL = "https://files.example.com"
             }
-            try await app.testing().test(.GET, "admin/sign-in", headers: self.cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server/sign-in", headers: self.cookieHeaders(cookie)) { res in
                 #expect(res.status == .ok)
                 #expect(res.body.string.contains("https://files.example.com/auth/google/callback"))
             }
             var headers = self.cookieHeaders(cookie)
             headers.add(name: "Sec-Fetch-Site", value: "same-origin")
-            try await app.testing().test(.POST, "admin/sign-in", headers: headers, beforeRequest: { req in
+            try await app.testing().test(.POST, "server/sign-in", headers: headers, beforeRequest: { req in
                 try req.content.encode([
                     "appleInApps": "on", "appleServicesID": "com.example.attic.web",
                     "googleClientID": "client.apps.googleusercontent.com", "googleClientSecret": "shh",
@@ -213,7 +213,7 @@ struct WebTests {
             let member = try await TestClient.member(app, username: "riley")
             let cookie = try await self.signIn(app)
             try await app.settings.update { $0.remoteAdminAllowed = true }
-            let page = "admin/users/\(member.tokens.user.id)/password"
+            let page = "server/users/\(member.tokens.user.id)/password"
             try await app.testing().test(.GET, page, headers: self.cookieHeaders(cookie)) { res in
                 #expect(res.status == .ok)
                 #expect(res.body.string.contains("Sign out their device"))
@@ -233,7 +233,7 @@ struct WebTests {
                 #expect(res.status == .seeOther)
             })
             _ = try await TestClient.login(app, username: "riley", password: "a brand new password")
-            try await app.testing().test(.GET, "admin/people/\(member.tokens.user.id)?saved=password", headers: self.cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server/people/\(member.tokens.user.id)?saved=password", headers: self.cookieHeaders(cookie)) { res in
                 #expect(res.body.string.contains("password is set"))
                 #expect(res.body.string.contains("Set Password"))
             }

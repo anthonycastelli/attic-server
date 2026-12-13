@@ -15,12 +15,12 @@ struct AdminQuotaTests {
             let web = WebTests()
             let cookie = try await web.signIn(app)
             try await app.settings.update { $0.remoteAdminAllowed = true }
-            try await app.testing().test(.GET, "admin", headers: web.cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server", headers: web.cookieHeaders(cookie)) { res in
                 #expect(res.status == .ok)
                 #expect(res.body.string.contains("class=\"quota-bar warning\""))
                 #expect(res.body.string.contains("aria-valuenow=\"85\""))
             }
-            try await app.testing().test(.GET, "admin/storage", headers: web.cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server/storage", headers: web.cookieHeaders(cookie)) { res in
                 #expect(res.body.string.contains("quota-bar warning"))
             }
         }

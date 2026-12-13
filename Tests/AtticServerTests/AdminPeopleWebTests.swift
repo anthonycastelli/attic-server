@@ -60,16 +60,16 @@ struct AdminPeopleWebTests {
     @Test func anInviteMadeOnThePageIsRedeemedInABrowser() async throws {
         try await withTestApp { app in
             let cookie = try await self.adminCookie(app)
-            #expect(try await self.get(app, "admin/people/new", cookie: cookie).body.contains("Add a Person"))
+            #expect(try await self.get(app, "server/people/new", cookie: cookie).body.contains("Add a Person"))
 
             // Problems come back on the form, with what was typed.
-            let bad = try await self.post(app, "admin/people/new", cookie: cookie,
+            let bad = try await self.post(app, "server/people/new", cookie: cookie,
                                           ["displayName": "Sam Rivera", "username": "Sam Rivera!", "access": "invite", "quotaMode": "default"])
             #expect(bad.status == .badRequest)
             #expect(bad.body.contains("Usernames use"))
             #expect(bad.body.contains("value=\"Sam Rivera\""))
 
-            let made = try await self.post(app, "admin/people/new", cookie: cookie, [
+            let made = try await self.post(app, "server/people/new", cookie: cookie, [
                 "displayName": "Sam Rivera", "username": "sam", "email": "sam@example.com", "role": "member",
                 "quotaMode": "custom", "quotaGB": "50", "canSharePublic": "on", "access": "invite",
             ])
@@ -81,7 +81,7 @@ struct AdminPeopleWebTests {
             #expect(user.status == .invited)
 
             // The same username again is refused on the username field.
-            let taken = try await self.post(app, "admin/people/new", cookie: cookie,
+            let taken = try await self.post(app, "server/people/new", cookie: cookie,
                                             ["displayName": "Other Sam", "username": "sam", "access": "invite"])
             #expect(taken.status == .badRequest)
             #expect(taken.body.contains("is taken"))
@@ -114,51 +114,51 @@ struct AdminPeopleWebTests {
     @Test func aPersonCanBeAddedWithAPasswordAndManaged() async throws {
         try await withTestApp { app in
             let cookie = try await self.adminCookie(app)
-            let made = try await self.post(app, "admin/people/new", cookie: cookie, [
+            let made = try await self.post(app, "server/people/new", cookie: cookie, [
                 "displayName": "Riley", "username": "riley", "access": "password", "quotaMode": "none",
                 "password": "riley's own password", "confirm": "riley's own password",
             ])
             #expect(made.status == .seeOther)
             let riley = try await TestClient.login(app, username: "riley", password: "riley's own password")
             let id = riley.tokens.user.id
-            #expect(made.location == "/admin/people/\(id)?created=password")
-            let page = try await self.get(app, "admin/people/\(id)", cookie: cookie)
+            #expect(made.location == "/server/people/\(id)?created=password")
+            let page = try await self.get(app, "server/people/\(id)", cookie: cookie)
             #expect(page.body.contains("Devices and sessions"))
             #expect(page.body.contains("Sign-in methods"))
 
             // Edit the profile and quota.
-            let saved = try await self.post(app, "admin/people/\(id)", cookie: cookie,
+            let saved = try await self.post(app, "server/people/\(id)", cookie: cookie,
                                             ["displayName": "Riley Chen", "email": "riley@example.com", "quotaMode": "custom", "quotaGB": "1.5"])
             #expect(saved.status == .seeOther)
             var record = try #require(try await UserRecord.find(id, on: app.db))
             #expect(record.displayName == "Riley Chen")
             #expect(record.quotaBytes == 1_500_000_000)
             #expect(record.canSharePublic == false)
-            let badQuota = try await self.post(app, "admin/people/\(id)", cookie: cookie,
+            let badQuota = try await self.post(app, "server/people/\(id)", cookie: cookie,
                                                ["displayName": "Riley Chen", "quotaMode": "custom", "quotaGB": "lots"])
             #expect(badQuota.status == .badRequest)
 
             // A sign-in link for someone who already has a password resets it in the browser.
-            let code = try await self.post(app, "admin/people/\(id)/code", cookie: cookie, [:])
+            let code = try await self.post(app, "server/people/\(id)/code", cookie: cookie, [:])
             #expect(code.body.contains("New sign-in link"))
             #expect(try await self.get(app, try self.joinPath(code.body)).body.contains("Choose a New Password"))
 
             // Turning off signs them out.
-            #expect(try await self.post(app, "admin/people/\(id)/status", cookie: cookie, ["status": "off"]).status == .seeOther)
+            #expect(try await self.post(app, "server/people/\(id)/status", cookie: cookie, ["status": "off"]).status == .seeOther)
             #expect(try await riley.status(.GET, Endpoint.me) == .unauthorized)
             record = try #require(try await UserRecord.find(id, on: app.db))
             #expect(record.status == .disabled)
-            _ = try await self.post(app, "admin/people/\(id)/status", cookie: cookie, ["status": "on"])
+            _ = try await self.post(app, "server/people/\(id)/status", cookie: cookie, ["status": "on"])
             #expect(try #require(try await UserRecord.find(id, on: app.db)).status == .active)
 
             // Deleting asks for the username.
-            #expect(try await self.get(app, "admin/people/\(id)/delete", cookie: cookie).body.contains("Type <strong>riley</strong>"))
-            #expect(try await self.post(app, "admin/people/\(id)/delete", cookie: cookie, ["confirmUsername": "nope"]).status == .badRequest)
-            let deleted = try await self.post(app, "admin/people/\(id)/delete", cookie: cookie, ["confirmUsername": "riley"])
+            #expect(try await self.get(app, "server/people/\(id)/delete", cookie: cookie).body.contains("Type <strong>riley</strong>"))
+            #expect(try await self.post(app, "server/people/\(id)/delete", cookie: cookie, ["confirmUsername": "nope"]).status == .badRequest)
+            let deleted = try await self.post(app, "server/people/\(id)/delete", cookie: cookie, ["confirmUsername": "riley"])
             #expect(deleted.status == .seeOther)
             #expect(try await UserRecord.find(id, on: app.db) == nil)
             let back = try #require(deleted.location)
-            #expect(back.hasPrefix("/admin?deleted="))
+            #expect(back.hasPrefix("/server?deleted="))
             #expect(try await self.get(app, String(back.dropFirst()), cookie: cookie).body.contains("account is deleted"))
         }
     }
@@ -174,25 +174,25 @@ struct AdminPeopleWebTests {
             let adminCookie = try await AdminNetworkTests().signIn(app, username: "jordan", password: "another good password")
 
             // An admin can't make admins, or delete or turn off the owner.
-            let made = try await self.post(app, "admin/people/new", cookie: adminCookie,
+            let made = try await self.post(app, "server/people/new", cookie: adminCookie,
                                            ["displayName": "Casey", "username": "casey", "role": "admin", "access": "invite"])
             #expect(made.status == .badRequest)
             #expect(made.body.contains("Only the owner can make admins"))
-            #expect(try await self.get(app, "admin/people/\(owner.requireID())/delete", cookie: adminCookie).status == .forbidden)
-            #expect(try await self.post(app, "admin/people/\(owner.requireID())/status", cookie: adminCookie, ["status": "off"]).status == .forbidden)
-            #expect(try await self.post(app, "admin/people/\(owner.requireID())", cookie: adminCookie, ["displayName": "X"]).status == .forbidden)
+            #expect(try await self.get(app, "server/people/\(owner.requireID())/delete", cookie: adminCookie).status == .forbidden)
+            #expect(try await self.post(app, "server/people/\(owner.requireID())/status", cookie: adminCookie, ["status": "off"]).status == .forbidden)
+            #expect(try await self.post(app, "server/people/\(owner.requireID())", cookie: adminCookie, ["displayName": "X"]).status == .forbidden)
             // The owner can't delete themselves either.
-            #expect(try await self.get(app, "admin/people/\(owner.requireID())/delete", cookie: ownerCookie).status == .forbidden)
+            #expect(try await self.get(app, "server/people/\(owner.requireID())/delete", cookie: ownerCookie).status == .forbidden)
 
             // A member gets nothing.
             _ = try await TestClient.member(app, username: "riley")
             let memberCookie = try await AdminNetworkTests().signIn(app, username: "riley", password: "another good password")
-            #expect(try await self.get(app, "admin/people/new", cookie: memberCookie).status == .forbidden)
+            #expect(try await self.get(app, "server/people/new", cookie: memberCookie).status == .forbidden)
 
             // Cross-site posts are refused.
             var cross = self.web.cookieHeaders(ownerCookie)
             cross.add(name: "Sec-Fetch-Site", value: "cross-site")
-            try await app.testing().test(.POST, "admin/people/new", headers: cross, beforeRequest: { req in
+            try await app.testing().test(.POST, "server/people/new", headers: cross, beforeRequest: { req in
                 try req.content.encode(["displayName": "Eve", "username": "eve"], as: .urlEncodedForm)
             }) { res in #expect(res.status == .forbidden) }
         }

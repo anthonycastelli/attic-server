@@ -21,8 +21,8 @@ struct SignInWebController: RouteCollection {
         routes.post("account", "short-links", use: self.saveShortLinkChoice)
         routes.post("account", "identities", ":identityID", "remove", use: self.removeIdentity)
 
-        routes.get("admin", "sign-in", use: self.adminPage)
-        routes.post("admin", "sign-in", use: self.saveAdmin)
+        routes.get("server", "sign-in", use: self.adminPage)
+        routes.post("server", "sign-in", use: self.saveAdmin)
     }
 
     // MARK: Starting
@@ -457,6 +457,6 @@ struct SignInWebController: RouteCollection {
             settings.signIn = signIn
         }
         await req.accounts.audit(user: context.user, action: "sign_in_settings_changed", detail: "", ip: req.clientIP)
-        return req.redirect(to: "/admin/sign-in?saved=1")
+        return req.redirect(to: "/server/sign-in?saved=1")
     }
 }

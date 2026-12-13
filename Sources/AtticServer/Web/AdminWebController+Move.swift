@@ -132,7 +132,7 @@ extension AdminWebController {
             return try await again(error.description)
         }
         await req.accounts.audit(user: context.user, action: "move_prepared", detail: "", ip: req.clientIP)
-        return req.redirect(to: "/admin/move?ready=1")
+        return req.redirect(to: "/server/move?ready=1")
     }
 
     @Sendable
@@ -155,7 +155,7 @@ extension AdminWebController {
         let (context, _, _) = try await self.requireAdmin(req)
         try await MoveExport.cancel(req.application)
         await req.accounts.audit(user: context.user, action: "move_cancelled", detail: "", ip: req.clientIP)
-        return req.redirect(to: "/admin/move?cancelled=1")
+        return req.redirect(to: "/server/move?cancelled=1")
     }
 
     /// Checks every indexed file and writes back any missing IDs, as after a restore.
@@ -165,6 +165,6 @@ extension AdminWebController {
         _ = try await self.requireAdmin(req)
         // Mid-move this NAS's index is frozen: only look.
         try await MoveRestore.checkFiles(req.application, repair: !req.application.moveMode.isMoving)
-        return req.redirect(to: "/admin/move?checked=1")
+        return req.redirect(to: "/server/move?checked=1")
     }
 }

@@ -161,6 +161,6 @@ extension AdminWebController {
         if let action {
             await req.accounts.audit(user: context.user, action: action, detail: detail, ip: req.clientIP)
         }
-        return req.redirect(to: "/admin/network?saved=1")
+        return req.redirect(to: "/server/network?saved=1")
     }
 }

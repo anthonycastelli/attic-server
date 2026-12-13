@@ -108,12 +108,17 @@ struct CloudflareAPI: Sendable {
         }
     }
 
-    /// Everything goes to Attic except the admin console, setup and dev pages, which stay
-    /// home-only even if Attic itself were misconfigured.
+    /// Everything goes to Attic except the Server pages, setup and dev pages, which stay
+    /// home-only even if Attic itself were misconfigured. `/admin` is the Server pages' old
+    /// address, which now only redirects; it stays blocked too.
     /// Short domains only pass `/` and `/<code>` through.
+    /// Bumped whenever `ingress` changes, so tunnels made before get the new rules once.
+    /// 2: `/server` blocked as well as `/admin`.
+    static let ingressVersion = 2
+
     static func ingress(hostname: String, origin: String, shortHosts: [String] = []) -> [Ingress] {
         var rules = [
-            Ingress(hostname: hostname, path: "^/(admin|setup|_dev)(/.*)?$", service: "http_status:404"),
+            Ingress(hostname: hostname, path: "^/(server|admin|setup|_dev)(/.*)?$", service: "http_status:404"),
             Ingress(hostname: hostname, path: nil, service: origin),
         ]
         for shortHost in shortHosts {
@@ -190,7 +195,7 @@ struct CloudflareProvisioner {
             let origin = "http://127.0.0.1:\(self.app.attic.httpPort)"
             try await self.api.configureTunnel(account: zone.account.id, tunnel: tunnel.id,
                                                ingress: CloudflareAPI.ingress(hostname: hostname, origin: origin))
-            self.log("ingress", "\(hostname)  /admin /setup → 404, everything else → attic")
+            self.log("ingress", "\(hostname)  /server /admin /setup → 404, everything else → attic")
             let record = try await self.api.createCNAME(zone: zone.id, name: hostname, tunnel: tunnel.id)
             self.log("dns", "CNAME \(hostname) → tunnel")
             do {
@@ -206,6 +211,7 @@ struct CloudflareProvisioner {
                     tunnelCreatedByAttic: true,
                     dnsRecordID: record.id,
                     sealedTunnelToken: self.app.identity.seal(connector),
+                    ingressVersion: CloudflareAPI.ingressVersion,
                 )
             } catch {
                 try? await self.api.deleteRecord(zone: zone.id, record: record.id)
@@ -221,12 +227,43 @@ struct CloudflareProvisioner {
     /// Tests the public paths through Cloudflare once the connector is running.
     mutating func verify(hostname: String) async -> Bool {
         var allGood = true
-        for (path, expected) in [("/files/check", [404, 410]), ("/mcp", [401, 405]), ("/admin", [404])] {
+        for (path, expected) in [("/files/check", [404, 410]), ("/mcp", [401, 405]), ("/server", [404])] {
             let status = try? await self.app.client.get(URI(string: "https://\(hostname)\(path)")).status.code
             let ok = status.map { expected.contains(Int($0)) } ?? false
             allGood = allGood && ok
             self.log("verify", "\(path) \(status.map(String.init) ?? "no answer")", ok: ok)
         }
         return allGood
+    }
+}
+
+extension CloudflareAPI {
+    /// Gives a tunnel set up by an older Attic the current `ingress` rules, once. Best effort:
+    /// Attic itself refuses the home-only pages from away anyway, and it tries again at the
+    /// next start.
+    static func updateTunnelRules(app: Application, client: any Client) async {
+        guard let settings = try? await app.settings.current(), let cloudflare = settings.cloudflare,
+              cloudflare.ingressVersion != Self.ingressVersion,
+              let token = try? app.identity.open(cloudflare.sealedToken) else { return }
+        do {
+            try await CloudflareAPI(token: token, client: client).configureTunnel(
+                account: cloudflare.accountID, tunnel: cloudflare.tunnelID,
+                ingress: Self.ingress(hostname: cloudflare.hostname, origin: "http://127.0.0.1:\(app.attic.httpPort)",
+                                      shortHosts: settings.shortLinkDomains.map(\.host)),
+            )
+            _ = try? await app.settings.update { $0.cloudflare?.ingressVersion = Self.ingressVersion }
+            app.logger.notice("Updated the Cloudflare tunnel's rules")
+        } catch {
+            app.logger.warning("Couldn't update the Cloudflare tunnel's rules: \(error). Attic tries again at the next start.")
+        }
+    }
+}
+
+/// Runs `updateTunnelRules` in the background after boot, so a slow Cloudflare never holds
+/// up the start.
+struct TunnelRulesLifecycle: LifecycleHandler {
+    func didBootAsync(_ app: Application) async throws {
+        guard !app.attic.isTesting else { return }
+        Task { await CloudflareAPI.updateTunnelRules(app: app, client: app.client) }
     }
 }

@@ -171,7 +171,7 @@ extension Application {
 /// work, and so does the admin's move page, to cancel. Refreshing a device's token is
 /// refused too: the device keeps the token the move file knows, and the new NAS takes it.
 struct MoveModeMiddleware: AsyncMiddleware {
-    static let allowed: [String] = ["/admin/move", "/login", "/logout", "/setup"]
+    static let allowed: [String] = ["/server/move", "/login", "/logout", "/setup"]
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
         guard request.application.moveMode.isMoving,

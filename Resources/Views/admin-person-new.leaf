@@ -1,9 +1,9 @@
 #extend("shell"):
 #export("content"):
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>Add Person</span></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/server">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>Add Person</span></nav>
 <div class="page-head"><div><h1>Add a Person</h1><p class="lede">They get their own private space on #(serverName), with its own storage limit.</p></div></div>
 <div class="form-layout">
-<form class="sheet" method="post" action="/admin/people/new" data-new-person novalidate>
+<form class="sheet" method="post" action="/server/people/new" data-new-person novalidate>
   #if(error):<p class="error" role="alert">#(error)</p>#endif
 
   <section class="form-section">
@@ -63,7 +63,7 @@
   </section>
 
   <div class="form-actions">
-    <a class="button" href="/admin">Cancel</a>
+    <a class="button" href="/server">Cancel</a>
     <button class="primary" type="submit" data-submit-label-invite="Add and Make Invite" data-submit-label-password="Add Person">Add and Make Invite</button>
   </div>
 </form>

@@ -2,11 +2,11 @@ import AtticAPI
 import Fluent
 import Vapor
 
-/// The Server pages (URLs under /admin): people, settings, storage, links and health. Reachable from the home network
+/// The Server pages, under /server (/server until 2026-12, which now redirects): people, settings, storage, links and health. Reachable from the home network
 /// (and Tailscale) only, unless the owner allows it from anywhere.
 struct AdminWebController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
-        let admin = routes.grouped("admin")
+        let admin = routes.grouped("server")
         admin.get(use: self.people)
         admin.get("storage", use: self.storage)
         admin.get("links", use: self.links)
@@ -24,6 +24,15 @@ struct AdminWebController: RouteCollection {
         admin.get("move", "file", use: self.downloadMoveFile)
         admin.post("move", "cancel", use: self.cancelMove)
         admin.post("move", "check", use: self.checkMoveFiles)
+        // The Server pages lived under /admin: old bookmarks and links land on the new address.
+        routes.get("admin", use: self.oldAddress)
+        routes.get("admin", "**", use: self.oldAddress)
+    }
+
+    @Sendable
+    func oldAddress(req: Request) async throws -> Response {
+        let path = "/server" + req.url.path.dropFirst("/admin".count)
+        return req.redirect(to: path + (req.url.query.map { "?" + $0 } ?? ""), redirectType: .permanent)
     }
 
     struct Stat: Encodable {
@@ -172,7 +181,7 @@ struct AdminWebController: RouteCollection {
         let (context, _, settings) = try await self.requireAdmin(req)
         let form = try req.content.decode(ShortLinkForm.self)
         let fail = { (message: String) in
-            req.redirect(to: "/admin/links?error=" + (message.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+            req.redirect(to: "/server/links?error=" + (message.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
         }
         var domains = settings.shortLinkDomains
         switch form.action {
@@ -200,7 +209,7 @@ struct AdminWebController: RouteCollection {
             throw Abort(.badRequest)
         }
         try await req.settings.update { $0.setShortLinkDomains(domains) }
-        return req.redirect(to: "/admin/links?saved=1")
+        return req.redirect(to: "/server/links?saved=1")
     }
 
     @Sendable
@@ -281,7 +290,7 @@ struct AdminWebController: RouteCollection {
             guard form.password == form.confirm else { throw AtticError(.badRequest, "The two passwords don't match.") }
             try await req.accounts.setPassword(of: person, to: form.password, signOutDevices: form.signOutDevices == "on",
                                                by: context.user, ip: req.clientIP)
-            return req.redirect(to: "/admin/people/\(id)?saved=password")
+            return req.redirect(to: "/server/people/\(id)?saved=password")
         } catch let error as AtticError {
             return try await req.view.render("admin-password", self.passwordContext(req, error: error.reason))
                 .encodeResponse(status: .badRequest, for: req)

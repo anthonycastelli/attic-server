@@ -7,7 +7,7 @@ import Vapor
 /// needs a browser dialog.
 struct AdminPeopleController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
-        let people = routes.grouped("admin", "people")
+        let people = routes.grouped("server", "people")
         people.get("new", use: self.newPage)
         people.post("new", use: self.create)
         people.get(":userID", use: self.personPage)
@@ -318,7 +318,7 @@ struct AdminPeopleController: RouteCollection {
         await req.accounts.audit(user: context.user, action: "user_created", detail: created.username, ip: req.clientIP)
         if withPassword {
             try await req.accounts.setPassword(of: created, to: form.password ?? "", signOutDevices: false, by: context.user, ip: req.clientIP)
-            return req.redirect(to: "/admin/people/\(try created.requireID())?created=password")
+            return req.redirect(to: "/server/people/\(try created.requireID())?created=password")
         }
         return try await self.renderInvite(req, person: created, code: code, isNew: true)
     }
@@ -617,7 +617,7 @@ struct AdminPeopleController: RouteCollection {
         person.canSharePublic = form.canSharePublic == "on"
         try await person.update(on: req.db)
         await req.accounts.audit(user: context.user, action: "user_updated", detail: person.username, ip: req.clientIP)
-        return req.redirect(to: "/admin/people/\(try person.requireID())?saved=profile")
+        return req.redirect(to: "/server/people/\(try person.requireID())?saved=profile")
     }
 
     struct StatusForm: Content {
@@ -642,7 +642,7 @@ struct AdminPeopleController: RouteCollection {
         }
         try await person.update(on: req.db)
         await req.accounts.audit(user: context.user, action: "user_updated", detail: "\(person.username) (turned \(form.status))", ip: req.clientIP)
-        return req.redirect(to: "/admin/people/\(id)?saved=\(form.status == "off" ? "off" : "on")")
+        return req.redirect(to: "/server/people/\(id)?saved=\(form.status == "off" ? "off" : "on")")
     }
 
     @Sendable
@@ -658,7 +658,7 @@ struct AdminPeopleController: RouteCollection {
         device.revokedAt = Date()
         try await device.update(on: req.db)
         await req.accounts.audit(user: context.user, action: "device_revoked", detail: "\(person.username) (\(device.name))", ip: req.clientIP)
-        return req.redirect(to: "/admin/people/\(id)?saved=device#devices")
+        return req.redirect(to: "/server/people/\(id)?saved=device#devices")
     }
 
     @Sendable
@@ -672,7 +672,7 @@ struct AdminPeopleController: RouteCollection {
         try await DeviceRecord.query(on: req.db).filter(\.$user.$id == id).filter(\.$revokedAt == nil)
             .set(\.$revokedAt, to: Date()).update()
         await req.accounts.audit(user: context.user, action: "device_revoked", detail: "\(person.username) (every device)", ip: req.clientIP)
-        return req.redirect(to: "/admin/people/\(id)?saved=devices#devices")
+        return req.redirect(to: "/server/people/\(id)?saved=devices#devices")
     }
 
     // MARK: - Deleting
@@ -738,6 +738,6 @@ struct AdminPeopleController: RouteCollection {
         let name = person.displayName
         try await req.store.deleteUser(person)
         await req.accounts.audit(user: context.user, action: "user_deleted", detail: person.username, ip: req.clientIP)
-        return req.redirect(to: "/admin?deleted=\(Self.encode(name))")
+        return req.redirect(to: "/server?deleted=\(Self.encode(name))")
     }
 }

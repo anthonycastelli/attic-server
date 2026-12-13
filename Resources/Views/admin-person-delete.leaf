@@ -1,6 +1,6 @@
 #extend("shell"):
 #export("content"):
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><a href="/admin/people/#(person.id)">#(person.name)</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>Delete</span></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/server">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><a href="/server/people/#(person.id)">#(person.name)</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>Delete</span></nav>
 <div class="confirm-page">
   <span class="danger-mark"><svg class="i"><use href="/icons.svg#trash"/></svg></span>
   <h1>Delete #(person.name)'s account?</h1>
@@ -11,9 +11,9 @@
     <li><svg class="i"><use href="/icons.svg#link"/></svg><div><strong>#if(links == 1):1 active share link#else:#(links) active share links#endif</strong><small>Stop working right away.</small></div></li>
   </ul>
   #if(error):<p class="error" role="alert">#(error)</p>#endif
-  <form method="post" action="/admin/people/#(person.id)/delete" class="confirm-form" data-confirm-delete="#(person.username)">
+  <form method="post" action="/server/people/#(person.id)/delete" class="confirm-form" data-confirm-delete="#(person.username)">
     <label class="field"><span>Type <strong>#(person.username)</strong> to confirm</span><input type="text" name="confirmUsername" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus></label>
-    <div class="form-actions"><a class="button" href="/admin/people/#(person.id)">Cancel</a><button class="primary destructive" type="submit" data-confirm-button disabled>Delete Account</button></div>
+    <div class="form-actions"><a class="button" href="/server/people/#(person.id)">Cancel</a><button class="primary destructive" type="submit" data-confirm-button disabled>Delete Account</button></div>
   </form>
 </div>
 #endexport

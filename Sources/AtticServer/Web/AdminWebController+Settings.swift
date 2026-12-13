@@ -162,6 +162,6 @@ extension AdminWebController {
         }
         let detail = moved.isEmpty ? "" : "default quota moved \(moved.count) people to \(quota.map(Self.quotaText) ?? "no limit")"
         await req.accounts.audit(user: context.user, action: "settings_changed", detail: detail, ip: req.clientIP)
-        return req.redirect(to: "/admin/settings?saved=1")
+        return req.redirect(to: "/server/settings?saved=1")
     }
 }

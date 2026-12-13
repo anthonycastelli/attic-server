@@ -109,7 +109,7 @@ struct DevController: RouteCollection {
         }
         html += """
         </ul><h2>Pages</h2><ul>
-        <li><a href="/login">Sign in</a> · <a href="/browse">Files</a> · <a href="/admin">Admin</a></li>
+        <li><a href="/login">Sign in</a> · <a href="/browse">Files</a> · <a href="/server">Server</a></li>
         <li><a href="/.well-known/oauth-authorization-server">OAuth metadata</a> · MCP at <code>/mcp</code></li>
         </ul></main>
         """

@@ -91,6 +91,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
         // The dev seed finishes setup, so it goes before the setup token is printed.
         if config.isDevelopment { app.lifecycle.use(DevSeedLifecycle()) }
         app.lifecycle.use(SetupLifecycle())
+        app.lifecycle.use(TunnelRulesLifecycle())
         app.lifecycle.use(BonjourLifecycle())
     }
     Commands.register(on: app)

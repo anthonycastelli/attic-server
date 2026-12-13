@@ -1,6 +1,6 @@
 #extend("shell"):
 #export("content"):
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>#(person.name)</span></nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/server">People</a><svg class="i"><use href="/icons.svg#chevron"/></svg><span>#(person.name)</span></nav>
 <header class="person-head">
   <span class="avatar-xl #(person.status)">#(person.initials)</span>
   <div class="person-id">
@@ -10,8 +10,8 @@
   </div>
   <div class="grow"></div>
   <div class="head-actions">
-    #if(can.newCode):<form method="post" action="/admin/people/#(person.id)/code"><button type="submit"><svg class="i"><use href="/icons.svg#link"/></svg>#if(person.status == "invited"):New Invite Link#else:Send Sign-In Link#endif</button></form>#endif
-    #if(can.setPassword):<a class="button" href="/admin/users/#(person.id)/password"><svg class="i"><use href="/icons.svg#key"/></svg>Set Password</a>#endif
+    #if(can.newCode):<form method="post" action="/server/people/#(person.id)/code"><button type="submit"><svg class="i"><use href="/icons.svg#link"/></svg>#if(person.status == "invited"):New Invite Link#else:Send Sign-In Link#endif</button></form>#endif
+    #if(can.setPassword):<a class="button" href="/server/users/#(person.id)/password"><svg class="i"><use href="/icons.svg#key"/></svg>Set Password</a>#endif
   </div>
 </header>
 #if(notice):<p class="notice success" role="status"><svg class="i"><use href="/icons.svg#check"/></svg>#(notice)</p>#endif
@@ -25,7 +25,7 @@
 
 <div class="detail-layout">
 <div class="detail-main">
-<form class="sheet" method="post" action="/admin/people/#(person.id)" novalidate>
+<form class="sheet" method="post" action="/server/people/#(person.id)" novalidate>
   #if(error):<p class="error" role="alert">#(error)</p>#endif
   <fieldset #if(!can.edit):disabled#endif>
   <section class="form-section">
@@ -64,16 +64,16 @@
     <label class="toggle-row"><span><strong>Public share links</strong><small>#if(linksEnabled):Links anyone can open. Turning this off doesn't revoke links they already made.#else:Share links are off for the whole server right now.#endif</small></span><input type="checkbox" role="switch" name="canSharePublic" #if(form.canSharePublic):checked#endif></label>
   </section>
   </fieldset>
-  #if(can.edit):<div class="form-actions"><a class="button" href="/admin">Cancel</a><button class="primary" type="submit">Save Changes</button></div>#else:<p class="small muted">Only the owner can change the owner's account.</p>#endif
+  #if(can.edit):<div class="form-actions"><a class="button" href="/server">Cancel</a><button class="primary" type="submit">Save Changes</button></div>#else:<p class="small muted">Only the owner can change the owner's account.</p>#endif
 </form>
 
 <section class="panel" id="devices">
-  <div class="panel-head"><h2>Devices and sessions</h2>#if(count(devices) > 1):#if(can.edit):#if(!can.isMe):<form method="post" action="/admin/people/#(person.id)/devices/sign-out"><button type="submit" class="small danger">Sign Out Everywhere</button></form>#endif#endif#endif</div>
+  <div class="panel-head"><h2>Devices and sessions</h2>#if(count(devices) > 1):#if(can.edit):#if(!can.isMe):<form method="post" action="/server/people/#(person.id)/devices/sign-out"><button type="submit" class="small danger">Sign Out Everywhere</button></form>#endif#endif#endif</div>
   #if(count(devices) == 0):<p class="muted">Not signed in anywhere.</p>#else:
   <ul class="device-list">
     #for(d in devices):
     <li><span class="device-icon"><svg class="i"><use href="/icons.svg\##(d.icon)"/></svg></span><div><strong>#(d.name)</strong><small>#(d.kind) · Last seen #(d.lastSeen) · Added #(d.added)</small></div>
-      #if(can.edit):<form method="post" action="/admin/people/#(person.id)/devices/#(d.id)/sign-out"><button type="submit" class="small">Sign Out</button></form>#endif</li>
+      #if(can.edit):<form method="post" action="/server/people/#(person.id)/devices/#(d.id)/sign-out"><button type="submit" class="small">Sign Out</button></form>#endif</li>
     #endfor
   </ul>
   #endif
@@ -101,12 +101,12 @@
     <h2>Account</h2>
     #if(person.status == "disabled"):
     <p class="small muted">#(person.name) can't sign in or sync. Their files are kept.</p>
-    <form method="post" action="/admin/people/#(person.id)/status"><input type="hidden" name="status" value="on"><button type="submit" class="full"><svg class="i"><use href="/icons.svg#power"/></svg>Turn Account On</button></form>
+    <form method="post" action="/server/people/#(person.id)/status"><input type="hidden" name="status" value="on"><button type="submit" class="full"><svg class="i"><use href="/icons.svg#power"/></svg>Turn Account On</button></form>
     #else:
     <p class="small muted">Turning off signs out every device at once and blocks sign-in. Files, shares and links stay.</p>
-    <form method="post" action="/admin/people/#(person.id)/status"><input type="hidden" name="status" value="off"><button type="submit" class="full"><svg class="i"><use href="/icons.svg#power"/></svg>Turn Account Off</button></form>
+    <form method="post" action="/server/people/#(person.id)/status"><input type="hidden" name="status" value="off"><button type="submit" class="full"><svg class="i"><use href="/icons.svg#power"/></svg>Turn Account Off</button></form>
     #endif
-    #if(can.delete):<a class="button danger full" href="/admin/people/#(person.id)/delete"><svg class="i"><use href="/icons.svg#trash"/></svg>Delete Account…</a>#endif
+    #if(can.delete):<a class="button danger full" href="/server/people/#(person.id)/delete"><svg class="i"><use href="/icons.svg#trash"/></svg>Delete Account…</a>#endif
   </section>
   #endif
 </aside>

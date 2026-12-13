@@ -1,10 +1,10 @@
 <nav class="chips" aria-label="Server">
-  <a class="chip #if(tab == "people"):current#endif" href="/admin"><svg class="i"><use href="/icons.svg#people"/></svg>People</a>
-  <a class="chip #if(tab == "settings"):current#endif" href="/admin/settings"><svg class="i"><use href="/icons.svg#sliders"/></svg>Settings</a>
-  <a class="chip #if(tab == "storage"):current#endif" href="/admin/storage"><svg class="i"><use href="/icons.svg#drive"/></svg>Storage</a>
-  <a class="chip #if(tab == "links"):current#endif" href="/admin/links"><svg class="i"><use href="/icons.svg#link"/></svg>Links</a>
-  <a class="chip #if(tab == "health"):current#endif" href="/admin/health"><svg class="i"><use href="/icons.svg#pulse"/></svg>Health</a>
-  <a class="chip #if(tab == "network"):current#endif" href="/admin/network"><svg class="i"><use href="/icons.svg#home"/></svg>Network</a>
-  <a class="chip #if(tab == "sign-in"):current#endif" href="/admin/sign-in"><svg class="i"><use href="/icons.svg#key"/></svg>Sign-in</a>
-  <a class="chip #if(tab == "move"):current#endif" href="/admin/move"><svg class="i"><use href="/icons.svg#upload"/></svg>Move</a>
+  <a class="chip #if(tab == "people"):current#endif" href="/server"><svg class="i"><use href="/icons.svg#people"/></svg>People</a>
+  <a class="chip #if(tab == "settings"):current#endif" href="/server/settings"><svg class="i"><use href="/icons.svg#sliders"/></svg>Settings</a>
+  <a class="chip #if(tab == "storage"):current#endif" href="/server/storage"><svg class="i"><use href="/icons.svg#drive"/></svg>Storage</a>
+  <a class="chip #if(tab == "links"):current#endif" href="/server/links"><svg class="i"><use href="/icons.svg#link"/></svg>Links</a>
+  <a class="chip #if(tab == "health"):current#endif" href="/server/health"><svg class="i"><use href="/icons.svg#pulse"/></svg>Health</a>
+  <a class="chip #if(tab == "network"):current#endif" href="/server/network"><svg class="i"><use href="/icons.svg#home"/></svg>Network</a>
+  <a class="chip #if(tab == "sign-in"):current#endif" href="/server/sign-in"><svg class="i"><use href="/icons.svg#key"/></svg>Sign-in</a>
+  <a class="chip #if(tab == "move"):current#endif" href="/server/move"><svg class="i"><use href="/icons.svg#upload"/></svg>Move</a>
 </nav>

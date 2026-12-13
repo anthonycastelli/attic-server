@@ -19,7 +19,7 @@ Paste the token and the address you want (for example `files.example.com`) into 
 wizard. Attic then:
 
 1. creates a tunnel named after your server,
-2. routes the address to Attic, with `/admin`, `/setup` and `/_dev` answering 404,
+2. routes the address to Attic, with `/server` (and its old address `/admin`), `/setup` and `/_dev` answering 404,
 3. adds a CNAME record pointing at the tunnel,
 4. starts `cloudflared` inside the container and tests the address from the internet.
 
@@ -41,7 +41,7 @@ Point your proxy at `http://<server>:8080` and enter its public address in the w
 Block these paths at the proxy so they stay home-only:
 
 ```
-/admin  /setup  /_dev
+/server  /admin  /setup  /_dev
 ```
 
 The proxy must pass `Host` and `X-Forwarded-For`, allow request bodies of at least 10 MB

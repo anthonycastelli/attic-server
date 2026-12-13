@@ -238,28 +238,28 @@ struct MoveTests {
             let web = AdminNetworkTests()
             let cookie = try await web.signIn(app, username: "anthony", password: "correct horse battery")
             var body = ""
-            try await app.testing().test(.GET, "admin/move", headers: WebTests().cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server/move", headers: WebTests().cookieHeaders(cookie)) { res in
                 #expect(res.status == .ok)
                 body = res.body.string
             }
             #expect(body.contains("Make Move File"))
             #expect(body.contains("intersect.local"))
 
-            #expect(try await web.post(app, "admin/move", cookie: cookie, ["passphrase": "short", "confirm": "short"]).0 == .badRequest)
-            #expect(try await web.post(app, "admin/move", cookie: cookie, ["passphrase": Self.passphrase, "confirm": Self.passphrase + "!"]).0 == .badRequest)
+            #expect(try await web.post(app, "server/move", cookie: cookie, ["passphrase": "short", "confirm": "short"]).0 == .badRequest)
+            #expect(try await web.post(app, "server/move", cookie: cookie, ["passphrase": Self.passphrase, "confirm": Self.passphrase + "!"]).0 == .badRequest)
             #expect(!app.moveMode.isMoving)
 
-            let made = try await web.post(app, "admin/move", cookie: cookie, ["passphrase": Self.passphrase, "confirm": Self.passphrase])
-            #expect(made.1 == "/admin/move?ready=1")
+            let made = try await web.post(app, "server/move", cookie: cookie, ["passphrase": Self.passphrase, "confirm": Self.passphrase])
+            #expect(made.1 == "/server/move?ready=1")
             #expect(app.moveMode.isMoving)
-            try await app.testing().test(.GET, "admin/move", headers: WebTests().cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server/move", headers: WebTests().cookieHeaders(cookie)) { res in
                 #expect(res.body.string.contains("Cancel the Move"))
             }
-            try await app.testing().test(.GET, "admin/move/file", headers: WebTests().cookieHeaders(cookie)) { res in
+            try await app.testing().test(.GET, "server/move/file", headers: WebTests().cookieHeaders(cookie)) { res in
                 #expect(res.status == .ok)
                 #expect(res.body.readableBytes > 1000)
             }
-            #expect(try await web.post(app, "admin/move/cancel", cookie: cookie, [:]).1 == "/admin/move?cancelled=1")
+            #expect(try await web.post(app, "server/move/cancel", cookie: cookie, [:]).1 == "/server/move?cancelled=1")
             #expect(!app.moveMode.isMoving)
         }
     }

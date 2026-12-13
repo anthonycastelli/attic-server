@@ -4,7 +4,7 @@
 <div class="page-head">
   <div><h1>People</h1><p class="lede">Accounts, storage and devices for everyone on this server.</p></div>
   <div class="grow"></div>
-  <a class="button primary" href="/admin/people/new"><svg class="i"><use href="/icons.svg#plus"/></svg>Add Person</a>
+  <a class="button primary" href="/server/people/new"><svg class="i"><use href="/icons.svg#plus"/></svg>Add Person</a>
 </div>
 <div class="stats">
   #for(stat in stats):<div class="stat"><div class="small muted">#(stat.label)</div><div class="value">#(stat.value)</div><div class="small muted">#(stat.detail)</div></div>#endfor
@@ -23,8 +23,8 @@
   <thead><tr><th>Name</th><th>Role</th><th>Storage</th><th class="hide-narrow">Devices</th><th class="hide-narrow">Last active</th><th></th></tr></thead>
   <tbody>
   #for(p in people):
-    <tr data-href="/admin/people/#(p.id)" data-role="#(p.role)" data-status="#(p.status)" data-search="#(p.name) #(p.username) #(p.email)">
-      <td class="person-cell"><a href="/admin/people/#(p.id)"><span class="avatar-sm #(p.status)">#(p.initials)</span><span><strong>#(p.name)#if(p.isMe): <span class="you">You</span>#endif</strong><small>#(p.username)#if(p.email): · #(p.email)#endif</small></span></a></td>
+    <tr data-href="/server/people/#(p.id)" data-role="#(p.role)" data-status="#(p.status)" data-search="#(p.name) #(p.username) #(p.email)">
+      <td class="person-cell"><a href="/server/people/#(p.id)"><span class="avatar-sm #(p.status)">#(p.initials)</span><span><strong>#(p.name)#if(p.isMe): <span class="you">You</span>#endif</strong><small>#(p.username)#if(p.email): · #(p.email)#endif</small></span></a></td>
       <td><span class="badge role-#(p.role)">#(p.roleLabel)</span>#if(p.statusLabel):<span class="badge status-#(p.status)">#(p.statusLabel)</span>#endif</td>
       <td><span class="small">#(p.usage)</span>#if(p.meter):<div class="quota-bar #(p.meter.level)" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="#(p.meter.percent)" aria-label="#(p.meter.percent)% of quota used" title="#(p.meter.percent)% of quota used"><span style="width:#(p.meter.percent)%"></span></div>#endif</td>
       <td class="hide-narrow">#(p.devices)</td>

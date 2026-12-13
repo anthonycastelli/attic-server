@@ -35,7 +35,7 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var maxLinkExpiryDays = 365
     public var mcpEnabled = true
     public var mcpAdminScopeAllowed = false
-    /// Serve /admin from the internet (off: LAN and tailnet only).
+    /// Serve /server from the internet (off: LAN and tailnet only).
     public var remoteAdminAllowed = false
     public var backupPath: String?
 
@@ -119,6 +119,8 @@ public struct ServerSettings: Codable, Sendable, Equatable {
         public var sealedTunnelToken: String?
         public var lastCheckAt: Date?
         public var lastCheckProblem: String?
+        /// Which `CloudflareAPI.ingress` rules the tunnel has; nil from before they were counted.
+        public var ingressVersion: Int?
     }
 
     public struct ShortLinkSettings: Codable, Sendable, Equatable {

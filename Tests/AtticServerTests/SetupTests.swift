@@ -110,7 +110,7 @@ struct SetupTests {
                 #expect(res.status == .ok)
                 #expect(res.body.string.contains("http://intersect.local:8080"))
             }
-            #expect(try await self.post(app, "complete", cookie: cookie, [:]).1 == "/login?next=/admin")
+            #expect(try await self.post(app, "complete", cookie: cookie, [:]).1 == "/login?next=/server")
             #expect(try await app.settings.current().setupComplete)
 
             // After setup, the wizard is gone.
@@ -241,11 +241,15 @@ struct SetupTests {
         #expect(!SetupToken.generate().contains("0"))
     }
 
-    @Test func theTunnelKeepsTheAdminConsoleAtHome() throws {
+    @Test func theTunnelKeepsTheServerPagesAtHome() throws {
         let ingress = CloudflareAPI.ingress(hostname: "attic.example.com", origin: "http://127.0.0.1:8080")
         let block = try #require(ingress.first)
         let regex = try Regex(block.path ?? "")
+        #expect("/server/storage".wholeMatch(of: regex) != nil)
+        #expect("/server".wholeMatch(of: regex) != nil)
+        // The old address only redirects now, but stays blocked too.
         #expect("/admin/storage".wholeMatch(of: regex) != nil)
+        #expect("/servers".wholeMatch(of: regex) == nil)
         #expect("/setup/unlock".wholeMatch(of: regex) != nil)
         #expect("/administrator".wholeMatch(of: regex) == nil)
         #expect("/files/abc".wholeMatch(of: regex) == nil)

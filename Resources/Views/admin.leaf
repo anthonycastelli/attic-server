@@ -37,7 +37,7 @@
         <td class="hide-narrow"><code>#(domain.example)</code></td>
         <td class="hide-narrow muted">#(domain.people)</td>
         <td class="actions">
-          <form method="post" action="/admin/short-links">
+          <form method="post" action="/server/short-links">
             <input type="hidden" name="host" value="#(domain.host)">
             #if(!domain.isDefault):<button type="submit" name="action" value="default">Make Default</button>#endif
             <button type="submit" name="action" value="remove" class="danger">Remove</button>
@@ -48,7 +48,7 @@
     </tbody>
   </table>
   #endif
-  <form class="settings" method="post" action="/admin/short-links">
+  <form class="settings" method="post" action="/server/short-links">
     <input type="hidden" name="action" value="add">
     <label class="field">Add a short domain<input type="text" name="host" placeholder="atc.li or go.yourdomain.com" autocapitalize="off" spellcheck="false" required></label>
     #if(shortLinks.viaCloudflare):

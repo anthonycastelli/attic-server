@@ -7,7 +7,7 @@
   <div class="result #if(!status.ok):failed#endif">
     <svg class="i"><use href="#(status.icon)"/></svg>
     <div><strong>#(status.title)</strong><p>#(status.detail)</p></div>
-    #if(canCheck):<form method="post" action="/admin/network/check"><button type="submit">Check Again</button></form>#endif
+    #if(canCheck):<form method="post" action="/server/network/check"><button type="submit">Check Again</button></form>#endif
   </div>
   #if(saved):<p class="notice">Saved.</p>#endif
   #if(busy):<p class="notice">A change is still running. Reload this page in a moment to see how it went.</p>#endif
@@ -24,7 +24,7 @@
   </details>
   #endif
 
-  <form class="settings" method="post" action="/admin/network">
+  <form class="settings" method="post" action="/server/network">
     <p class="hint">At home, devices use <strong>#(homeAddress)</strong>.#if(!isLocal): You're on the away-from-home address now: if you change it, open Attic again at the new one.#endif</p>
     <div class="choice">
       <label class="option"><input type="radio" name="remoteMode" value="home" #if(mode == "home"):checked#endif><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network. Turning this on removes the tunnel or leaves the tailnet.</small></span></label>

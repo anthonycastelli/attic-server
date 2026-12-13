@@ -490,7 +490,7 @@ struct SetupController: RouteCollection {
             await req.application.setupEvents.reset()
             let lan = try await req.settings.current().lanURL
             let base = !Web.isHTTPS(req) && lan?.hasPrefix("https://") == true ? lan! : ""
-            let response = req.redirect(to: base + "/login?next=/admin")
+            let response = req.redirect(to: base + "/login?next=/server")
             response.cookies[Self.cookieName] = HTTPCookies.Value(string: "", expires: Date(timeIntervalSince1970: 0), path: "/setup")
             return response
 
