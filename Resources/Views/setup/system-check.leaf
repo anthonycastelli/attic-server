@@ -1,0 +1,12 @@
+<div class="platform"><strong>#(report.platform)</strong><span>#(report.platformDetail)</span><span class="pill">#(report.passed) passed · #(report.attention) attention</span></div>
+<ul class="checks">
+  #for(c in report.checks):
+  <li class="check #(c.status)">
+    <span class="icon"><svg class="i"><use href="/icons.svg##if(c.status == "pass"):check#elseif(c.status == "attention"):alert#else:close#endif"/></svg></span>
+    <div><strong>#(c.title)</strong> <small>#(c.meta)</small><p>#(c.detail)</p>
+    #if(c.fix):<div class="fix"><code>#(c.fix)</code><button type="button" class="small" data-copy="#(c.fix)"><svg class="i"><use href="/icons.svg#copy"/></svg>Copy</button></div><p class="hint">#(c.fixHelp)</p>#endif
+    </div>
+  </li>
+  #endfor
+</ul>
+<div class="setup-actions"><a class="button" href="/setup/unlock">Back</a><span><a class="button" href="/setup/system-check">Check again</a> <button class="primary" type="submit" #if(!report.canContinue):disabled#endif>Continue</button></span></div>

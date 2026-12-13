@@ -1,0 +1,6 @@
+<table class="endpoints"><tbody>#for(e in endpoints):<tr><th>#(e.k)</th><td>#(e.v)</td></tr>#endfor</tbody></table>
+<div class="apps">
+  <div><strong>Attic for Mac</strong><small>Finder integration</small></div>
+  <div><strong>iPhone and iPad</strong><small>Files app integration</small></div>
+</div>
+<div class="setup-actions"><a class="button" href="/setup/settings.json">Download settings backup</a><button class="primary" type="submit">Open admin console</button></div>

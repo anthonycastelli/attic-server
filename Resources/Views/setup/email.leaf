@@ -1,0 +1,6 @@
+<label class="field">Mail server<input type="text" name="smtpHost" placeholder="smtp.fastmail.com"></label>
+<label class="field inline">Port<input name="smtpPort" type="number" value="587"></label>
+<label class="field">Username<input type="text" name="smtpUser" autocomplete="off"></label>
+<label class="field">Password<input name="smtpPassword" type="password" autocomplete="off"></label>
+<label class="field">From address<input name="smtpFrom" type="email" placeholder="attic@yourdomain.com"></label>
+<div class="setup-actions"><a class="button" href="/setup/owner-account">Back</a><span><button class="button" name="skip" value="1" formnovalidate>Skip</button> <button class="primary" type="submit">Continue</button></span></div>

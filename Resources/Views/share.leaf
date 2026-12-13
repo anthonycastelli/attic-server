@@ -2,7 +2,7 @@
 #export("body"):
 <div class="share-page #if(!isFolder):viewer-page#endif">
   <header class="viewer-bar">
-    <span class="brand" style="margin:0">#extend("mark")</span>
+    <span class="brand">#extend("mark")</span>
     <div class="title">
       <div class="crumbs"><span>#(serverName)</span>#for(crumb in crumbs):<span class="sep">/</span><a href="#(crumb.href)">#(crumb.name)</a>#endfor</div>
       <div><strong>#(name)</strong>#if(preview):<span class="meta">#(preview.ext)<span class="sep">|</span>#(preview.size)</span>#endif</div>
@@ -43,10 +43,10 @@
     <aside class="viewer-side">
       <h3>Shared by</h3>
       <div class="owner"><span class="avatar">#(sharerInitials)</span><div><strong>#(sharedBy)</strong><div class="muted small">#(sharedAt)</div></div></div>
-      #if(!preview.downloadHref):<p class="notice" style="margin-top:16px">View only: the owner turned off downloads for this link.</p>#endif
+      #if(!preview.downloadHref):<p class="notice space-above">View only: the owner turned off downloads for this link.</p>#endif
       <h3>Details</h3>
       #extend("file-details")
-      <p class="share-foot" style="padding:24px 0 0;text-align:left">Shared privately from a family server with Attic</p>
+      <p class="share-foot">Shared privately from a family server with Attic</p>
     </aside>
   </div>
   #endif

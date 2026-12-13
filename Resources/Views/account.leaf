@@ -1,11 +1,11 @@
 #extend("shell"):
 #export("content"):
-<div class="page-head"><div style="display:flex;gap:16px;align-items:center"><span class="avatar" style="width:56px;height:56px;font-size:19px">#(user.initials)</span><div><h1>#(displayName)</h1><p class="lede">#(username)</p></div></div></div>
-#if(notice):<p class="notice" style="margin-top:16px">#(notice)</p>#endif
-#if(error):<p class="error" style="margin-top:16px">#(error)</p>#endif
+<div class="page-head"><div class="identity"><span class="avatar large">#(user.initials)</span><div><h1>#(displayName)</h1><p class="lede">#(username)</p></div></div></div>
+#if(notice):<p class="notice">#(notice)</p>#endif
+#if(error):<p class="error">#(error)</p>#endif
 <section class="panel">
 <h2>Sign-in methods</h2>
-<p class="muted small" style="margin-bottom:10px">Your password always works. Connect Google or Apple to sign in with them too, here and in the Attic apps.</p>
+<p class="muted small space-below">Your password always works. Connect Google or Apple to sign in with them too, here and in the Attic apps.</p>
 <table class="list">
   <thead><tr><th>Method</th><th>Email</th><th class="hide-narrow">Connected</th><th class="hide-narrow">Last used</th><th></th></tr></thead>
   <tbody>
@@ -16,22 +16,22 @@
       <td>#(identity.email)</td>
       <td class="hide-narrow">#(identity.connected)</td>
       <td class="hide-narrow">#(identity.lastUsed)</td>
-      <td class="actions"><form method="post" action="/account/identities/#(identity.id)/remove" style="display:inline"><button class="danger" type="submit">Remove</button></form></td>
+      <td class="actions"><form method="post" action="/account/identities/#(identity.id)/remove"><button class="danger" type="submit">Remove</button></form></td>
     </tr>
     #endfor
   </tbody>
 </table>
 #if(canConnectApple || canConnectGoogle):
-<div class="providers inline" style="margin-top:16px">
+<div class="providers inline space-above">
   #if(canConnectApple):<a class="button provider apple" href="/auth/apple/start?intent=link">#extend("apple-logo")Connect Apple</a>#endif
   #if(canConnectGoogle):<a class="button provider google" href="/auth/google/start?intent=link">#extend("google-logo")Connect Google</a>#endif
 </div>
 #endif
-#if(setUpHint):<p class="muted small" style="margin-top:16px">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Admin › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
+#if(setUpHint):<p class="muted small space-above">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Admin › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
 </section>
 <section class="panel">
 <h2>Appearance</h2>
-<p class="muted small" style="margin-bottom:12px">Choose how Attic looks in this browser.</p>
+<p class="muted small space-below">Choose how Attic looks in this browser.</p>
 <div class="segmented appearance-choice" role="group" aria-label="Appearance">
   <button type="button" data-set-theme="auto" aria-pressed="true">Match System</button>
   <button type="button" data-set-theme="light" aria-pressed="false">Light</button>

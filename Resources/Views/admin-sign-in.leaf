@@ -11,9 +11,9 @@
 </nav>
 <h1>Sign-in</h1>
 <p class="lede">Let people sign in with Google or Apple. They connect their account first, from Account; a Google or Apple account never creates an Attic account by itself.</p>
-#if(saved):<p class="notice" style="margin-top:16px">Saved.</p>#endif
+#if(saved):<p class="notice space-above">Saved.</p>#endif
 #if(error):<p class="error">#(error)</p>#endif
-#if(!baseURL):<p class="notice" style="margin-top:16px">Google, and Sign in with Apple on the web, need a public https address to send people back to. Set up remote access first (a Cloudflare Tunnel or your own domain).</p>#endif
+#if(!baseURL):<p class="notice space-above">Google, and Sign in with Apple on the web, need a public https address to send people back to. Set up remote access first (a Cloudflare Tunnel or your own domain).</p>#endif
 <form class="settings" method="post" action="/admin/sign-in">
   <h2>Sign in with Apple</h2>
   <label class="check-row"><input type="checkbox" name="appleInApps" #if(appleInApps):checked#endif> Allow Sign in with Apple in the Mac and iPhone apps</label>

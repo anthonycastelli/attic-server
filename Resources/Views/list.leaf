@@ -1,7 +1,7 @@
 #extend("shell"):
 #export("content"):
 <h1>#(heading)</h1>
-<p class="lede" style="margin-bottom:16px">#(lede)</p>
+<p class="lede space-below">#(lede)</p>
 <table class="list">
   <thead><tr>#for(column in columns):<th>#(column)</th>#endfor<th></th></tr></thead>
   <tbody>
@@ -16,6 +16,6 @@
   #endfor
   </tbody>
 </table>
-#if(count(rows) == 0):<p class="muted" style="margin-top:12px">#(empty)</p>#endif
+#if(count(rows) == 0):<p class="muted space-above">#(empty)</p>#endif
 #endexport
 #endextend

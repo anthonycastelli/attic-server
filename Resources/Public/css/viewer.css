@@ -1,0 +1,75 @@
+/* A file's own page: the top bar, the stage with whatever the browser can show, and the
+   details panel. Share pages use the same stage. */
+.viewer-page { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
+.viewer-bar { display: flex; align-items: center; gap: 14px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 10; }
+.viewer-bar .title { min-width: 0; display: grid; gap: 1px; }
+.viewer-bar .title .crumbs { font-size: 12.5px; }
+.viewer-bar .title .crumbs .i { width: 16px; height: 16px; }
+.viewer-bar .title strong { font: 620 17px var(--display); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer-bar .title .meta { color: var(--ink-4); font-weight: 450; font-size: 14px; margin-left: 8px; }
+.viewer-bar .brand { margin: 0; }
+.viewer-bar .grow { flex: 1; }
+.viewer-bar .actions { display: flex; gap: 8px; align-items: center; }
+.viewer-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; min-height: 0; }
+.viewer-stage { background: var(--rail); padding: 32px; display: grid; place-items: center; min-width: 0; }
+.viewer-side { border-left: 1px solid var(--line); background: var(--panel); padding: 24px; overflow-y: auto; }
+.viewer-side h3 { font: 650 11.5px var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 26px 0 10px; }
+.viewer-side h3:first-child { margin-top: 0; }
+.viewer-side .side-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.viewer-side .side-actions .i { width: 16px; height: 16px; }
+.viewer-side .share-foot { padding: 24px 0 0; text-align: left; }
+.viewer-side .owner { display: flex; gap: 12px; align-items: center; }
+.side-list { display: grid; gap: 2px; }
+.side-list .item { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.side-list .item:last-child { border-bottom: 0; }
+.side-list .item .grow { flex: 1; min-width: 0; }
+.side-list .item .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+@media (max-width: 1000px) {
+  .viewer-body { grid-template-columns: 1fr; }
+  .viewer-side { border-left: 0; border-top: 1px solid var(--line); }
+  .viewer-stage { padding: 16px; }
+}
+
+/* File details: label above value */
+.file-details { margin: 0; display: grid; gap: 14px; }
+.file-details > div { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.file-details > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.file-details dt { color: var(--ink-3); font-size: 12.5px; }
+.file-details dd { margin: 0; font-size: 14.5px; overflow-wrap: anywhere; }
+.file-details dd.mono { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-details [hidden] { display: none; }
+
+/* The stage */
+.stage { position: relative; width: 100%; border-radius: 16px; min-height: 420px; display: grid; place-items: center; overflow: hidden; }
+.stage-image { background-color: transparent; padding: 0; }
+.stage-image img { display: block; max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; border-radius: 6px; box-shadow: var(--shadow-lg);
+  background-color: #fff; background-image: conic-gradient(#eceae6 25%, transparent 0 50%, #eceae6 0 75%, transparent 0); background-size: 20px 20px; }
+.stage-video { background: #000; min-height: 0; box-shadow: var(--shadow-lg); }
+.stage-pdf { place-items: stretch; background: var(--panel); box-shadow: var(--shadow); }
+.stage-pdf iframe { width: 100%; height: calc(100vh - 150px); min-height: 480px; border: 0; display: block; }
+.stage-text { place-items: stretch; background: var(--panel); box-shadow: var(--shadow); min-height: 0; max-width: 900px; }
+.stage-text pre { margin: 0; padding: 32px 36px; max-height: calc(100vh - 160px); overflow: auto; font: 13px/1.7 var(--mono); color: var(--ink-2);
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.stage-note { margin: 0; padding: 12px 36px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12.5px; }
+.stage-audio { background: transparent; padding: 40px 20px; min-height: 360px; overflow: visible; }
+.stage-none { background: transparent; }
+
+/* Placeholder for files the browser can't show */
+.placeholder { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 48px 24px; text-align: center; max-width: 380px; }
+.placeholder[hidden] { display: none; }
+.placeholder strong { margin-top: 18px; font: 620 17px var(--display); overflow-wrap: anywhere; }
+.placeholder p { margin: 10px 0 16px; }
+.file-glyph { position: relative; width: 104px; height: 132px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px 30px 12px 12px; box-shadow: var(--shadow); }
+.file-glyph::before { content: ""; position: absolute; top: -1px; right: -1px; width: 30px; height: 30px; background: var(--soft);
+  border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0 30px 0 10px; }
+.file-glyph span { position: absolute; left: 12px; bottom: 14px; background: var(--primary); color: var(--on-primary); font: 650 11px var(--mono);
+  letter-spacing: .05em; padding: 4px 8px; border-radius: 6px; }
+
+/* Share pages */
+.share-page { min-height: 100vh; display: flex; flex-direction: column; }
+.share-folder { max-width: 1080px; width: 100%; margin: 0 auto; padding: 32px 32px 48px; }
+.share-foot { color: var(--ink-4); text-align: center; padding: 20px; font-size: 12.5px; }
+
+@media (max-width: 860px) {
+  .viewer-bar { padding: 12px 14px; flex-wrap: wrap; }
+}

@@ -4,11 +4,11 @@
   <form class="card" method="post" action="/login/code">
     <div class="brand">#extend("mark")#(serverName)</div>
     <h1>Two-Factor Code</h1>
-    <p class="lede" style="margin-bottom:18px">Enter the 6-digit code from your authenticator app to finish signing in.</p>
+    <p class="lede">Enter the 6-digit code from your authenticator app to finish signing in.</p>
     #if(error):<p class="error">#(error)</p>#endif
     <label class="field">Code<input type="text" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" autofocus required></label>
     <button class="primary" type="submit">Continue</button>
-    <p class="small muted" style="margin:12px 0 0"><a href="/login">Start over</a></p>
+    <p class="small muted space-above"><a href="/login">Start over</a></p>
   </form>
 </main>
 #endexport

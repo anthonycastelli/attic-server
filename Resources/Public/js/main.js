@@ -1,0 +1,24 @@
+// Attic's web pages. Every page loads this one module; each part below looks for its own
+// elements and does nothing on pages that don't have them. Plain ES modules, no build step:
+// edit a file and reload.
+//
+//   lib/       shared helpers: the API, dialogs, toasts, copying, building elements
+//   files/     folders and files: uploads, item actions, sharing, links
+//   preview/   a file's own page: image, audio, video and Markdown previews
+//   admin/     admin pages, and joining from an invite
+import { wireAdmin } from "./admin/admin.js";
+import { wireAppearance } from "./appearance.js";
+import { wireFolderPage } from "./files/folder-page.js";
+import { wireItemActions } from "./files/item-actions.js";
+import { wireCopyButtons } from "./lib/clipboard.js";
+import { wirePreview } from "./preview/preview.js";
+import { wireSetup } from "./setup.js";
+
+// Modules run once the page is parsed, so the elements are all there.
+wireAppearance();
+wireCopyButtons();
+wireFolderPage();
+wireItemActions();
+wirePreview();
+wireAdmin();
+wireSetup();

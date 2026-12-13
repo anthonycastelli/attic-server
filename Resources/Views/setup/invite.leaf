@@ -1,0 +1,8 @@
+#if(count(invites) > 0):
+<table class="invites"><thead><tr><th>Person</th><th>Code</th><th>Link</th></tr></thead><tbody>
+  #for(i in invites):<tr><td>#(i.name) <small>#(i.username)</small></td><td><code>#(i.code)</code></td><td><button type="button" data-copy="#(i.link)">Copy Link</button></td></tr>#endfor
+</tbody></table>
+<p class="hint">Send each person their link. Opening it in Attic fills in the server; they choose their own password.</p>
+#endif
+<label class="field">One person per line: name, then username<textarea name="people" rows="4" placeholder="Jordan Smith, jordan&#10;Riley Smith, riley"></textarea></label>
+<div class="setup-actions"><a class="button" href="/setup/features">Back</a><span><button class="button" type="submit">Create invitations</button> <a class="button primary" href="/setup/complete">Continue</a></span></div>

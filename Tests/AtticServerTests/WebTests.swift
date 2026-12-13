@@ -242,7 +242,7 @@ struct WebTests {
 
     @Test func staticFilesAreRevalidated() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "attic.js") { res in
+            try await app.testing().test(.GET, "js/main.js") { res in
                 #expect(res.status == .ok)
                 #expect(res.headers.first(name: .cacheControl) == "no-cache")
             }

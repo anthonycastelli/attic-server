@@ -28,8 +28,8 @@ The Mac and iPhone app has its own build notes in the
 | --- | --- |
 | `Sources/AtticServer/` | The server: `App`, `API`, `Auth`, `Store`, `Watcher`, `Sync`, `Share`, `Web`, `MCP` (with OAuth), `Setup`, `Commands`, `Jobs`, `Helpers`, `Dev` |
 | `Sources/attic/` | The `attic` binary (`serve`, `doctor`, `backup`, `restore`, `setup reset`) |
-| `Resources/Views/` | Leaf templates for setup, share pages, the file browser, admin and account |
-| `Resources/Public/` | CSS and scripts |
+| `Resources/Views/` | Leaf templates for share pages, the file browser, admin and account; `setup/` holds one partial per setup step |
+| `Resources/Public/` | Static files. `attic.css` imports the styles in `css/`, one file per area; `js/main.js` loads the scripts in `js/`, plain ES modules. No build step: edit and reload |
 | `deploy/` | Compose files for production and local development, the container start script, `install.sh` and `upgrade.sh` |
 | `Tools/` | Dev stack scripts |
 | `docs/` | These guides, with their screenshots and images |

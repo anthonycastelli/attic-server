@@ -78,8 +78,9 @@ const actions = {
 
 export function wireItemActions() {
   onClick("[data-item-action]", async (button) => {
-    const action = actions[button.dataset.itemAction];
-    if (!action) return;
+    const name = button.dataset.itemAction;
+    if (!Object.hasOwn(actions, name)) return;
+    const action = actions[name];
     try {
       await action(button, button.dataset.id, button.dataset.name);
     } catch (error) {

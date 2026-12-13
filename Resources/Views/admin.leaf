@@ -19,7 +19,7 @@
   #endfor
   </tbody>
 </table>
-#if(count(rows) == 0):<p class="muted" style="margin-top:12px">#(empty)</p>#endif
+#if(count(rows) == 0):<p class="muted space-above">#(empty)</p>#endif
 #if(shortLinks):
 <section class="panel short-links">
   <h2>Short links</h2>
@@ -37,7 +37,7 @@
         <td class="hide-narrow"><code>#(domain.example)</code></td>
         <td class="hide-narrow muted">#(domain.people)</td>
         <td class="actions">
-          <form method="post" action="/admin/short-links" style="display:inline">
+          <form method="post" action="/admin/short-links">
             <input type="hidden" name="host" value="#(domain.host)">
             #if(!domain.isDefault):<button type="submit" name="action" value="default">Make Default</button>#endif
             <button type="submit" name="action" value="remove" class="danger">Remove</button>

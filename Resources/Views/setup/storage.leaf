@@ -1,0 +1,9 @@
+<dl class="folders">
+  #for(f in folders):<div><dt>#(f.name)</dt><dd><code>#(f.path)</code><small>#(f.holds)</small></dd></div>#endfor
+</dl>
+<p class="hint">To use other folders, change <code>ATTIC_DATA</code> and <code>ATTIC_SYSTEM</code> in the compose file and restart Attic. Move what's already there first.</p>
+<label class="field">Default quota per person (GB)<input type="text" name="quotaGB" inputmode="decimal" value="200" placeholder="No limit"></label>
+<p class="hint">Leave empty for no limit. You can set each person's quota later.</p>
+<label class="field">Versions kept per file<input name="versions" type="number" min="0" max="100" value="#(settings.versionsToKeep)"></label>
+<label class="field">Days in the trash<input name="trashDays" type="number" min="1" max="365" value="#(settings.trashDays)"></label>
+<div class="setup-actions"><a class="button" href="/setup/system-check">Back</a><button class="primary" type="submit">Continue</button></div>

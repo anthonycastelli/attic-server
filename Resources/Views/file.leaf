@@ -4,7 +4,7 @@
   <header class="viewer-bar">
     <a class="button icon-button" href="#(backHref)" title="Close" aria-label="Close"><svg class="i"><use href="/icons.svg#close"/></svg></a>
     <div class="title">
-      <div class="crumbs"><svg class="i" style="width:16px;height:16px"><use href="/icons.svg#folder"/></svg>#for(crumb in crumbs):<a href="/browse/#(crumb.id)">#(crumb.name)</a><span class="sep">/</span>#endfor</div>
+      <div class="crumbs"><svg class="i"><use href="/icons.svg#folder"/></svg>#for(crumb in crumbs):<a href="/browse/#(crumb.id)">#(crumb.name)</a><span class="sep">/</span>#endfor</div>
       <div><strong>#(item.name)</strong><span class="meta">#(preview.ext)<span class="sep">|</span>#(item.size)</span></div>
     </div>
     <div class="grow"></div>
@@ -42,8 +42,8 @@
       #if(item.canRename || item.canDelete):
       <h3>Manage</h3>
       <div class="side-actions">
-        #if(item.canRename):<button class="small" data-item-action="rename" data-id="#(item.id)" data-name="#(item.name)"><svg class="i" style="width:16px;height:16px"><use href="/icons.svg#edit"/></svg>Rename</button>#endif
-        #if(item.canDelete):<button class="small danger" data-item-action="delete" data-id="#(item.id)" data-name="#(item.name)"><svg class="i" style="width:16px;height:16px"><use href="/icons.svg#trash"/></svg>Delete</button>#endif
+        #if(item.canRename):<button class="small" data-item-action="rename" data-id="#(item.id)" data-name="#(item.name)"><svg class="i"><use href="/icons.svg#edit"/></svg>Rename</button>#endif
+        #if(item.canDelete):<button class="small danger" data-item-action="delete" data-id="#(item.id)" data-name="#(item.name)"><svg class="i"><use href="/icons.svg#trash"/></svg>Delete</button>#endif
       </div>
       #endif
     </aside>

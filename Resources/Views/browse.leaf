@@ -15,7 +15,7 @@
   #endif
   <div class="page-head">
     <div>
-      #if(count(crumbs) > 0):<div class="crumbs" style="margin-bottom:6px">#for(crumb in crumbs):<a href="/browse/#(crumb.id)">#(crumb.name)</a><span class="sep">/</span>#endfor</div>#endif
+      #if(count(crumbs) > 0):<div class="crumbs">#for(crumb in crumbs):<a href="/browse/#(crumb.id)">#(crumb.name)</a><span class="sep">/</span>#endfor</div>#endif
       <h1>#(folder.name)</h1>
       <p class="lede">#(summary)</p>
     </div>
