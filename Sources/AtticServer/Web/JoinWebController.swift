@@ -63,14 +63,16 @@ struct JoinWebController: RouteCollection {
     func invalid(_ req: Request) async throws -> Response {
         await req.application.signInLimiter.recordFailure("ip:" + req.clientIP)
         let settings = try await req.settings.current()
-        return try await WebController.uncached(req.view.render("message", Message(
+        let view: View = try await req.view.render("message", Message(
             title: "Invite expired – \(settings.name)",
             serverName: settings.name,
             heading: "This invite has expired",
             message: "Invite links work once, for 14 days. Ask the person who runs this Attic to send you a new one.",
             actionHref: "/login",
             actionTitle: "Go to Sign In",
-        )).encodeResponse(status: .notFound, for: req))
+        ))
+        let response = Web.html(view, status: .notFound)
+        return WebController.uncached(response)
     }
 
     struct Message: Encodable {
@@ -89,7 +91,9 @@ struct JoinWebController: RouteCollection {
         guard let user = try await req.accounts.invitedUser(code: code), user.status != .disabled else {
             return try await self.invalid(req)
         }
-        return try await WebController.uncached(req.view.render("join", self.context(req, user: user, code: code)).encodeResponse(for: req))
+        let view: View = try await req.view.render("join", self.context(req, user: user, code: code))
+        let response = Web.html(view, status: .ok)
+        return WebController.uncached(response)
     }
 
     @Sendable
@@ -101,9 +105,10 @@ struct JoinWebController: RouteCollection {
             return try await self.invalid(req)
         }
         func fail(_ message: String, field: String?) async throws -> Response {
-            try await WebController.uncached(req.view.render("join", self.context(req, user: user, code: code, form: form,
-                                                                                  error: message, errorField: field))
-                .encodeResponse(status: .badRequest, for: req))
+            let view: View = try await req.view.render("join", self.context(req, user: user, code: code, form: form,
+                                                                      error: message, errorField: field))
+            let response = Web.html(view, status: .badRequest)
+            return WebController.uncached(response)
         }
         let name = (form.displayName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let email = (form.email ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

@@ -361,7 +361,7 @@ struct AdminPeopleController: RouteCollection {
         let mailto = person.email.map { email in
             "mailto:\(email)?subject=\(Self.encode(subject))&body=\(Self.encode(message))"
         }
-        let view = try await req.view.render("admin-invite", InviteContext(
+        let view: View = try await req.view.render("admin-invite", InviteContext(
             title: "\(isReset ? "Sign-in link" : "Invite") for \(person.displayName) – Attic admin",
             user: Web.shellUser(me),
             personID: try person.requireID(),
@@ -382,7 +382,8 @@ struct AdminPeopleController: RouteCollection {
             message: message,
         ))
         // The code exists only on this page; don't let it sit in a cache.
-        return try await WebController.uncached(view.encodeResponse(status: isNew ? .created : .ok, for: req))
+        let response = Web.html(view, status: isNew ? .created : .ok)
+        return WebController.uncached(response)
     }
 
     @Sendable
