@@ -63,10 +63,11 @@ enum AudioPeaks {
             }
             data = try JSONEncoder().encode(peaks)
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-            let temporary = "\(path).\(UUID().uuidString).tmp"
-            if FileManager.default.createFile(atPath: temporary, contents: data) {
-                _ = try? FileManager.default.replaceItemAt(URL(fileURLWithPath: path), withItemAt: URL(fileURLWithPath: temporary))
-                try? FileManager.default.removeItem(atPath: temporary)
+            // Written beside the cache entry and renamed into place, so a reader never sees half a file.
+            do {
+                try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+            } catch {
+                req.logger.notice("Couldn't cache the waveform for \(item.name): \(error)")
             }
         }
         var headers = HTTPHeaders()
