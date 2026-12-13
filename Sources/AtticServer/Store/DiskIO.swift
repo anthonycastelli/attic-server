@@ -65,6 +65,16 @@ enum DiskIO {
         #endif
     }
 
+    /// Takes the ID tag off, as a copy tool that drops extended attributes would.
+    @discardableResult
+    static func removeID(at path: String) -> Bool {
+        #if canImport(Darwin)
+            return removexattr(path, self.idAttribute, XATTR_NOFOLLOW) == 0
+        #else
+            return lremovexattr(path, self.idAttribute) == 0
+        #endif
+    }
+
     /// Whether the file system at `directory` keeps extended attributes.
     static func supportsExtendedAttributes(at directory: String) -> Bool {
         let probe = directory + "/.attic-xattr-probe-\(UUID().uuidString)"

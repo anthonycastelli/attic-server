@@ -4,9 +4,6 @@ import FluentSQLiteDriver
 import Foundation
 import Testing
 import VaporTesting
-#if canImport(Darwin)
-    import Darwin
-#endif
 
 /// Moving to another NAS: the sealed move file, the read-only mode while moving, and a
 /// restore that refuses anything wrong, partial or not yet copied.
@@ -47,13 +44,7 @@ struct MoveTests {
         if let walker = FileManager.default.enumerator(atPath: root) {
             while let relative = walker.nextObject() as? String { paths.append(root + "/" + relative) }
         }
-        for path in paths {
-            #if canImport(Darwin)
-                removexattr(path, DiskIO.idAttribute, XATTR_NOFOLLOW)
-            #else
-                lremovexattr(path, DiskIO.idAttribute)
-            #endif
-        }
+        for path in paths { DiskIO.removeID(at: path) }
     }
 
     @Test func aMoveFileRestoresOnANewNASAndGivesFilesTheirIDsBack() async throws {
