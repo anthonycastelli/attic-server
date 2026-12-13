@@ -14,6 +14,7 @@ struct SharePageController: RouteCollection {
         files.get("download", use: self.download)
         files.get("download", ":itemID", use: self.download)
         files.get("view", ":itemID", use: self.view)
+        files.get("peaks", ":itemID", use: self.peaks)
     }
 
     /// A resolved link: the record, its top item and the server's settings.
@@ -299,5 +300,18 @@ struct SharePageController: RouteCollection {
     @Sendable
     func view(req: Request) async throws -> Response {
         try await self.file(req, inline: true)
+    }
+
+    /// The audio player's waveform: open to anyone who can play the file.
+    @Sendable
+    func peaks(req: Request) async throws -> Response {
+        let resolved: Resolved
+        switch try await self.resolve(req) {
+        case let .failure(response): return response
+        case let .success(value): resolved = value
+        }
+        guard Self.isUnlocked(resolved.link, req: req) else { throw Abort(.unauthorized) }
+        guard let item = try await self.target(resolved, req: req) else { throw Abort(.notFound) }
+        return try await AudioPeaks.response(for: item, req: req)
     }
 }

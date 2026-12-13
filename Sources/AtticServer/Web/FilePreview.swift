@@ -13,6 +13,10 @@ struct FilePreview: Encodable {
     var size: String
     var inlineHref: String?
     var downloadHref: String?
+    /// Audio: where the player gets its waveform, next to the file's `view` address.
+    var peaksHref: String?
+    /// The file's size in bytes, so the player knows whether it may decode the file itself.
+    var bytes: Int64
     var text: String?
     var textTruncated: Bool
     /// Markdown files: the rendered page, shown first, with the source a click away.
@@ -98,11 +102,19 @@ struct FilePreview: Encodable {
             size: Web.size(size),
             inlineHref: kind == "none" ? nil : inlineHref,
             downloadHref: downloadHref,
+            peaksHref: kind == "audio" ? Self.peaksHref(inlineHref) : nil,
+            bytes: size,
             text: text,
             textTruncated: truncated,
             html: html,
             details: details,
         )
+    }
+
+    /// `/view/<id>` → `/peaks/<id>`, and the same under a share link's `/files/<token>/`.
+    static func peaksHref(_ inlineHref: String) -> String? {
+        guard let range = inlineHref.range(of: "/view/", options: .backwards) else { return nil }
+        return inlineHref.replacingCharacters(in: range, with: "/peaks/")
     }
 
     static func mediaType(_ ext: String) -> String {

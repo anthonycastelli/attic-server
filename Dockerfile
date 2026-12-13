@@ -39,7 +39,8 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH CGO_ENABLED=0 \
 FROM alpine:3
 ARG TARGETARCH
 # setpriv (util-linux, not the BusyBox one) drops root in attic-start; setcap lets Caddy bind 443 unprivileged.
-RUN apk add --no-cache ca-certificates tzdata curl tailscale setpriv libcap-setcap \
+# ffmpeg decodes audio for the players' waveforms.
+RUN apk add --no-cache ca-certificates tzdata curl tailscale setpriv libcap-setcap ffmpeg \
     && curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${TARGETARCH}" \
         -o /usr/local/bin/cloudflared \
     && chmod +x /usr/local/bin/cloudflared

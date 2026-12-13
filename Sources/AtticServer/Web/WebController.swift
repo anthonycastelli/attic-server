@@ -16,6 +16,7 @@ struct WebController: RouteCollection {
         routes.get("item", ":itemID", use: self.browse)
         routes.get("download", ":itemID", use: self.download)
         routes.get("view", ":itemID", use: self.view)
+        routes.get("peaks", ":itemID", use: self.peaks)
         routes.get("search", use: self.search)
         routes.get("links", use: self.links)
         routes.get("trash", use: self.trash)
@@ -421,6 +422,15 @@ struct WebController: RouteCollection {
         let (item, _) = try await req.store.item(id, for: context.userID)
         guard item.kind == .file else { throw Abort(.badRequest) }
         return try await Web.stream(req.store.path(of: item), name: item.name, inline: true, req: req)
+    }
+
+    /// The waveform the audio player draws, so it needn't download the file to draw it.
+    @Sendable
+    func peaks(req: Request) async throws -> Response {
+        let context = try Web.requireUser(req)
+        guard let id = req.parameters.get("itemID", as: UUID.self) else { throw Abort(.notFound) }
+        let (item, _) = try await req.store.item(id, for: context.userID)
+        return try await AudioPeaks.response(for: item, req: req)
     }
 
     @Sendable

@@ -374,13 +374,39 @@ tr:hover .row-actions, tr:focus-within .row-actions { opacity: 1; }
 .audio-title { min-width: 0; display: grid; }
 .audio-title strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 620 16px var(--display); }
 .audio-title span { color: var(--ink-3); font-size: 12.5px; }
-.player-audio .player-controls { flex-wrap: wrap; }
-.player-audio [data-control=back] { order: -2; }
-.player-audio .pc-play { order: -1; width: 46px; height: 46px; background: var(--primary); color: var(--on-primary); }
+.player-audio .player-controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin-top: 10px; }
+.pc-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pc-center { gap: 10px; }
+.pc-right { justify-content: flex-end; }
+.player-audio .pc-play { width: 46px; height: 46px; background: var(--primary); color: var(--on-primary); }
 .player-audio .pc-play:hover { background: var(--primary); filter: brightness(1.25); }
-.player-audio [data-control=forward] { order: -1; }
-.player-audio .pc-seek { flex: 1 1 140px; }
-@media (prefers-reduced-motion: reduce) { .player-audio.playing .audio-cover svg { animation: none; } * { transition: none !important; } }
+:root[data-theme=dark] .player-audio .pc-play:hover { filter: brightness(.92); }
+
+/* The waveform seek bar: an audio region with the played part tinted and a playhead. The
+   canvas takes its colours from the swatches, so they follow the theme. */
+.wave { --wave-played: light-dark(#2F3F8F, #F2F2F2); --wave-rest: light-dark(#C9CAD6, #4A4A4A);
+  --wave-head: light-dark(#0F1228, #FFC25A); --wave-hover: light-dark(rgba(15,18,40,.28), rgba(255,255,255,.32));
+  --wave-tint: light-dark(rgba(47,63,143,.07), rgba(255,255,255,.05));
+  position: relative; height: 76px; border-radius: 10px; background: var(--soft); cursor: pointer; touch-action: none;
+  outline: none; transition: height .25s ease, background-color .25s ease; }
+.wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: inherit; }
+.wave.is-loading canvas { animation: wave-wait 1.2s ease-in-out infinite alternate; }
+@keyframes wave-wait { from { opacity: .45; } to { opacity: 1; } }
+.wave.is-flat { height: 24px; background: transparent; }
+.wave.is-dragging { cursor: grabbing; }
+.wave:focus-visible { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+.wave-swatch[data-swatch=played] { color: var(--wave-played); }
+.wave-swatch[data-swatch=rest] { color: var(--wave-rest); }
+.wave-swatch[data-swatch=head] { color: var(--wave-head); }
+.wave-swatch[data-swatch=hover] { color: var(--wave-hover); }
+.wave-swatch[data-swatch=tint] { color: var(--wave-tint); }
+.wave-swatch { position: absolute; width: 0; height: 0; overflow: hidden; }
+.wave-tip { position: absolute; bottom: calc(100% + 8px); translate: -50% 0; padding: 3px 7px; border-radius: 6px; pointer-events: none;
+  background: var(--primary); color: var(--on-primary); font: 600 11.5px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0,0,0,.18); }
+.wave-times { display: flex; justify-content: space-between; margin-top: 6px; }
+.wave-times .pc-time { min-width: 0; color: var(--ink-3); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .player-audio.playing .audio-cover svg, .wave.is-loading canvas { animation: none; } * { transition: none !important; } }
 
 /* Share pages */
 .share-page { min-height: 100vh; display: flex; flex-direction: column; }
@@ -580,3 +606,4 @@ table.list td.actions .icon-button { width: 32px; padding: 0; }
 .short-choices label { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
 .short-choices label input { margin-top: 2px; flex: none; }
 .short-choices .muted { display: block; font-size: 12.5px; }
+@media (max-width: 480px) { .player-audio input[data-volume] { display: none; } }
