@@ -34,6 +34,8 @@
 .setup-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 .setup-actions .button, .setup-actions button { height: 44px; padding: 0 20px; border-radius: 999px; font-size: 15px; }
 .setup-actions > span { display: flex; gap: 8px; }
+/* Drawn first, though later in the markup than the button Return should press. */
+.setup-actions > .start { order: -1; }
 .setup button.small { height: 34px; padding: 0 12px; font-size: 13.5px; border-radius: 999px; gap: 6px; flex: none; }
 .setup button.small .i { width: 16px; height: 16px; }
 .result { display: flex; gap: 14px; align-items: center; padding: 16px 18px; border-radius: 16px; background: var(--ok-soft); }

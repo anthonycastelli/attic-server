@@ -10,5 +10,6 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
   </select>
 </label>
 <p class="hint">Setup only works from your home network.</p>
-<div class="setup-actions"><button type="submit" name="restore" value="1">Unlock and restore from another NAS</button><button class="primary" type="submit">Unlock and continue</button></div>
+<!-- Return submits with the first button, so "continue" comes first; CSS puts restore on the left. -->
+<div class="setup-actions"><button class="primary" type="submit">Unlock and continue</button><button class="start" type="submit" name="restore" value="1">Unlock and restore from another NAS</button></div>
 <p class="hint">Moving Attic from another NAS? Install here, copy the files over, then unlock and restore: people, devices and links come along.</p>
