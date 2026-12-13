@@ -54,19 +54,40 @@ jobs:
             echo "::error::$VERSION is already released (tag v$VERSION). Use a new version."
             exit 1
           fi
+      # The swift:6.2 tag moves with patch releases, and a build folder from another
+      # compiler can't be reused, so the compiler's version is part of the cache key.
+      - name: Read the Swift version
+        id: swift
+        run: echo "version=$(swift --version 2>&1 | head -1 | tr -cd 'A-Za-z0-9.-')" >> "$GITHUB_OUTPUT"
+      # Compiled dependencies from the last run, so only Attic's own code recompiles.
+      - name: Restore the test build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            Server/.build
+            AtticAPI/.build
+          key: test-build-${{ steps.swift.outputs.version }}-${{ hashFiles('Server/Package.resolved', 'AtticAPI/Package.swift') }}
+          restore-keys: test-build-${{ steps.swift.outputs.version }}-
       - name: Test the server
         run: swift test --package-path Server
       - name: Test the shared API code
         run: swift test --package-path AtticAPI
 
+  # Each architecture builds on its own runner (both cross-compile on x86, so neither
+  # needs an ARM machine) and pushes its image by digest; `publish` then joins the two
+  # into one multi-arch tag. Sharing one runner made each compile take twice as long.
   image:
-    name: Build and publish the Docker image
+    name: Build the ${{ matrix.arch }} image
     needs: test
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
       packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [amd64, arm64]
     steps:
       - name: Get the server code
         uses: actions/checkout@v5
@@ -81,7 +102,7 @@ jobs:
           path: AtticAPI
           ssh-key: ${{ secrets.ATTIC_API_DEPLOY_KEY }}
       # The runner's image has ~30 GB of toolchains Attic doesn't use. Clear them, then
-      # stop here, before an hour of building, if the disk still looks too small.
+      # stop here, before the build, if the disk still looks too small.
       - name: Free up disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
@@ -95,8 +116,97 @@ jobs:
       # Swift and Caddy cross-compile on the runner's own CPU (see the Dockerfile). QEMU
       # only runs the arm64 image's short package-install steps.
       - name: Set up arm64 emulation
+        if: matrix.arch == 'arm64'
         uses: docker/setup-qemu-action@v3
-      - name: Set up the multi-platform builder
+      - name: Set up the builder
+        id: buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Sign in to GitHub Packages
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The Swift build folder (compiled dependencies) from the last run. The key changes
+      # when the dependencies or the Dockerfile (and so the toolchain) change; a miss
+      # still starts from the newest older copy.
+      - name: Restore the Swift build cache
+        id: swift-cache
+        uses: actions/cache@v4
+        with:
+          path: swift-build-cache
+          key: swift-build-${{ matrix.arch }}-${{ hashFiles('Server/Dockerfile', 'Server/Package.resolved') }}
+          restore-keys: swift-build-${{ matrix.arch }}-
+      # Moves that folder into the builder's cache mount, and back out after the build.
+      # The id matches the cache mount in the Dockerfile.
+      - name: Load the Swift build cache into the builder
+        uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          cache-map: |
+            {
+              "swift-build-cache": {
+                "target": "/src/Server/.build",
+                "id": "attic-swift-build-${{ matrix.arch }}"
+              }
+            }
+          skip-extraction: ${{ steps.swift-cache.outputs.cache-hit }}
+      - name: Work out the image labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/attic
+          # Without this the version label is the first tag, "latest".
+          labels: |
+            org.opencontainers.image.version=${{ inputs.version }}
+      - name: Build for ${{ matrix.arch }} and push by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Server/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/attic,push-by-digest=true,name-canonical=true,push=true
+          # What the server shows as its version, in its pages and the API.
+          build-args: ATTIC_VERSION=${{ inputs.version }}
+          # Every layer, so the static SDK and the runtime packages aren't redone.
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.arch }}
+      - name: Save the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+      - name: Upload the digest
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish the multi-arch image
+    needs: image
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Get the server code
+        uses: actions/checkout@v5
+        with:
+          path: Server
+      - name: Download the digests
+        uses: actions/download-artifact@v4
+        with:
+          path: digests
+          pattern: digest-*
+          merge-multiple: true
+      - name: Set up the builder
         uses: docker/setup-buildx-action@v3
       - name: Sign in to GitHub Packages
         uses: docker/login-action@v3
@@ -113,22 +223,15 @@ jobs:
             type=raw,value=latest
             type=raw,value=${{ inputs.version }}
             type=sha,format=short
-          # Without this the version label is the first tag, "latest".
-          labels: |
-            org.opencontainers.image.version=${{ inputs.version }}
-      - name: Build for amd64 and arm64 and publish
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Server/Dockerfile
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          # What the server shows as its version, in its pages and the API.
-          build-args: ATTIC_VERSION=${{ inputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=min
+      - name: Join amd64 and arm64 under the tags
+        working-directory: digests
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/attic
+        run: |
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "$IMAGE@sha256:%s " *)
+          docker buildx imagetools inspect "$IMAGE:${{ inputs.version }}"
       # Marks the commit this release was built from.
       - name: Tag the release
         env:

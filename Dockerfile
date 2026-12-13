@@ -15,10 +15,13 @@ RUN swift sdk install \
     --checksum 24bdf84495dd31a6de2eb679647c1982b747bfbfe1a2060c779d84dcecd902a4
 WORKDIR /src
 COPY AtticAPI ./AtticAPI
-COPY Server/Package.swift Server/Package.resolved* ./Server/
-RUN cd Server && swift package resolve
 COPY Server ./Server
-RUN case "$TARGETARCH" in \
+# .build lives in a cache mount, one per architecture, so the dependencies (Vapor, NIO,
+# swift-crypto: about 950 of the ~1000 modules) compile once and later builds only
+# recompile Attic's own code. CI saves and restores the mount between runs (server.yml).
+# The id must match the cache-map there.
+RUN --mount=type=cache,id=attic-swift-build-${TARGETARCH},target=/src/Server/.build,sharing=locked \
+    case "$TARGETARCH" in \
         amd64) sdk=x86_64-swift-linux-musl ;; \
         arm64) sdk=aarch64-swift-linux-musl ;; \
         *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
