@@ -28,14 +28,27 @@ import VaporTesting
         /// `navigator.credentials.create()`'s answer, attestation "none".
         func register(challenge: String) -> [String: Any] {
             let raw = self.key.publicKey.rawRepresentation
-            let coseKey: [UInt8] = [0xA5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20] + raw.prefix(32)
-                + [0x22, 0x58, 0x20] + raw.suffix(32)
-            var authData = self.rpIDHash + [0x45] + Self.bigEndian(self.counter)
-            authData += [UInt8](repeating: 0, count: 16) + [0, UInt8(self.credentialID.count)] + self.credentialID + coseKey
-            let attestation: [UInt8] = [0xA3]
-                + Self.text("fmt") + Self.text("none")
-                + Self.text("attStmt") + [0xA0]
-                + Self.text("authData") + [0x59] + Self.bigEndian16(authData.count) + authData
+            // Built a piece at a time: one long `+` chain times out Linux's type checker.
+            var coseKey: [UInt8] = [0xA5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]
+            coseKey += raw.prefix(32)
+            coseKey += [0x22, 0x58, 0x20]
+            coseKey += raw.suffix(32)
+            var authData: [UInt8] = self.rpIDHash
+            authData += [0x45]
+            authData += Self.bigEndian(self.counter)
+            authData += [UInt8](repeating: 0, count: 16)
+            authData += [0, UInt8(self.credentialID.count)]
+            authData += self.credentialID
+            authData += coseKey
+            var attestation: [UInt8] = [0xA3]
+            attestation += Self.text("fmt")
+            attestation += Self.text("none")
+            attestation += Self.text("attStmt")
+            attestation += [0xA0]
+            attestation += Self.text("authData")
+            attestation += [0x59]
+            attestation += Self.bigEndian16(authData.count)
+            attestation += authData
             return [
                 "id": Base64URL.encode(self.credentialID), "rawId": Base64URL.encode(self.credentialID), "type": "public-key",
                 "response": [
@@ -48,7 +61,9 @@ import VaporTesting
         /// `navigator.credentials.get()`'s answer.
         mutating func assert(challenge: String, origin: String = PasskeyTests.origin) throws -> [String: Any] {
             self.counter += 1
-            let authData = self.rpIDHash + [0x05] + Self.bigEndian(self.counter)
+            var authData: [UInt8] = self.rpIDHash
+            authData += [0x05]
+            authData += Self.bigEndian(self.counter)
             let clientData = Self.clientData("webauthn.get", challenge: challenge, origin: origin)
             let signature = try self.key.signature(for: Data(authData) + Data(SHA256.hash(data: Data(clientData))))
             return [
