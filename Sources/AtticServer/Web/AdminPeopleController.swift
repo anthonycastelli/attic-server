@@ -2,7 +2,7 @@ import AtticAPI
 import Fluent
 import Vapor
 
-/// Admin › People as pages: the list, adding someone, one person's details, their invite or
+/// Server › People as pages: the list, adding someone, one person's details, their invite or
 /// sign-in code, and deleting them. Every change is a plain form post, so nothing here
 /// needs a browser dialog.
 struct AdminPeopleController: RouteCollection {
@@ -151,7 +151,7 @@ struct AdminPeopleController: RouteCollection {
         }
     }
 
-    /// Admin › People, the console's first page.
+    /// Server › People, the console's first page.
     func peoplePage(req: Request) async throws -> View {
         let (context, me, settings) = try await self.admin(req)
         let users = try await UserRecord.query(on: req.db).all()
@@ -188,7 +188,7 @@ struct AdminPeopleController: RouteCollection {
         }
         let total = max(report.volumeTotalBytes, 1)
         return try await req.view.render("admin-people", PeopleContext(
-            title: "People – Attic admin",
+            title: "People – Attic server",
             user: Web.shellUser(me),
             stats: [
                 AdminWebController.Stat(label: "People", value: "\(users.count)",
@@ -260,7 +260,7 @@ struct AdminPeopleController: RouteCollection {
             values.access = form.access == "password" ? "password" : "invite"
         }
         return NewContext(
-            title: "Add Person – Attic admin",
+            title: "Add Person – Attic server",
             user: Web.shellUser(me),
             serverName: settings.name,
             canMakeAdmins: context.user.role == .owner,
@@ -362,7 +362,7 @@ struct AdminPeopleController: RouteCollection {
             "mailto:\(email)?subject=\(Self.encode(subject))&body=\(Self.encode(message))"
         }
         let view: View = try await req.view.render("admin-invite", InviteContext(
-            title: "\(isReset ? "Sign-in link" : "Invite") for \(person.displayName) – Attic admin",
+            title: "\(isReset ? "Sign-in link" : "Invite") for \(person.displayName) – Attic server",
             user: Web.shellUser(me),
             personID: try person.requireID(),
             personName: person.displayName,
@@ -539,7 +539,7 @@ struct AdminPeopleController: RouteCollection {
         }
         let fraction = dto.quotaFraction
         return PersonContext(
-            title: "\(dto.displayName) – Attic admin",
+            title: "\(dto.displayName) – Attic server",
             user: Web.shellUser(me),
             person: row,
             joined: person.createdAt.map { Web.day($0) } ?? "",
@@ -697,7 +697,7 @@ struct AdminPeopleController: RouteCollection {
         let links = try await ShareLinkRecord.query(on: req.db).filter(\.$revokedAt == nil).all()
             .filter { $0.isActive() && $0.createdBy == id }.count
         return DeleteContext(
-            title: "Delete \(person.displayName) – Attic admin",
+            title: "Delete \(person.displayName) – Attic server",
             user: Web.shellUser(me),
             person: PersonRow(id: id, name: dto.displayName, username: dto.username, initials: Web.initials(dto.displayName), email: dto.email,
                               role: dto.role.rawValue, roleLabel: Self.roleLabel(dto.role), status: dto.status.rawValue,

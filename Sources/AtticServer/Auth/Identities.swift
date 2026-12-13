@@ -154,7 +154,7 @@ struct IdentityVerifier: Sendable {
             }
             guard response.status == .ok, let idToken = try? response.content.decode(TokenAnswer.self).id_token else {
                 req.logger.warning("Google token exchange failed: \(response.status)")
-                throw AtticError(.notAuthenticated, "Google didn't confirm that sign-in. Check the Google client ID and secret in Admin › Sign-in.")
+                throw AtticError(.notAuthenticated, "Google didn't confirm that sign-in. Check the Google client ID and secret in Server › Sign-in.")
             }
             do {
                 let claims = try await req.jwt.google.verify(idToken, applicationIdentifier: clientID)

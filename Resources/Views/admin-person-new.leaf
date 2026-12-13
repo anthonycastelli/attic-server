@@ -23,7 +23,7 @@
     <header><h2>Role</h2><p>What they can do on this server.</p></header>
     <div class="choice-grid">
       <label class="option"><input type="radio" name="role" value="member" #if(form.role != "admin"):checked#endif data-summary-role="Member"><span><strong>Member</strong><small>Their own files, plus folders people share with them.</small></span></label>
-      <label class="option #if(!canMakeAdmins):disabled#endif"><input type="radio" name="role" value="admin" #if(form.role == "admin"):checked#endif #if(!canMakeAdmins):disabled#endif data-summary-role="Admin"><span><strong>Admin</strong><small>#if(canMakeAdmins):Everything a member can, plus this console: people, storage, links and settings.#else:Only the owner can make admins.#endif</small></span></label>
+      <label class="option #if(!canMakeAdmins):disabled#endif"><input type="radio" name="role" value="admin" #if(form.role == "admin"):checked#endif #if(!canMakeAdmins):disabled#endif data-summary-role="Admin"><span><strong>Admin</strong><small>#if(canMakeAdmins):Everything a member can, plus the Server pages: people, storage, links and settings.#else:Only the owner can make admins.#endif</small></span></label>
     </div>
   </section>
 

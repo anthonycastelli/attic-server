@@ -12,7 +12,7 @@
 <p class="hint">If this page doesn't come back in a minute, start Attic: <code>sudo docker start attic</code>. The old NAS's files stay where they are; delete them once you've checked everything here.</p>
 #else:
 #if(count(restore.bundles) == 0):
-<p class="notice">No move file here yet. On the old NAS, open Admin › Move and make one. It lands in Attic's folder there, so it comes along when you copy the files; or put the downloaded file at the top of <code>#(restore.dataFolder)</code>. Then reload this page.</p>
+<p class="notice">No move file here yet. On the old NAS, open Server › Move and make one. It lands in Attic's folder there, so it comes along when you copy the files; or put the downloaded file at the top of <code>#(restore.dataFolder)</code>. Then reload this page.</p>
 #else:
 <div class="field">Move file</div>
 <div class="choice">

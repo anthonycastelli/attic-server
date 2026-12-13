@@ -27,7 +27,7 @@
   #if(canConnectGoogle):<a class="button provider google" href="/auth/google/start?intent=link">#extend("google-logo")Connect Google</a>#endif
 </div>
 #endif
-#if(setUpHint):<p class="muted small space-above">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Admin › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
+#if(setUpHint):<p class="muted small space-above">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Server › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
 </section>
 <section class="panel">
 <h2>Appearance</h2>

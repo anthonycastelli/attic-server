@@ -3,7 +3,7 @@ import Foundation
 import Vapor
 
 /// Away-from-home access: none, a Cloudflare tunnel, Tailscale or the owner's own proxy.
-/// The setup wizard's Network step and Admin › Network both change it through `apply`, so
+/// The setup wizard's Network step and Server › Network both change it through `apply`, so
 /// switching, turning it off or replacing a token works the same in both places.
 enum RemoteAccess {
     enum Mode: String, Sendable, CaseIterable {
@@ -249,7 +249,7 @@ enum RemoteAccess {
     }
 }
 
-/// What the last remote-access change did, for Admin › Network, and whether one is running.
+/// What the last remote-access change did, for Server › Network, and whether one is running.
 actor RemoteAccessLog {
     private(set) var events: [RemoteAccess.Event] = []
     private var busy = false

@@ -2,7 +2,7 @@ import AtticAPI
 import Fluent
 import Vapor
 
-/// The admin console: people, storage, links and health. Reachable from the home network
+/// The Server pages (URLs under /admin): people, settings, storage, links and health. Reachable from the home network
 /// (and Tailscale) only, unless the owner allows it from anywhere.
 struct AdminWebController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
@@ -12,6 +12,8 @@ struct AdminWebController: RouteCollection {
         admin.get("links", use: self.links)
         admin.post("short-links", use: self.saveShortLinks)
         admin.get("health", use: self.health)
+        admin.get("settings", use: self.settingsPage)
+        admin.post("settings", use: self.saveSettings)
         admin.get("network", use: self.network)
         admin.post("network", use: self.saveNetwork)
         admin.post("network", "check", use: self.checkNetwork)
@@ -72,7 +74,7 @@ struct AdminWebController: RouteCollection {
         return try await (context, req.accounts.userDTO(context.user), settings)
     }
 
-    /// Admin › People has its own page; see `AdminPeopleController`.
+    /// Server › People has its own page; see `AdminPeopleController`.
     @Sendable
     func people(req: Request) async throws -> View {
         try await AdminPeopleController().peoplePage(req: req)
@@ -83,7 +85,7 @@ struct AdminWebController: RouteCollection {
         let (_, me, settings) = try await self.requireAdmin(req)
         let report = try await req.store.storageReport()
         return try await req.view.render("admin", Context(
-            title: "Storage – Attic admin",
+            title: "Storage – Attic server",
             tab: "storage",
             user: Web.shellUser(me),
             heading: "Storage",
@@ -93,6 +95,7 @@ struct AdminWebController: RouteCollection {
                 Stat(label: "Used by Attic", value: Web.size(report.atticUsedBytes), detail: "\(report.users.count) people"),
                 Stat(label: "Versions kept", value: "\(settings.versionsToKeep)", detail: "per file · trash \(settings.trashDays) days"),
             ],
+            notice: "New people get \(settings.defaultQuotaBytes.map(Self.quotaText) ?? "no limit"). Change the default, versions and trash in Settings.",
             columns: ["Person", "Used", "Quota"],
             rows: report.users.map {
                 WebController.ListRow(cells: [$0.username, Web.size($0.usedBytes), $0.quotaBytes.map(Web.size) ?? "None"], actions: [],
@@ -113,7 +116,7 @@ struct AdminWebController: RouteCollection {
         let links = try await req.sharing.dtos(records)
         let settings = try await req.settings.current()
         return try await req.view.render("admin", Context(
-            title: "Links – Attic admin",
+            title: "Links – Attic server",
             tab: "links",
             user: Web.shellUser(me),
             heading: "Share links",
@@ -205,7 +208,7 @@ struct AdminWebController: RouteCollection {
         let (_, me, _) = try await self.requireAdmin(req)
         let report = try await req.application.healthReport()
         return try await req.view.render("admin", Context(
-            title: "Health – Attic admin",
+            title: "Health – Attic server",
             tab: "health",
             user: Web.shellUser(me),
             heading: "Health",
@@ -245,7 +248,7 @@ struct AdminWebController: RouteCollection {
             .filter(\.$revokedAt == nil)
             .count()
         return PasswordContext(
-            title: "Set Password – Attic admin",
+            title: "Set Password – Attic server",
             user: Web.shellUser(me),
             personID: id,
             personName: person.displayName,

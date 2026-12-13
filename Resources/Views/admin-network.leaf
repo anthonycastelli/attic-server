@@ -1,14 +1,6 @@
 #extend("shell"):
 #export("content"):
-<nav class="chips" aria-label="Admin">
-  <a class="chip " href="/admin"><svg class="i"><use href="/icons.svg#people"/></svg>People</a>
-  <a class="chip " href="/admin/storage"><svg class="i"><use href="/icons.svg#drive"/></svg>Storage</a>
-  <a class="chip " href="/admin/links"><svg class="i"><use href="/icons.svg#link"/></svg>Links</a>
-  <a class="chip " href="/admin/health"><svg class="i"><use href="/icons.svg#pulse"/></svg>Health</a>
-  <a class="chip current" href="/admin/network"><svg class="i"><use href="/icons.svg#home"/></svg>Network</a>
-  <a class="chip " href="/admin/sign-in"><svg class="i"><use href="/icons.svg#key"/></svg>Sign-in</a>
-  <a class="chip " href="/admin/move"><svg class="i"><use href="/icons.svg#upload"/></svg>Move</a>
-</nav>
+#extend("admin-nav")
 <h1>Network</h1>
 <p class="lede">How phones and laptops reach Attic when they're away from home. Share links and invites use this address too. The apps pick up a change on their own, without signing in again.</p>
 <div class="network">
@@ -38,7 +30,7 @@
       <label class="option"><input type="radio" name="remoteMode" value="home" #if(mode == "home"):checked#endif><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network. Turning this on removes the tunnel or leaves the tailnet.</small></span></label>
     </div>
     <div class="choice">
-      <label class="option"><input type="radio" name="remoteMode" value="cloudflare" #if(mode == "cloudflare"):checked#endif><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. The admin console stays home-only.</small></span></label>
+      <label class="option"><input type="radio" name="remoteMode" value="cloudflare" #if(mode == "cloudflare"):checked#endif><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. The Server pages stay home-only.</small></span></label>
       <div class="choice-fields">
         <div class="pair">
           <label class="field">Cloudflare API token<input name="apiToken" type="password" autocomplete="off" placeholder="#if(hasCloudflareToken):Saved. Leave blank to keep it.#else:Tunnel, DNS and Zone access#endif"></label>

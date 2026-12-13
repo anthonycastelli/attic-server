@@ -1,7 +1,7 @@
 import Vapor
 
 /// `/setup/restore`: a fresh install becomes the server from the old NAS, from the move
-/// file Admin › Move made there. Only during setup, from home, after the setup token.
+/// file Server › Move made there. Only during setup, from home, after the setup token.
 extension SetupController {
     struct RestoreView: Encodable {
         var bundles: [MoveRestore.Found]

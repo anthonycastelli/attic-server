@@ -1,12 +1,12 @@
 import AtticAPI
 import Vapor
 
-/// Admin › Move: moving Attic to another NAS. Makes the sealed move file and keeps Attic
+/// Server › Move: moving Attic to another NAS. Makes the sealed move file and keeps Attic
 /// read-only until the new NAS takes over (or the move is cancelled), and shows the last
 /// file check, which runs on its own after a restore.
 extension AdminWebController {
     struct MoveContext: Encodable {
-        var title = "Move to another NAS – Attic admin"
+        var title = "Move to another NAS – Attic server"
         var section = "admin"
         var tab = "move"
         var user: Web.ShellUser

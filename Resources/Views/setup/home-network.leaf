@@ -39,7 +39,7 @@
 <label class="option"><input type="radio" name="remoteMode" value="home" checked><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network.</small></span></label>
 </div>
 <div class="choice">
-<label class="option"><input type="radio" name="remoteMode" value="cloudflare"><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. The admin console and setup stay home-only.</small></span></label>
+<label class="option"><input type="radio" name="remoteMode" value="cloudflare"><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. The Server pages and setup stay home-only.</small></span></label>
 <div class="choice-fields">
 <div class="pair">
   <label class="field">Cloudflare API token<input name="apiToken" type="password" autocomplete="off" placeholder="Tunnel, DNS and Zone access"></label>

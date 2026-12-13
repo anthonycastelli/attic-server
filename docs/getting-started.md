@@ -63,7 +63,7 @@ More in [Apps](apps.md).
 
 ## 4. Invite your family
 
-Send each person the invite link from the wizard, or make new ones with **Invite Person** in the web app's **Admin › People**.
+Send each person the invite link from the wizard, or make new ones with **Invite Person** in the web app's **Server › People**.
 They open it on their phone or Mac, choose a password, and they're in, with their own
 private folder. Share a folder with them from Finder or the web app with **Share With…**.
 

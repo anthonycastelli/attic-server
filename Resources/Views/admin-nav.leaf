@@ -1,5 +1,6 @@
-<nav class="chips" aria-label="Admin">
+<nav class="chips" aria-label="Server">
   <a class="chip #if(tab == "people"):current#endif" href="/admin"><svg class="i"><use href="/icons.svg#people"/></svg>People</a>
+  <a class="chip #if(tab == "settings"):current#endif" href="/admin/settings"><svg class="i"><use href="/icons.svg#sliders"/></svg>Settings</a>
   <a class="chip #if(tab == "storage"):current#endif" href="/admin/storage"><svg class="i"><use href="/icons.svg#drive"/></svg>Storage</a>
   <a class="chip #if(tab == "links"):current#endif" href="/admin/links"><svg class="i"><use href="/icons.svg#link"/></svg>Links</a>
   <a class="chip #if(tab == "health"):current#endif" href="/admin/health"><svg class="i"><use href="/icons.svg#pulse"/></svg>Health</a>

@@ -1,0 +1,45 @@
+#extend("shell"):
+#export("content"):
+#extend("admin-nav")
+<h1>Settings</h1>
+<p class="lede">The choices from setup, to change any time. Network and Sign-in have their own pages.</p>
+#if(saved):<p class="notice space-above">Saved.</p>#endif
+#if(error):<p class="error">#(error)</p>#endif
+<form class="settings" method="post" action="/admin/settings">
+  <h2>General</h2>
+  <label class="field">Server name<input type="text" name="name" value="#(form.name)" maxlength="60" required></label>
+  <p class="hint">Shown in the apps and on share pages.</p>
+  <label class="field">Time zone
+    <select name="timeZone">
+      #for(zone in timeZones):<option #if(zone == form.timeZone):selected#endif>#(zone)</option>#endfor
+    </select>
+  </label>
+
+  <h2>Storage</h2>
+  <label class="field">Default storage per person<input type="text" name="quota" value="#(form.quota)" placeholder="No limit" autocapitalize="off" spellcheck="false"></label>
+  <p class="hint">Like 200 GB or 1 TB; a plain number is GB. Leave empty for no limit. New people get this; anyone can still have their own limit, set on their page in People.</p>
+  #if(onDefault > 0):<label class="check-row"><input type="checkbox" name="moveOnDefault" #if(form.moveOnDefault):checked#endif> If it changes, also move the #if(onDefault == 1):person#else:#(onDefault) people#endif on the current default (#(currentDefault)) to the new one</label>#endif
+  <label class="field">Versions kept per file<input name="versions" type="number" min="0" max="100" value="#(form.versions)"></label>
+  <p class="hint">0 keeps no older versions.</p>
+  <label class="field">Days in the trash<input name="trashDays" type="number" min="1" max="365" value="#(form.trashDays)"></label>
+
+  <h2>Sharing</h2>
+  <label class="option"><input type="checkbox" name="links" #if(form.links):checked#endif><span><strong>Share links</strong><small>Anyone with a link can open what it points to.</small></span></label>
+  <label class="field">Links expire after (days)<input name="linkDays" type="number" min="1" value="#(form.linkDays)"></label>
+  <label class="field">Longest a link can last (days)<input name="maxLinkDays" type="number" min="0" max="3650" value="#(form.maxLinkDays)"></label>
+  <p class="hint">0 lets people make links that never expire.</p>
+  <label class="option"><input type="checkbox" name="mcp" #if(form.mcp):checked#endif><span><strong>AI assistants (MCP)</strong><small>People can connect Claude and other assistants to their own files. Each assistant asks for permission first and shows in their devices.</small></span></label>
+
+  <h2>Email</h2>
+  <p class="hint">For invites and sign-in links. Leave the mail server empty to turn email off.</p>
+  <label class="field">Mail server<input type="text" name="smtpHost" value="#(form.smtpHost)" placeholder="smtp.fastmail.com" autocapitalize="off" spellcheck="false"></label>
+  <label class="field">Port<input name="smtpPort" type="number" min="1" max="65535" value="#(form.smtpPort)"></label>
+  <label class="field">Username<input type="text" name="smtpUser" value="#(form.smtpUser)" autocomplete="off"></label>
+  <label class="field">Password<input name="smtpPassword" type="password" autocomplete="new-password" placeholder="#if(hasSMTPPassword):Saved. Leave blank to keep it.#endif"></label>
+  #if(hasSMTPPassword):<label class="check-row"><input type="checkbox" name="removeSMTPPassword"> Remove the saved password</label>#endif
+  <label class="field">From address<input name="smtpFrom" type="email" value="#(form.smtpFrom)" placeholder="attic@yourdomain.com"></label>
+
+  <div class="setup-actions"><span></span><button class="primary" type="submit">Save</button></div>
+</form>
+#endexport
+#endextend

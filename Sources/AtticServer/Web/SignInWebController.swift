@@ -4,7 +4,7 @@ import Vapor
 
 /// Google and Apple sign-in through a browser: for the web pages, for the apps' browser
 /// sheet, and for connecting a provider account to the signed-in one. Also the Account page
-/// that lists connected accounts, and Admin › Sign-in where the owner sets the providers up.
+/// that lists connected accounts, and Server › Sign-in where the owner sets the providers up.
 struct SignInWebController: RouteCollection {
     /// Ties a provider's callback to the browser that started the sign-in.
     static let bindingCookie = "attic_signin"
@@ -377,10 +377,10 @@ struct SignInWebController: RouteCollection {
         }
     }
 
-    // MARK: Admin › Sign-in
+    // MARK: Server › Sign-in
 
     struct AdminContext: Encodable {
-        var title = "Sign-in – Attic admin"
+        var title = "Sign-in – Attic server"
         var section = "admin"
         var tab = "sign-in"
         var user: Web.ShellUser

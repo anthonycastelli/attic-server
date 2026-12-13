@@ -16,7 +16,7 @@ iPhone apps keep working without signing in again.
 | Attic's HTTPS authority (the apps pin it) and Tailscale's machine key | `.attic/system/helpers` | The move file |
 | Settings, addresses and short-link domains | In the index | The move file |
 
-The **move file** (`.atticmove`) is made in **Admin › Move** on the old NAS. It's sealed with
+The **move file** (`.atticmove`) is made in **Server › Move** on the old NAS. It's sealed with
 a passphrase you choose (scrypt and AES-GCM), so the keys never leave the NAS in the clear.
 The index in it is a consistent snapshot, taken the moment Attic turns read-only.
 
@@ -41,7 +41,7 @@ before Attic looks at the folder, so nothing is taken for a new file.
    The files should belong to the user Attic runs as on the new NAS (`--uid`/`--gid` of the
    install script, 1026:100 on Synology), for example `sudo chown -R 1026:100 /volume1/Attic`.
 
-3. **Make the move file** on the old NAS: **Admin › Move**, choose a passphrase, **Make Move
+3. **Make the move file** on the old NAS: **Server › Move**, choose a passphrase, **Make Move
    File**. From then on the old Attic is read-only: people can open and download files, but
    uploads, renames, new links and sign-ins from the apps wait. The apps retry on their own.
    The file is written to `.attic/move/` in Attic's folder, and the page offers it to
@@ -63,10 +63,10 @@ before Attic looks at the folder, so nothing is taken for a new file.
    Attic opens the file, checks that it's complete and from a version it understands,
    checks that every file the index lists is in the folder, then restarts as the old
    server. On that start it writes back any file IDs the copy dropped, before anything else
-   looks at the folder. **Admin › Move** shows the result of that check.
+   looks at the folder. **Server › Move** shows the result of that check.
 
 7. **Check, then retire the old NAS.** Sign in, open a few files and share links, and look at
-   **Admin › Move › Last file check**. Keep the old NAS's folder until you're happy.
+   **Server › Move › Last file check**. Keep the old NAS's folder until you're happy.
 
 To back out before step 6, choose **Cancel the Move** on the old NAS: it deletes the move
 file and takes changes again. Don't restore a cancelled move file afterwards; make a new one.

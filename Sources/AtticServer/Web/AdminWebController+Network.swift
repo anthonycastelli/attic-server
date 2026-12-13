@@ -1,7 +1,7 @@
 import AtticAPI
 import Vapor
 
-/// Admin › Network: the wizard's away-from-home choices after setup, through the same
+/// Server › Network: the wizard's away-from-home choices after setup, through the same
 /// `RemoteAccess.apply`. Secrets go in and are sealed; the page never shows them again.
 extension AdminWebController {
     struct NetworkStatus: Encodable {
@@ -12,7 +12,7 @@ extension AdminWebController {
     }
 
     struct NetworkContext: Encodable {
-        var title = "Network – Attic admin"
+        var title = "Network – Attic server"
         var section = "admin"
         var tab = "network"
         var user: Web.ShellUser

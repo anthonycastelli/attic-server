@@ -1,7 +1,7 @@
 # Remote access
 
 At home the apps talk to Attic directly. Away from home they switch to a public address,
-which you set up in step 5 of the setup wizard. Whichever you choose, the admin console,
+which you set up in step 5 of the setup wizard. Whichever you choose, the Server pages,
 the setup wizard and `/_dev` answer only on your home network.
 
 ## Cloudflare Tunnel (recommended)
@@ -54,7 +54,7 @@ Share links can use short domains, like a bit.ly link: `https://atc.li/abc123` i
 `https://attic.yourdomain.com/files/Xb7k2Qp9LmRt4VwZ8sYc1a`. Each link gets its own six-character
 code. Once a domain is set, Copy Link in the web pages and the apps gives the short form.
 
-Add domains in **Admin › Links › Short links**, after remote access is working. You can add
+Add domains in **Server › Links › Short links**, after remote access is working. You can add
 several. The first is the default, and **Make Default** moves another one to the top.
 Everyone's links use the default unless they pick another domain, or turn short links off, on
 their **Account** page. Changing the domain changes how existing links are shown, but every
@@ -67,7 +67,7 @@ before codes, which carried the whole link token.
 - **With Tailscale or your own proxy**, point the domain at Attic the same way as its main address.
 
 A short domain answers only `/<code>`, with a redirect to the link's page on the main address.
-Everything else on it, sign-in and the admin console included, is a 404. More than 30 codes that
+Everything else on it, sign-in and the Server pages included, is a 404. More than 30 codes that
 match no link from one address in 15 minutes get a 429 until the window passes.
 
 If you set up the Cloudflare Tunnel again from scratch, remove and add the short domains again

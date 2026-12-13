@@ -7,13 +7,13 @@ iPhone apps). After that, the button signs them straight in. Two-factor still ap
 
 | Where | What it needs |
 | --- | --- |
-| Sign in with Apple in the Mac and iPhone apps | Nothing. It's on by default; turn it off in **Admin › Sign-in** |
+| Sign in with Apple in the Mac and iPhone apps | Nothing. It's on by default; turn it off in **Server › Sign-in** |
 | Sign in with Apple on the web | A public https address and an Apple Services ID |
 | Google, on the web and in the apps | A public https address and a Google OAuth client |
 
 The public address is the one from [Remote access](remote-access.md) (a Cloudflare Tunnel
 or your own domain). Google and Apple send people back to it after they sign in, so a
-home-only address such as `attic.local` won't do. **Admin › Sign-in** shows the exact
+home-only address such as `attic.local` won't do. **Server › Sign-in** shows the exact
 addresses to paste below.
 
 ## Google
@@ -26,7 +26,7 @@ addresses to paste below.
 2. Open **Credentials › Create credentials › OAuth client ID**, type **Web application**.
 3. Under **Authorized redirect URIs** add
    `https://<your public address>/auth/google/callback`.
-4. Copy the client ID and secret into **Admin › Sign-in › Google** and save. The secret is
+4. Copy the client ID and secret into **Server › Sign-in › Google** and save. The secret is
    stored encrypted with the server's key.
 
 The apps use the same client: they open the sign-in in a browser sheet that comes back to
@@ -41,7 +41,7 @@ The apps need no setup. For the web pages you need an Apple Developer account:
    **Sign in with Apple**.
 2. Configure it with your public address's domain and the return URL
    `https://<your public address>/auth/apple/callback`.
-3. Enter the Services ID in **Admin › Sign-in** and save.
+3. Enter the Services ID in **Server › Sign-in** and save.
 
 ## Self-built apps
 

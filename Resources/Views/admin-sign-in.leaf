@@ -1,14 +1,6 @@
 #extend("shell"):
 #export("content"):
-<nav class="chips" aria-label="Admin">
-  <a class="chip " href="/admin"><svg class="i"><use href="/icons.svg#people"/></svg>People</a>
-  <a class="chip " href="/admin/storage"><svg class="i"><use href="/icons.svg#drive"/></svg>Storage</a>
-  <a class="chip " href="/admin/links"><svg class="i"><use href="/icons.svg#link"/></svg>Links</a>
-  <a class="chip " href="/admin/health"><svg class="i"><use href="/icons.svg#pulse"/></svg>Health</a>
-  <a class="chip " href="/admin/network"><svg class="i"><use href="/icons.svg#home"/></svg>Network</a>
-  <a class="chip current" href="/admin/sign-in"><svg class="i"><use href="/icons.svg#key"/></svg>Sign-in</a>
-  <a class="chip " href="/admin/move"><svg class="i"><use href="/icons.svg#upload"/></svg>Move</a>
-</nav>
+#extend("admin-nav")
 <h1>Sign-in</h1>
 <p class="lede">Let people sign in with Google or Apple. They connect their account first, from Account; a Google or Apple account never creates an Attic account by itself.</p>
 #if(saved):<p class="notice space-above">Saved.</p>#endif

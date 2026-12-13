@@ -2,7 +2,7 @@
 
 Attic has an MCP endpoint, so Claude and other assistants can work with the files of the
 person who connects them. The owner turns it on in the setup wizard (**Features › AI
-assistants**) or the admin console.
+assistants**) or in **Server › Settings**.
 
 ## Connecting
 

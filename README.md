@@ -60,7 +60,7 @@ notices changes made there. If you ever stop using Attic, your files are just th
 
 **Run by you**
 - **A setup wizard** that walks you through storage, network, your account and invites.
-- **An admin console** for people, quotas, links and storage.
+- **Server pages** for people, settings, quotas, links and storage.
 - **Remote access** through Cloudflare Tunnel, Tailscale or your own reverse proxy.
 - **AI assistants.** An MCP endpoint (with OAuth) lets Claude and other clients work with
   your files, if you turn it on.
@@ -73,7 +73,7 @@ notices changes made there. If you ever stop using Attic, your files are just th
   <img src="docs/screenshots/web-markdown.png" alt="A Markdown file shown rendered, with its details" width="49%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/web-admin-people.png" alt="The admin console's People list with quota bars" width="49%">
+  <img src="docs/screenshots/web-admin-people.png" alt="The Server People list with quota bars" width="49%">
   <img src="docs/screenshots/web-share-dark.png" alt="A shared link's public page, in dark mode" width="49%">
 </p>
 <p align="center">
