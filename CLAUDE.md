@@ -10,8 +10,9 @@ type checker (build them with `+=` a piece at a time).
 
 - Before pushing Swift changes, run `Tools/linux-test.sh --build` (or with no argument to
   run the tests too). It uses CI's `swift:6.2-noble` image in Docker.
-- Every push to `main` runs the tests on Linux in `server.yml`. If that run fails, fix it
-  before anything else lands; the release skill won't release over a red run.
+- Every push to `main` runs the tests on Linux in `server.yml`. That's the only place they
+  run in CI: a release checks its commit's push run passed instead of testing again, and
+  refuses one that failed. If a push run fails, fix it before anything else lands.
 
 ## Changelog
 

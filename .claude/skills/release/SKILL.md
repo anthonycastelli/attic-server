@@ -5,8 +5,10 @@ description: Release a new version of the Attic server. Brings CHANGELOG.md up t
 
 # Release the Attic server
 
-GitHub tags the release, not you. `.github/workflows/server.yml` tests, builds and publishes
-`ghcr.io/anthonycastelli/attic`, and only once that succeeds does it create the annotated
+GitHub tags the release, not you. Tests run once per commit, when it's pushed to `main`.
+Releasing with `.github/workflows/server.yml` doesn't test again: it checks the version, checks
+that the release commit's push run passed (waiting for it if it's still running), builds and
+publishes `ghcr.io/anthonycastelli/attic`, and only once that succeeds does it create the annotated
 `vX.Y.Z` tag (its message is the version's CHANGELOG.md section) and the GitHub release. Never
 push a `v` tag by hand: a failed build must leave no tag, so the same version can run again.
 
@@ -24,8 +26,8 @@ Be on `main`, level with `origin/main` (pull with `--rebase` if behind). Other s
 uncommitted files are fine to leave; anything of this release must already be committed and
 pushed, because the workflow builds what is on GitHub.
 
-Then make sure `origin/main` builds and passes on Linux. Every push to main runs the tests
-there, so look at that run first:
+Then make sure `origin/main` passes its tests before writing a release on top of it. Every
+push to main runs them on Linux; look at that run:
 
 ```bash
 gh run list -R anthonycastelli/attic-server -w server.yml -e push -c "$(git rev-parse origin/main)" \
@@ -37,8 +39,8 @@ gh run list -R anthonycastelli/attic-server -w server.yml -e push -c "$(git rev-
 - `failure`: don't release. Read `gh run view <id> --log-failed`, fix it in a normal commit,
   check the fix with `Tools/linux-test.sh` (the same Linux image, locally in Docker), push,
   and wait for that push's run to pass.
-- No run (pushed before the push trigger existed, or cancelled): run `Tools/linux-test.sh`
-  and go on only if it passes.
+- No run: push something to main so it gets one (the release refuses a commit without a
+  passing push run).
 
 A macOS `swift build` or `swift test` is not enough: Linux's compiler picks other Vapor
 overloads, lacks some Darwin calls and gives up on long expressions sooner. Every release
@@ -90,8 +92,10 @@ sleep 5
 gh run list -R anthonycastelli/attic-server -w server.yml -L 1 --json databaseId,headSha,status,url
 ```
 
-Check the run's `headSha` is the release commit (`git rev-parse HEAD`), and give the user its
-URL. Then follow it in the background, since a cold build takes 20 minutes or more:
+Start it right after the push: its first job waits for the release commit's own push run to
+pass, and stops the release if it fails. Check the run's `headSha` is the release commit
+(`git rev-parse HEAD`), and give the user its URL. Then follow it in the background, since a
+cold build takes 20 minutes or more:
 
 ```bash
 gh run watch <run-id> -R anthonycastelli/attic-server --exit-status --interval 60
@@ -114,5 +118,5 @@ If the run fails, nothing is tagged. Read `gh run view <run-id> --log-failed`, e
 failure, and fix it in a normal commit, checked with `Tools/linux-test.sh` before pushing
 so the rerun doesn't fail on the next Linux error (add its Fixed line under the X.Y.Z section if it
 changes behavior, not under Unreleased). Push, then run the workflow again with the same
-version. If it failed at "Check the version", the changelog section or the version is wrong:
+version; it releases the new commit once that commit's push run passes. If it failed at "Check the version", the changelog section or the version is wrong:
 fix that rather than picking another number.

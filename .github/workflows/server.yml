@@ -1,10 +1,13 @@
 name: Test and Publish the Server
 run-name: ${{ inputs.publish && format('Publish {0}', inputs.version != '' && inputs.version || 'latest') || github.event_name == 'push' && format('Test {0}', github.event.head_commit.message) || 'Test only' }}
 
-# Every push to main runs the tests on Linux, so a break that only Linux's compiler finds
-# shows up minutes after the commit instead of at release time. Releasing is run by hand
-# from the Actions tab (or `gh workflow run server.yml`): it tests the server, then builds
-# and pushes the image to ghcr.io/<owner>/attic. A push never publishes.
+# Tests run once per commit, on push: every push to main runs the server's and AtticAPI's
+# tests on Linux, so a break only Linux's compiler finds shows up minutes after the commit.
+# A release is run by hand from the Actions tab (or `gh workflow run server.yml -f
+# version=X.Y.Z`) and doesn't test again: it checks that the push run for the same commit
+# passed (waiting for it if it's still going), then builds and pushes the image to
+# ghcr.io/<owner>/attic and tags the release. A push never publishes. Running it by hand
+# with publish off just runs the tests.
 on:
   push:
     branches: [main]
@@ -15,18 +18,15 @@ on:
         required: false
         default: ""
       publish:
-        description: "Build and push the Docker image after the tests pass"
+        description: "Build and push the Docker image (off: only run the tests)"
         type: boolean
         default: true
-
-# A newer push to main makes an older push's test run moot; releases are never cancelled.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && 'push' || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   test:
     name: Run the tests
+    # On push, and by hand with publish off. A release relies on its commit's push run.
+    if: github.event_name == 'push' || !inputs.publish
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     steps:
@@ -45,28 +45,6 @@ jobs:
           ssh-key: ${{ secrets.ATTIC_API_DEPLOY_KEY }}
       - name: Install SQLite for the tests
         run: apt-get update && apt-get install -y libsqlite3-dev curl
-      # Before the tests, so a bad version fails in a minute. The tag is made only once the
-      # image is published, so a failed run can be rerun with the same version.
-      - name: Check the version
-        if: inputs.publish
-        env:
-          VERSION: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::To publish, give a version like 0.1.2 (got '$VERSION')."
-            exit 1
-          fi
-          status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/${{ github.repository }}/git/ref/tags/v$VERSION")
-          if [ "$status" = "200" ]; then
-            echo "::error::$VERSION is already released (tag v$VERSION). Use a new version."
-            exit 1
-          fi
-          if ! grep -Eq "^## \[$VERSION\]" Server/CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no '## [$VERSION]' section. Rename Unreleased to it, push, and run again."
-            exit 1
-          fi
       # The swift:6.2 tag moves with patch releases, and a build folder from another
       # compiler can't be reused, so the compiler's version is part of the cache key.
       - name: Read the Swift version
@@ -86,12 +64,76 @@ jobs:
       - name: Test the shared API code
         run: swift test --package-path AtticAPI
 
+  # A release doesn't rerun the tests: the push of this same commit already ran them.
+  verify:
+    name: Check the version and the commit's tests
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # Only the changelog, to check it has this version's section.
+      - name: Get the changelog
+        uses: actions/checkout@v5
+        with:
+          path: Server
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+      # The tag is made only once the image is published, so a failed run can be rerun
+      # with the same version.
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::To publish, give a version like 0.1.2 (got '$VERSION')."
+            exit 1
+          fi
+          if gh api "repos/${{ github.repository }}/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "::error::$VERSION is already released (tag v$VERSION). Use a new version."
+            exit 1
+          fi
+          if ! grep -Eq "^## \[$VERSION\]" Server/CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section. Rename Unreleased to it, push, and run again."
+            exit 1
+          fi
+      # Waits up to 45 minutes for a push run that's still going, so pushing "Release
+      # X.Y.Z" and starting the release right after works.
+      - name: Check this commit passed its tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          url="repos/${{ github.repository }}/actions/workflows/server.yml/runs?event=push&head_sha=$SHA&per_page=1"
+          for attempt in $(seq 90); do
+            run=$(gh api "$url" --jq '.workflow_runs[0] // empty | "\(.status) \(.conclusion) \(.html_url)"')
+            if [ -z "$run" ]; then
+              echo "::error::${SHA:0:7} has no test run from a push. Push it to main (or push any new commit) and release once its tests pass."
+              exit 1
+            fi
+            read -r status conclusion link <<<"$run"
+            if [ "$status" = "completed" ]; then
+              if [ "$conclusion" = "success" ]; then
+                echo "${SHA:0:7} passed its tests: $link"
+                exit 0
+              fi
+              echo "::error::${SHA:0:7}'s tests didn't pass ($conclusion): $link. Fix them, push, and release the new commit."
+              exit 1
+            fi
+            echo "Tests for ${SHA:0:7} are $status, waiting: $link"
+            sleep 30
+          done
+          echo "::error::${SHA:0:7}'s tests were still running after 45 minutes."
+          exit 1
+
   # Each architecture builds on its own runner (both cross-compile on x86, so neither
   # needs an ARM machine) and pushes its image by digest; `publish` then joins the two
   # into one multi-arch tag. Sharing one runner made each compile take twice as long.
   image:
     name: Build the ${{ matrix.arch }} image
-    needs: test
+    needs: verify
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
