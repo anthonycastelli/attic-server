@@ -54,6 +54,10 @@ jobs:
             echo "::error::$VERSION is already released (tag v$VERSION). Use a new version."
             exit 1
           fi
+          if ! grep -Eq "^## \[$VERSION\]" Server/CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section. Rename Unreleased to it, push, and run again."
+            exit 1
+          fi
       # The swift:6.2 tag moves with patch releases, and a build folder from another
       # compiler can't be reused, so the compiler's version is part of the cache key.
       - name: Read the Swift version
@@ -203,6 +207,12 @@ jobs:
       contents: write
       packages: write
     steps:
+      # Only the changelog, for the tag's and the release's notes.
+      - name: Get the changelog
+        uses: actions/checkout@v5
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
       - name: Download the digests
         uses: actions/download-artifact@v4
         with:
@@ -235,13 +245,26 @@ jobs:
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf "$IMAGE@sha256:%s " *)
           docker buildx imagetools inspect "$IMAGE:${{ inputs.version }}"
-      # Marks the commit this release was built from. Through the API, not `git push`:
-      # GitHub refuses a pushed tag from this token when the commits since the last tag
-      # touch a workflow file.
-      - name: Tag the release
+      # Marks the commit this release was built from, as an annotated tag whose message is
+      # this version's section of CHANGELOG.md, and publishes a GitHub release with the same
+      # notes. Through the API, not `git push`: GitHub refuses a pushed tag from this token
+      # when the commits since the last tag touch a workflow file.
+      - name: Tag and release with the changelog's notes
         env:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md has no notes for $VERSION."; exit 1; }
+          cat notes.md
+          tag_sha=$(gh api "repos/${{ github.repository }}/git/tags" \
+            -f tag="v$VERSION" -f object="${{ github.sha }}" -f type=commit \
+            -f message="$(printf 'Attic %s\n\n%s\n' "$VERSION" "$(cat notes.md)")" --jq .sha)
           gh api "repos/${{ github.repository }}/git/refs" \
-            -f ref="refs/tags/v$VERSION" -f sha="${{ github.sha }}"
+            -f ref="refs/tags/v$VERSION" -f sha="$tag_sha"
+          gh release create "v$VERSION" -R "${{ github.repository }}" --verify-tag \
+            --title "Attic $VERSION" --notes-file notes.md

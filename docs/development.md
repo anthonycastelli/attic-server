@@ -89,7 +89,7 @@ image to GitHub Packages as `latest`, its commit, and the version you give. Noth
 start it from the Actions tab (Test and Publish the Server › Run workflow), or with
 
 ```bash
-gh workflow run server.yml -R anthonycastelli/attic-server -f version=0.1.0
+gh workflow run server.yml -R anthonycastelli/attic-server -f version=0.1.7
 ```
 
 Pass `-f publish=false` to run the tests alone. AtticAPI is a private repo, and a workflow's own token can't read other
@@ -99,3 +99,21 @@ repos, so the workflow checks it out with a read-only deploy key:
 2. In attic-api › Settings › Deploy keys, add `attic-api-ci.pub` with write access off.
 3. In attic-server › Settings › Secrets and variables › Actions, add `attic-api-ci` (the private
    key) as `ATTIC_API_DEPLOY_KEY`, then delete both files.
+
+## Releasing
+
+Every fix and feature gets a line in [CHANGELOG.md](../CHANGELOG.md) under **Unreleased**, in
+the same commit as the change, grouped as Added, Changed, Fixed or Removed. Write it for
+someone running Attic, not for the code: what they'll see, not which file moved.
+
+To release a version:
+
+1. In CHANGELOG.md, rename `## [Unreleased]` to `## [0.1.7] - YYYY-MM-DD`, add a fresh empty
+   `## [Unreleased]` above it, and update the compare links at the bottom.
+2. Commit that as `Release 0.1.7` and push it to `main`.
+3. Run the workflow with that version (above).
+
+The workflow stops in its first minute if CHANGELOG.md has no section for the version. Once
+the image is published it tags the commit `v0.1.7` as an annotated tag whose message is that
+section, and publishes a GitHub release with the same notes, so `git tag -n99 v0.1.7`, the
+Releases page and the changelog all say the same thing.
