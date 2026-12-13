@@ -379,29 +379,41 @@ box() {
     printf '  └%s┘\n' "$border"
 }
 
+# Where the wizard moves to once its Network step has started HTTPS: 443, or 8443 when the
+# NAS already serves 443 (Synology DSM does).
+HTTPS_NEXT=
+if [ "$scheme" = http ] && [ -n "$TOKEN" ]; then
+    next_port=$HTTPS_PORT
+    if command -v netstat >/dev/null 2>&1 && ! netstat -ltn 2>/dev/null | grep -q '[:.]443[[:space:]]'; then
+        next_port=443
+    fi
+    HTTPS_NEXT=https://${NAME_HOST:-${HOST_IP:-<this server>}}
+    [ "$next_port" = 443 ] || HTTPS_NEXT=$HTTPS_NEXT:$next_port
+fi
+
 if [ -n "$TOKEN" ]; then
-    if [ -n "$ALT_URL" ]; then
-        box "Attic ${VERSION:-} is installed and waiting to be set up" \
-            "" \
-            "Open:        $SETUP_URL" \
-            "         or  $ALT_URL" \
-            "Setup token: $TOKEN" \
-            "Expires:     $EXPIRES"
+    set -- "Attic ${VERSION:-} is installed and waiting to be set up" "" "Open:        $SETUP_URL"
+    [ -z "$ALT_URL" ] || set -- "$@" "         or  $ALT_URL"
+    set -- "$@" "Setup token: $TOKEN" "Expires:     $EXPIRES"
+    [ -z "$HTTPS_NEXT" ] || set -- "$@" "" "After the Network step, setup moves to" "             $HTTPS_NEXT"
+    box "$@"
+    if [ -n "$HTTPS_NEXT" ]; then
+        first_step="  1. Open the address above from a computer on the same network and enter the
+     setup token. After the Network step, the wizard moves you to $HTTPS_NEXT
+     and offers Attic's certificate to trust ($HTTPS_NEXT/attic-root.crt).
+     Until it's trusted, your browser warns that the connection isn't private:
+     continue anyway (it's your own server)."
     else
-        box "Attic ${VERSION:-} is installed and waiting to be set up" \
-            "" \
-            "Open:        $SETUP_URL" \
-            "Setup token: $TOKEN" \
-            "Expires:     $EXPIRES"
+        first_step="  1. Open the address above from a computer on the same network and enter the
+     setup token. If your browser warns that the connection isn't private, continue
+     anyway (it's your own server) or trust Attic's certificate from /attic-root.crt."
     fi
     cat <<EOF
 
 ${BOLD}Next steps${RESET}
-  1. Open the address above from a computer on the same network. Once the wizard moves
-     to https, your browser may warn that the connection isn't private until Attic has
-     a real certificate: continue anyway (it's your own server).
-  2. Enter the setup token, then follow the wizard: storage, home network, your owner
-     account with an authenticator code, remote access, and invites for your family.
+$first_step
+  2. Follow the wizard: storage, home network, your owner account with an
+     authenticator code, remote access, and invites for your family.
   3. On the last page, download ${BOLD}settings.json${RESET} and keep it with your backups.
 
 ${DIM}The token lasts $hours hours, until setup is done. To get a new one, restart Attic:

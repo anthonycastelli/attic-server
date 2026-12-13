@@ -29,8 +29,9 @@ the `docker run` command without changing anything. Then it makes the folder (ow
 user) if it's new, pulls the image, starts the container with host networking and
 `--restart unless-stopped`, waits for it, and prints the setup address from the log (with
 the NAS's name and IP filled in), the setup token and when it expires. A fresh install
-starts on `http://<nas>:8080/setup`; the wizard moves to HTTPS once it has set up the home
-network.
+starts on `http://<nas>:8080/setup`, and the box also shows the HTTPS address the wizard
+moves to after its Network step (port 8443 on Synology, since DSM has 443), where it offers
+Attic's certificate to trust at `/attic-root.crt`.
 
 It never changes an existing install. If the container already exists it stops and points
 to `upgrade.sh` (see [Upgrading](#4-upgrading)). A folder that already holds Attic's
