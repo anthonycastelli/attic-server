@@ -57,7 +57,7 @@ struct AdminController: RouteCollection {
 
     static func inviteURL(req: Request, code: String) async throws -> URL {
         let settings = try await req.settings.current()
-        let server = settings.publicBaseURL ?? URL(string: "https://attic.local")!
+        let server = settings.publicBaseURL ?? URL(string: ServerSettings.homeHTTPURL(host: "attic.local", port: req.attic.httpPort))!
         return InviteLink(server: server, code: code).url
     }
 

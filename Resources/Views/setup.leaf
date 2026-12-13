@@ -31,7 +31,7 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
           #for(zone in timeZones):<option #if(zone == selectedZone):selected#endif>#(zone)</option>#endfor
         </select>
       </label>
-      <p class="hint">Setup only works from your home network. HTTPS is turned on before you create a password.</p>
+      <p class="hint">Setup only works from your home network.</p>
       <div class="setup-actions"><span></span><button class="primary" type="submit">Unlock and continue</button></div>
     #endif
 
@@ -67,7 +67,7 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <div class="result"><svg class="i"><use href="/icons.svg#check"/></svg><div><strong>Remote access is on</strong><p>#(remoteResult)</p></div><a class="button primary" href="#if(httpsHandoff):#(httpsHandoff)#else:/setup/owner-account#endif">Continue</a></div>
       #endif
       #if(httpsHandoff):#if(remoteResult):#else:
-      <div class="result"><svg class="i"><use href="/icons.svg#check"/></svg><div><strong>HTTPS is on</strong><p>The rest of setup, including your password, continues at <strong>#(httpsAddress)</strong>. Use that address from now on.#if(offersTrustCertificate): If your browser warns about the certificate, <a href="/attic-root.crt">download this server's certificate</a> and trust it: on a Mac, open it in Keychain Access and set it to Always Trust.#endif</p></div><a class="button primary" href="#(httpsHandoff)">Continue</a></div>
+      <div class="result"><svg class="i"><use href="/icons.svg#check"/></svg><div><strong>HTTPS is on</strong><p>The rest of setup, including your password, continues at <strong>#(httpsAddress)</strong>. Use that address from now on.</p></div><a class="button primary" href="#(httpsHandoff)">Continue</a></div>
       #endif#endif
       #if(count(events) > 0):
       <pre class="log">#for(e in events):#(e.time)  #(e.area)  #(e.text)#if(!e.ok):  (failed)#endif
@@ -77,18 +77,18 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <h2>At home</h2>
       #if(lanAddress):<p class="hint">Attic found your server at <strong>#(lanAddress)</strong>.</p>#endif
       <div class="choice">
-      <label class="option"><input type="radio" name="mode" value="attic-local" #if(settings.homeNetworkMode != "domain" && settings.homeNetworkMode != "own-proxy"):checked#endif><span><strong>Your server's own name</strong> <em>Recommended</em><small>Devices on your network already find it by this name. Browsers need a one-time trust profile; the apps trust it on their own.</small></span></label>
+      <label class="option"><input type="radio" name="mode" value="attic-local" #if(settings.homeNetworkMode != "domain" && settings.homeNetworkMode != "own-proxy"):checked#endif><span><strong>Your server's own name</strong> <em>Recommended</em><small>Devices on your network already find it by this name. Browsers open it at #(homeHTTPAddress), plain HTTP the way most home devices work, so there's no certificate to trust. The Attic apps always connect encrypted.</small></span></label>
       <div class="choice-fields">
       <div class="pair">
         <label class="field">Name on your network<input type="text" name="localName" value="#(localName)" autocapitalize="none" spellcheck="false"></label>
-        <label class="field">HTTPS port<input name="port" type="number" value="#(port.port)" #if(port.reason == "fixed"):readonly#endif></label>
+        <label class="field">Encrypted port for the apps<input name="port" type="number" value="#(port.port)" #if(port.reason == "fixed"):readonly#endif></label>
       </div>
-      #if(port.reason == "taken"):<p class="hint">Your NAS's own web interface already uses 443, so Attic picked 8443. Every link includes it.</p>
+      #if(port.reason == "taken"):<p class="hint">Your NAS's own web interface already uses 443, so the apps use 8443.</p>
       #elseif(port.reason == "fixed"):<p class="hint">Set by <code>ATTIC_HTTPS_PORT</code> in the container's settings.</p>
-      #else:<p class="hint">443 keeps links short. If your NAS's web interface needs 443 later, pick 8443.</p>#endif
+      #else:<p class="hint">If your NAS's web interface needs 443 later, pick 8443.</p>#endif
       </div></div>
       <div class="choice">
-      <label class="option"><input type="radio" name="mode" value="domain" #if(settings.homeNetworkMode == "domain"):checked#endif><span><strong>A name on your domain</strong><small>Points to this server at home, with a Let's Encrypt certificate. Browsers need no profile.</small></span></label>
+      <label class="option"><input type="radio" name="mode" value="domain" #if(settings.homeNetworkMode == "domain"):checked#endif><span><strong>A name on your domain</strong><small>Points to this server at home, with a Let's Encrypt certificate, so browsers use HTTPS at home too.</small></span></label>
       <div class="choice-fields">
       <label class="field">Name<input type="text" name="hostname" placeholder="attic.yourdomain.com" autocapitalize="none"></label>
       </div></div>
@@ -99,7 +99,7 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       </div></div>
 
       <h2>Away from home</h2>
-      <p class="hint">How phones and laptops reach Attic when they're out. Share links need this too.</p>
+      <p class="hint">How phones and laptops reach Attic when they're out, always over HTTPS. Share links use this address when it's on.</p>
       <div class="choice">
       <label class="option"><input type="radio" name="remoteMode" value="home" checked><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network.</small></span></label>
       </div>
@@ -124,7 +124,7 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <div class="choice-fields">
       <label class="field">Public HTTPS address<input type="text" name="remoteProxyURL" placeholder="https://files.example.com" autocapitalize="none"></label>
       </div></div>
-      <div class="setup-actions"><a class="button" href="/setup/storage">Back</a><button class="#if(remoteResult):button#else:primary#endif" type="submit">#if(remoteResult):Save changes#else:Turn on HTTPS and continue#endif</button></div>
+      <div class="setup-actions"><a class="button" href="/setup/storage">Back</a><button class="#if(remoteResult):button#else:primary#endif" type="submit">#if(remoteResult):Save changes#else:Save and continue#endif</button></div>
     #endif
 
     #if(step == "owner-account"):

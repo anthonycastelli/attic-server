@@ -93,7 +93,7 @@ struct Sharing {
         if let remote = settings.remoteBaseURL {
             return (remote.appending(path: Endpoint.sharePage(link.token)), false)
         }
-        let home = settings.lanBaseURL ?? URL(string: "https://attic.local")!
+        let home = settings.lanBaseURL ?? URL(string: ServerSettings.homeHTTPURL(host: "attic.local", port: self.app.attic.httpPort))!
         return (home.appending(path: Endpoint.sharePage(link.token)), true)
     }
 

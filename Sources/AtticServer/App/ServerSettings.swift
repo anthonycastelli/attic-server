@@ -10,7 +10,9 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var timeZone = "UTC"
 
     // Addresses
-    /// `https://attic.local` (plus a port when 443 is taken).
+    /// The home address for browsers and links. With the server's own name it's plain HTTP,
+    /// like `http://intersect.local:8080`, so no browser warns about a certificate; the
+    /// apps use `lanSecureURL` instead. With a domain or a proxy it's their HTTPS address.
     public var lanURL: String?
     /// `https://attic.<your domain>` through Cloudflare, or the Tailscale name.
     public var remoteURL: String?
@@ -152,6 +154,31 @@ public struct ServerSettings: Codable, Sendable, Equatable {
 
     /// The address links are built from: remote when set up, otherwise home.
     public var publicBaseURL: URL? { self.remoteBaseURL ?? self.lanBaseURL }
+
+    /// The plain-HTTP home address on the server's own name.
+    public static func homeHTTPURL(host: String, port: Int) -> String {
+        port == 80 ? "http://\(host)" : "http://\(host):\(port)"
+    }
+
+    /// The apps' home address with the server's own name: Caddy's HTTPS on `httpsPort`,
+    /// with a certificate from Attic's own authority that the apps pin. Browsers use the
+    /// plain-HTTP `lanURL` instead, since they'd warn about that certificate.
+    public func lanSecureURL(httpsPort: Int) -> URL? {
+        guard self.homeNetworkMode == .atticLocal,
+              self.setupComplete || self.setupStepsDone.contains("home-network"),
+              let host = self.lanBaseURL?.host() else { return nil }
+        return URL(string: httpsPort == 443 ? "https://\(host)" : "https://\(host):\(httpsPort)")
+    }
+
+    /// Servers set up before 0.1.3 gave the server's own name an HTTPS home address, which
+    /// browsers warned about. It becomes the plain-HTTP one; the apps move to
+    /// `lanSecureURL` on their own. Returns whether anything changed.
+    public mutating func moveHomeToHTTP(httpPort: Int) -> Bool {
+        guard self.homeNetworkMode == .atticLocal, let url = self.lanBaseURL, url.scheme == "https",
+              let host = url.host() else { return false }
+        self.lanURL = Self.homeHTTPURL(host: host, port: httpPort)
+        return true
+    }
 }
 
 final class SettingRecord: Model, @unchecked Sendable {

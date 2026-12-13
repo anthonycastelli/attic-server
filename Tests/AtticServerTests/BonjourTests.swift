@@ -6,7 +6,7 @@ import Testing
         instance: "Smith Family Attic (intersect)",
         host: "intersect.local",
         port: 8443,
-        txt: ["id=7C9E6679-7425-40DE-944B-E07FC1F90AE7", "name=Smith Family Attic", "url=https://intersect.local:8443"],
+        txt: ["id=7C9E6679-7425-40DE-944B-E07FC1F90AE7", "name=Smith Family Attic", "url=http://intersect.local:8080"],
     )
 
     /// A question as mDNSResponder or avahi sends it.

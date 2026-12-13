@@ -61,7 +61,11 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     Migrations.register(on: app)
     try await app.autoMigrate()
     // Load the settings now, so no request reads them while holding a transaction.
-    _ = try await app.settings.current()
+    var settings = try await app.settings.current()
+    if settings.moveHomeToHTTP(httpPort: config.httpPort) {
+        _ = try await app.settings.update { _ = $0.moveHomeToHTTP(httpPort: config.httpPort) }
+        app.logger.notice("The home address is now \(settings.lanURL ?? ""), so browsers don't warn about a certificate")
+    }
     if !config.isTesting, !config.isDevelopment {
         try await app.db.enableWAL()
     }

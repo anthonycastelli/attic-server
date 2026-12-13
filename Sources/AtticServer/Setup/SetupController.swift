@@ -41,7 +41,6 @@ struct SetupController: RouteCollection {
         let setup = routes.grouped("setup")
         setup.get { req in req.redirect(to: "/setup/unlock") }
         setup.get("settings.json", use: self.settingsBackup)
-        routes.get("attic-root.crt", use: self.trustCertificate)
         setup.get(":step", use: self.show)
         setup.post(":step", use: self.submit)
     }
@@ -106,11 +105,12 @@ struct SetupController: RouteCollection {
         var form: [String: String] = [:]
         var folders: [Folder] = []
         var port: HTTPSPort.Suggestion?
-        /// Where the wizard continues once HTTPS is on, when this page is still plain HTTP.
+        /// Where the wizard continues once a domain's HTTPS is on, when this page is still
+        /// plain HTTP.
         var httpsHandoff: String?
         var httpsAddress: String?
-        /// Caddy's own certificate, which browsers trust only after the profile is added.
-        var offersTrustCertificate = false
+        /// The plain-HTTP address browsers use at home with the server's own name.
+        var homeHTTPAddress: String?
     }
 
     /// A folder Attic keeps things in, named as it is on the NAS.
@@ -193,8 +193,11 @@ struct SetupController: RouteCollection {
                let lan = settings.lanURL, lan.hasPrefix("https://") {
                 context.httpsAddress = lan
                 context.httpsHandoff = lan + "/setup/owner-account?handoff=" + (await req.application.setupToken.issueHandoff())
-                context.offersTrustCertificate = settings.homeNetworkMode == .atticLocal
             }
+            context.homeHTTPAddress = ServerSettings.homeHTTPURL(
+                host: settings.homeNetworkMode == .atticLocal ? (settings.lanBaseURL?.host() ?? SetupLifecycle.localName()) : SetupLifecycle.localName(),
+                port: Self.homeHTTPPort(req: req, settings: settings),
+            )
             context.lanAddress = SetupLifecycle.lanAddress()
             context.localName = settings.homeNetworkMode == .atticLocal ? (settings.lanBaseURL?.host() ?? SetupLifecycle.localName()) : SetupLifecycle.localName()
             context.port = await HTTPSPort.suggestion(
@@ -321,7 +324,7 @@ struct SetupController: RouteCollection {
             guard let host = fields.hostname?.trimmingCharacters(in: .whitespaces), host.contains(".") else {
                 throw AtticError(.badRequest, "Enter the name on your domain, like attic.yourdomain.com.")
             }
-            url = "https://\(host)"
+            url = port == 443 ? "https://\(host)" : "https://\(host):\(port)"
         case "own-proxy":
             guard let proxy = fields.proxyURL, let parsed = URL(string: proxy), parsed.scheme == "https" else {
                 throw AtticError(.badRequest, "Enter the HTTPS address your proxy serves Attic at.")
@@ -334,7 +337,9 @@ struct SetupController: RouteCollection {
             guard name.hasSuffix(".local"), name.count > 6, name.dropLast(6).allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
                 throw AtticError(.badRequest, "Enter your server's name on the network, ending in .local, like nas.local.")
             }
-            url = port == 443 ? "https://\(name)" : "https://\(name):\(port)"
+            // Browsers get plain HTTP, which needs no certificate; the apps reach Caddy's
+            // HTTPS on `port` through `lanSecureURL`.
+            url = ServerSettings.homeHTTPURL(host: name, port: Self.homeHTTPPort(req: req, settings: try await req.settings.current()))
         }
         _ = try await req.settings.update {
             $0.homeNetworkMode = ServerSettings.HomeNetworkMode(rawValue: fields.mode ?? "attic-local") ?? .atticLocal
@@ -496,7 +501,7 @@ struct SetupController: RouteCollection {
         case "invite":
             let lines = (fields.people ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             if lines.isEmpty { return next }
-            let base = try await req.settings.current().publicBaseURL ?? URL(string: "https://attic.local")!
+            let base = try await req.settings.current().publicBaseURL ?? URL(string: ServerSettings.homeHTTPURL(host: "attic.local", port: req.attic.httpPort))!
             for line in lines {
                 let parts = line.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
                 let display = parts[0]
@@ -528,18 +533,16 @@ struct SetupController: RouteCollection {
         }
     }
 
-    /// Caddy's root certificate, for browsers to trust the server's own name. It's public:
-    /// every HTTPS visit shows a certificate it signed.
-    @Sendable
-    func trustCertificate(req: Request) async throws -> Response {
-        let path = Helpers.caddyRootCertificate(config: req.attic)
-        guard let data = FileManager.default.contents(atPath: path) else { throw Abort(.notFound) }
-        let name = try await req.settings.current().name
-        let response = Response(status: .ok, body: .init(data: data))
-        response.headers.contentType = HTTPMediaType(type: "application", subType: "x-x509-ca-cert")
-        let file = name.filter { $0.isLetter || $0.isNumber || $0 == " " }.trimmingCharacters(in: .whitespaces)
-        response.headers.replaceOrAdd(name: .contentDisposition, value: "attachment; filename=\"\(file.isEmpty ? "Attic" : file) Certificate.crt\"")
-        return response
+    /// The port browsers reach Attic's plain HTTP on. The address this page was opened at
+    /// says it best, since Docker may publish 8080 as another port; failing that, the
+    /// saved home address's, then `ATTIC_HTTP_PORT`.
+    static func homeHTTPPort(req: Request, settings: ServerSettings) -> Int {
+        if !Web.isHTTPS(req), let host = req.headers.first(name: .host), let colon = host.lastIndex(of: ":"),
+           !host[colon...].contains("]"), let port = Int(host[host.index(after: colon)...]) {
+            return port
+        }
+        if let lan = settings.lanBaseURL, lan.scheme == "http", let port = lan.port { return port }
+        return req.attic.httpPort
     }
 
     /// "Download settings backup": the settings with secrets still sealed, for a reinstall.

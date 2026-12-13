@@ -85,13 +85,12 @@ struct SetupLifecycle: LifecycleHandler {
         // In a container the interfaces are Docker's own, so the address would be one no
         // one else can reach: name the host instead.
         let host = Self.isInContainer ? "<this computer's address>" : (Self.lanAddress() ?? "attic.local")
-        // Once HTTPS is set up the wizard carries on there; before that, plain HTTP is all
-        // there is.
-        let https = settings.setupStepsDone.contains("home-network") ? settings.lanURL : nil
-        let address = https.map { $0 + "/setup" } ?? "http://\(host):\(app.attic.httpPort)/setup"
+        // Once the Network step has saved a home address, the wizard carries on there.
+        let home = settings.setupStepsDone.contains("home-network") ? settings.lanURL : nil
+        let address = home.map { $0 + "/setup" } ?? "http://\(host):\(app.attic.httpPort)/setup"
         for line in [
             "Attic \(app.attic.version) is running in setup mode",
-            "Continue at \(address)" + (https == nil && Self.isInContainer ? ", using the port you published for 8080" : ""),
+            "Continue at \(address)" + (home == nil && Self.isInContainer ? ", using the port you published for 8080" : ""),
             "Setup token: \(token)",
             "The token expires in 24 hours",
         ] {

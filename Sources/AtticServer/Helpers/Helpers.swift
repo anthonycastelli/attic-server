@@ -8,8 +8,9 @@ enum Helpers {
     static let tailscaledBinary = "/usr/sbin/tailscaled"
     static let tailscaleBinary = "/usr/bin/tailscale"
 
-    /// Caddy terminates HTTPS on the LAN with its own internal certificate authority and
-    /// proxies to Vapor on 127.0.0.1. With a domain for home, it gets a Let's Encrypt
+    /// Caddy terminates HTTPS on the LAN with its own internal certificate authority, for
+    /// the apps, which pin it (browsers at home use plain HTTP), and proxies to Vapor on
+    /// 127.0.0.1. With a domain for home, it gets a Let's Encrypt
     /// certificate through Cloudflare's DNS challenge instead.
     static func caddyfile(settings: ServerSettings, config: AtticConfig) -> String {
         let upstream = "127.0.0.1:\(config.httpPort)"
@@ -51,12 +52,6 @@ enum Helpers {
         }
 
         """
-    }
-
-    /// Where Caddy's internal CA keeps its root certificate. The wizard offers it as a
-    /// profile for browsers; the apps pin the leaf at sign-in.
-    static func caddyRootCertificate(config: AtticConfig) -> String {
-        config.helpersPath + "/caddy/pki/authorities/local/root.crt"
     }
 
     static func caddySpec(

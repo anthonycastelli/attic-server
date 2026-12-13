@@ -1,7 +1,8 @@
 import Vapor
 
-/// Once setup is done, a browser that opens a page on the plain-HTTP port is sent to the
-/// HTTPS address, so passwords and session cookies don't cross the network unencrypted.
+/// With a domain for home, once setup is done, a browser that opens a page on the
+/// plain-HTTP port is sent to the domain's HTTPS address, which has a real certificate.
+/// With the server's own name, plain HTTP is the home address, so nothing moves.
 /// The API stays reachable on HTTP for health checks and the HTTPS front itself, which
 /// connects from this machine.
 struct HTTPSRedirectMiddleware: AsyncMiddleware {
@@ -22,10 +23,10 @@ struct HTTPSRedirectMiddleware: AsyncMiddleware {
     /// The HTTPS address for a page, or nil to answer here.
     static func target(path: String, query: String?, settings: ServerSettings) -> String? {
         // A proxy of the person's own may not say it used HTTPS: sending it back to itself
-        // would loop.
-        guard settings.setupComplete, settings.homeNetworkMode != .ownProxy,
+        // would loop, so only a domain's address counts.
+        guard settings.setupComplete, settings.homeNetworkMode == .domain,
               let lan = settings.lanURL, lan.hasPrefix("https://") else { return nil }
-        for prefix in ["/api/", "/mcp", "/.well-known/", "/attic-root.crt"] where path.hasPrefix(prefix) { return nil }
+        for prefix in ["/api/", "/mcp", "/.well-known/"] where path.hasPrefix(prefix) { return nil }
         let base = lan.hasSuffix("/") ? String(lan.dropLast()) : lan
         return base + path + (query.map { "?" + $0 } ?? "")
     }
