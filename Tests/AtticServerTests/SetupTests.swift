@@ -32,6 +32,9 @@ struct SetupTests {
             try await app.testing().test(.GET, "setup/unlock") { res in
                 #expect(res.status == .ok)
                 #expect(res.body.string.contains("Welcome to Attic"), "\(res.body.string.prefix(600))")
+                // Until a zone is saved, the page suggests the browser's own.
+                #expect(res.body.string.contains("data-suggest-zone"))
+                #expect(res.body.string.contains("<option selected>"))
             }
             var cookie = ""
             try await app.testing().test(.POST, "setup/unlock", beforeRequest: { req in
@@ -213,3 +216,26 @@ struct SetupTests {
         #expect(plain.systemDisplayPath == "/system")
     }
 }
+
+@Suite struct SetupTimeZoneTests {
+    @Test func anUnsavedZoneFollowsTheContainer() {
+        let newYork = TimeZone(identifier: "America/New_York")!
+        let (zones, selected) = SetupController.timeZones(saved: "UTC", current: newYork)
+        #expect(selected == "America/New_York")
+        #expect(zones.contains("UTC"))
+        #expect(zones == zones.sorted())
+    }
+
+    @Test func aSavedZoneStays() {
+        let newYork = TimeZone(identifier: "America/New_York")!
+        #expect(SetupController.timeZones(saved: "Europe/Paris", current: newYork).selected == "Europe/Paris")
+        #expect(SetupController.timeZones(saved: "Not/AZone", current: newYork).selected == "UTC")
+    }
+
+    @Test func versionIsDevUnlessTheImageSetsIt() {
+        // Tests don't run in the image, which sets ATTIC_VERSION.
+        let expected = ProcessInfo.processInfo.environment["ATTIC_VERSION"] ?? "dev"
+        #expect(AtticConfig.currentVersion == expected)
+    }
+}
+

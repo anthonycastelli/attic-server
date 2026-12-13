@@ -60,7 +60,12 @@ public struct AtticConfig: Sendable {
         self.version = version
     }
 
-    public static let currentVersion = "0.1.0"
+    /// The release this server was built as. The image's build passes the release's version
+    /// in as `ATTIC_VERSION`; anything built another way is "dev".
+    public static let currentVersion: String = {
+        let raw = ProcessInfo.processInfo.environment["ATTIC_VERSION"]?.trimmingCharacters(in: .whitespaces) ?? ""
+        return raw.isEmpty ? "dev" : raw
+    }()
 
     /// Reads `ATTIC_*` variables, with the container's paths as defaults.
     public static func fromEnvironment(isDevelopment: Bool) -> AtticConfig {

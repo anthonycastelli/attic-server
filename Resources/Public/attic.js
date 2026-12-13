@@ -358,3 +358,11 @@ document.addEventListener('click', async (event) => {
     if (themeButton) themeButton.title = names[current()];
   });
 })();
+
+// The setup wizard's time zone: until one is saved, suggest the browser's own.
+document.addEventListener('DOMContentLoaded', () => {
+  const select = document.querySelector('select[data-suggest-zone]');
+  if (!select) return;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone && [...select.options].some((option) => option.value === zone)) select.value = zone;
+});

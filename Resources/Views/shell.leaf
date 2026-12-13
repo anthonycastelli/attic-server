@@ -17,6 +17,7 @@
       #if(user.quotaPercent):<div class="meter"><span style="width:#(user.quotaPercent)%"></span></div>#endif
       <div class="row"><span>#(user.usage)</span></div>
     </div>
+    <p class="sidebar-version">Attic #atticVersion()</p>
   </nav>
   <div class="content">
     <header class="topbar">

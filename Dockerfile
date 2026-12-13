@@ -58,6 +58,11 @@ RUN mkdir -p /data
 ENV ATTIC_RESOURCES=/opt/attic/Resources \
     ATTIC_DATA_PATH=/data
 VOLUME ["/data"]
+# The release version, which the server shows in its pages and API. The publish workflow
+# passes it in; a hand-made build is "dev". It's last, so a new version rebuilds nothing.
+ARG ATTIC_VERSION=dev
+ENV ATTIC_VERSION=$ATTIC_VERSION
+LABEL org.opencontainers.image.version=$ATTIC_VERSION
 # 8080: setup wizard and HTTP. 443 or 8443: HTTPS through the built-in Caddy.
 EXPOSE 8080 443 8443
 HEALTHCHECK --interval=30s --timeout=5s CMD curl -fs http://127.0.0.1:8080/api/v1/health || exit 1

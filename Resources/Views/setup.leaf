@@ -27,8 +27,8 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
       <label class="field">Server name<input type="text" name="name" value="#(settings.name)" maxlength="60"></label>
       <p class="hint">Shown in the apps and on share pages.</p>
       <label class="field">Time zone
-        <select name="timeZone">
-          #for(zone in timeZones):<option #if(zone == settings.timeZone):selected#endif>#(zone)</option>#endfor
+        <select name="timeZone"#if(suggestsZone): data-suggest-zone#endif>
+          #for(zone in timeZones):<option #if(zone == selectedZone):selected#endif>#(zone)</option>#endfor
         </select>
       </label>
       <p class="hint">Setup only works from your home network. HTTPS is turned on before you create a password.</p>

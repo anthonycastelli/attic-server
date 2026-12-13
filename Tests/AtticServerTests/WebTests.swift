@@ -35,6 +35,8 @@ struct WebTests {
                 #expect(res.status == .ok)
                 #expect(res.body.string.contains("Documents"))
                 #expect(res.body.string.contains("My Attic"))
+                // The sidebar shows the running version.
+                #expect(res.body.string.contains("<p class=\"sidebar-version\">Attic \(app.attic.version)</p>"))
             }
             // Signed out, it asks to sign in.
             try await app.testing().test(.GET, "browse") { res in

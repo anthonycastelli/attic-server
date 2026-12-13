@@ -87,6 +87,9 @@ struct SetupController: RouteCollection {
         var error: String?
         var settings: ServerSettings
         var timeZones: [String] = []
+        var selectedZone = ""
+        /// True until someone picks a zone, so the page can suggest the browser's own.
+        var suggestsZone = false
         var report: SystemCheck.Report?
         var totpSecret: String?
         var totpURL: String?
@@ -123,6 +126,17 @@ struct SetupController: RouteCollection {
         var v: String
     }
 
+
+    /// Every zone the server knows, with UTC added (Apple's list leaves it out), and the one
+    /// to select: the saved zone, else the container's own (its TZ variable), else UTC.
+    static func timeZones(saved: String, current: TimeZone = .current) -> (zones: [String], selected: String) {
+        var zones = Set(TimeZone.knownTimeZoneIdentifiers)
+        zones.insert("UTC")
+        var selected = saved
+        if saved == ServerSettings().timeZone, zones.contains(current.identifier) { selected = current.identifier }
+        if !zones.contains(selected) { selected = "UTC" }
+        return (zones.sorted(), selected)
+    }
     static func number(_ index: Int) -> String { String(index + 1) }
 
     func context(_ req: Request, step id: String, error: String? = nil) async throws -> Context {
@@ -147,7 +161,10 @@ struct SetupController: RouteCollection {
         )
         switch id {
         case "unlock":
-            context.timeZones = TimeZone.knownTimeZoneIdentifiers.sorted()
+            let (zones, selected) = Self.timeZones(saved: settings.timeZone)
+            context.timeZones = zones
+            context.selectedZone = selected
+            context.suggestsZone = settings.timeZone == ServerSettings().timeZone
         case "system-check":
             let report = await SystemCheck.run(config: req.attic, helpers: req.application.helpers.states())
             context.report = report
