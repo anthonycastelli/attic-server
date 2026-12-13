@@ -45,6 +45,9 @@ struct WebController: RouteCollection {
         var nextQuery = "%2Fbrowse"
         /// Remember me starts ticked.
         var remember = true
+        /// A share link that needs a sign-in sends people here, so apps drawing a preview of
+        /// it see this page: it gets the generic private-link card.
+        var og: LinkPreview.OpenGraph?
 
         init(serverName: String, next: String, username: String, error: String? = nil, settings: ServerSettings? = nil) {
             self.serverName = serverName
@@ -136,9 +139,20 @@ struct WebController: RouteCollection {
         let next = Self.safeNext(req.query[String.self, at: "next"])
         if req.authContext != nil { return Self.uncached(req.redirect(to: next)) }
         let settings = try await req.settings.current()
-        return try await Self.uncached(req.view.render("login", LoginContext(
-            serverName: settings.name, next: next, username: "", settings: settings,
-        )).encodeResponse(for: req))
+        var context = LoginContext(serverName: settings.name, next: next, username: "", settings: settings)
+        if let token = Self.shareToken(inPath: next) {
+            context.og = LinkPreview.privateTags(token: token, base: LinkPreview.baseURL(settings, req: req), needsSignIn: true)
+        }
+        return try await Self.uncached(req.view.render("login", context).encodeResponse(for: req))
+    }
+
+    /// The link's token when `next` is a share page: `/files/<token>` or a page under it.
+    static func shareToken(inPath path: String) -> String? {
+        let parts = path.split(separator: "?").first?.split(separator: "/") ?? []
+        guard parts.count >= 2, parts[0] == "files",
+              parts[1].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
+        else { return nil }
+        return String(parts[1])
     }
 
     @Sendable

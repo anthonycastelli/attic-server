@@ -5,6 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>#(title)</title>
+  #if(og):
+  <meta property="og:type" content="#(og.type)">
+  <meta property="og:site_name" content="#(og.siteName)">
+  <meta property="og:title" content="#(og.title)">
+  <meta property="og:description" content="#(og.description)">
+  <meta property="og:url" content="#(og.url)">
+  <meta property="og:image" content="#(og.image)">
+  <meta property="og:image:type" content="image/jpeg">
+  #if(og.imageWidth):<meta property="og:image:width" content="#(og.imageWidth)">
+  <meta property="og:image:height" content="#(og.imageHeight)">#endif
+  <meta property="og:image:alt" content="#(og.imageAlt)">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="#(og.title)">
+  <meta name="twitter:description" content="#(og.description)">
+  <meta name="twitter:image" content="#(og.image)">
+  #endif
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#12142A" media="(prefers-color-scheme: dark)">
   <script>try { const t = localStorage.getItem("attic-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>

@@ -11,6 +11,8 @@ struct SharePageController: RouteCollection {
         files.get(use: self.page)
         files.post(use: self.unlock)
         files.get("i", ":itemID", use: self.page)
+        files.get("preview.jpg", use: self.previewImage)
+        files.get("i", ":itemID", "preview.jpg", use: self.previewImage)
         files.get("download", use: self.download)
         files.get("download", ":itemID", use: self.download)
         files.get("view", ":itemID", use: self.view)
@@ -96,6 +98,7 @@ struct SharePageController: RouteCollection {
         var title: String
         var serverName: String
         var error: String?
+        var og: LinkPreview.OpenGraph?
     }
 
     struct PasswordForm: Content {
@@ -103,10 +106,12 @@ struct SharePageController: RouteCollection {
     }
 
     func passwordPage(_ resolved: Resolved, error: String?, status: HTTPStatus = .ok, req: Request) async throws -> Response {
+        // The page says nothing about what the link shares until the password is in.
         try await req.view.render("share-password", PasswordContext(
-            title: "\(resolved.root.name) – shared from Attic",
+            title: "A private link – shared from Attic",
             serverName: resolved.settings.name,
             error: error,
+            og: LinkPreview.privateTags(token: resolved.link.token, base: LinkPreview.baseURL(resolved.settings, req: req), needsSignIn: false),
         )).encodeResponse(status: status, for: req)
     }
 
@@ -175,6 +180,7 @@ struct SharePageController: RouteCollection {
         var size: String
         var modified: String
         var access: String
+        var og: LinkPreview.OpenGraph?
     }
 
     /// An item inside the link: the link's own item or something below it.
@@ -235,9 +241,12 @@ struct SharePageController: RouteCollection {
             modified: Web.date(item.modifiedAt, timeZone: zone),
             access: link.allowDownload ? "View and download" : "View only",
         )
+        let base = LinkPreview.baseURL(resolved.settings, req: req)
         if item.kind == .folder {
             let (children, _) = try await req.store.children(of: itemID, after: nil, limit: 5000)
             let sorted = children.sorted { ($0.kind == .folder ? 0 : 1, $0.name.lowercased()) < ($1.kind == .folder ? 0 : 1, $1.name.lowercased()) }
+            context.og = try await self.tags(link, item: item, itemID: itemID == rootID ? nil : itemID, childCount: sorted.count,
+                                             base: base, settings: resolved.settings, req: req)
             context.summary = "\(sorted.count) items · \(Web.size(sorted.reduce(0) { $0 + ($1.kind == .file ? $1.size : 0) }))"
             context.items = try sorted.map { child in
                 let childID = try child.requireID()
@@ -253,6 +262,8 @@ struct SharePageController: RouteCollection {
                 )
             }
         } else {
+            context.og = try await self.tags(link, item: item, itemID: itemID == rootID ? nil : itemID, childCount: nil,
+                                             base: base, settings: resolved.settings, req: req)
             if link.allowDownload {
                 context.downloadHref = itemID == rootID ? "/files/\(token)/download" : "/files/\(token)/download/\(itemID.uuidString)"
             }
@@ -273,6 +284,82 @@ struct SharePageController: RouteCollection {
         }
         let response: Response = try await req.view.render("share", context).encodeResponse(for: req)
         response.headers.replaceOrAdd(name: "Referrer-Policy", value: "no-referrer")
+        return response
+    }
+
+    /// A link anyone can open shows what it shares; one with a password or a sign-in doesn't.
+    /// The picture is drawn now (briefly waited for) so the tags can give its real size.
+    func tags(
+        _ link: ShareLinkRecord, item: ItemRecord, itemID: UUID?, childCount: Int?, base: String,
+        settings: ServerSettings, req: Request,
+    ) async throws -> LinkPreview.OpenGraph {
+        if link.passwordHash != nil || link.requireSignIn {
+            return LinkPreview.privateTags(token: link.token, base: base, needsSignIn: link.requireSignIn)
+        }
+        var og = LinkPreview.tags(
+            name: item.name,
+            description: LinkPreview.description(kind: item.kind, name: item.name, size: item.size, childCount: childCount),
+            token: link.token,
+            itemID: itemID,
+            base: base,
+        )
+        let subject = try await Self.subject(item, childCount: childCount, settings: settings, req: req)
+        if let path = await req.application.previewImages.image(for: subject, within: .seconds(3)),
+           let size = PreviewImages.size(ofJPEG: path) {
+            og.imageWidth = size.width
+            og.imageHeight = size.height
+        } else if item.kind == .file, [.image, .video].contains(FileType.of(item.name)) {
+            og.imageWidth = nil
+            og.imageHeight = nil
+        }
+        return og
+    }
+
+    static func subject(_ item: ItemRecord, childCount: Int?, settings: ServerSettings, req: Request) async throws -> PreviewImages.Subject {
+        try await PreviewImages.Subject(
+            itemID: item.requireID(),
+            name: item.name,
+            kind: item.kind,
+            size: item.size,
+            modifiedAt: item.modifiedAt,
+            contentHash: item.contentHash,
+            path: item.kind == .file ? req.store.path(of: item) : nil,
+            childCount: childCount,
+            serverName: settings.name,
+        )
+    }
+
+    // MARK: Preview picture
+
+    /// The picture apps show for the link. An expired, turned-off or unknown link has none;
+    /// a link with a password or a sign-in gets the same card as every other such link;
+    /// a view-only link still has one.
+    @Sendable
+    func previewImage(req: Request) async throws -> Response {
+        let settings = try await req.settings.current()
+        guard settings.publicLinksEnabled,
+              let token = req.parameters.get("token"),
+              let link = try await ShareLinkRecord.query(on: req.db).filter(\.$token == token).first(),
+              let root = try await ItemRecord.find(link.itemID, on: req.db), !root.isDeleted
+        else { throw Abort(.notFound) }
+        guard link.isActive() else { throw Abort(.gone) }
+
+        let images = req.application.previewImages
+        let path: String
+        if link.passwordHash != nil || link.requireSignIn {
+            path = await images.privateCard()
+        } else {
+            let resolved = Resolved(link: link, root: root, settings: settings)
+            guard let item = try await self.target(resolved, req: req) else { throw Abort(.notFound) }
+            var childCount: Int?
+            if item.kind == .folder {
+                childCount = try await req.store.children(of: item.requireID(), after: nil, limit: 5000).0.count
+            }
+            path = try await images.image(for: Self.subject(item, childCount: childCount, settings: settings, req: req))
+        }
+        let response = try await req.fileio.asyncStreamFile(at: path, mediaType: .jpeg)
+        response.headers.replaceOrAdd(name: .cacheControl, value: "public, max-age=3600")
+        response.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
         return response
     }
 

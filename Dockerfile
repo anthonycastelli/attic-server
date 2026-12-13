@@ -44,6 +44,12 @@ RUN apk add --no-cache ca-certificates tzdata curl tailscale setpriv libcap-setc
     && curl -fsSL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${TARGETARCH}" \
         -o /usr/local/bin/cloudflared \
     && chmod +x /usr/local/bin/cloudflared
+# Share-link pictures for iMessage and other apps (about 77 MB, plus ffmpeg's 87 MB above):
+# vips draws photos (with HEIC and AVIF), PDF first pages and the branded card in Inter;
+# ffmpeg pulls a video's frame or a song's cover art. The server runs them without a
+# shell, with time limits.
+RUN apk add --no-cache vips-tools vips-heif vips-poppler font-inter \
+    && fc-cache -f
 
 COPY --from=caddy /out/caddy /usr/bin/caddy
 RUN setcap cap_net_bind_service=+ep /usr/bin/caddy

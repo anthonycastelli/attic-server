@@ -57,6 +57,11 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     app.leaf.tags["atticVersion"] = AtticVersionTag(version: config.version)
     app.directory.viewsDirectory = ResourcePaths.directory(app) + "Views/"
     app.directory.publicDirectory = ResourcePaths.directory(app) + "Public/"
+    app.previewImages = PreviewImages(
+        folder: config.systemPath + "/previews",
+        resources: ResourcePaths.directory(app),
+        tools: .find(),
+    )
 
     Migrations.register(on: app)
     try await app.autoMigrate()
