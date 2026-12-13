@@ -398,18 +398,28 @@ document.addEventListener('click', async (event) => {
   const current = () => root.dataset.theme || "auto";
   document.addEventListener("click", (event) => {
     const themeButton = event.target.closest("[data-action=theme]");
-    if (themeButton) {
-      const next = order[(order.indexOf(current()) + 1) % order.length];
-      if (next === "auto") delete root.dataset.theme; else root.dataset.theme = next;
-      try { next === "auto" ? localStorage.removeItem("attic-theme") : localStorage.setItem("attic-theme", next); } catch {}
-      themeButton.title = names[next];
-      themeButton.setAttribute("aria-label", names[next]);
-    }
+    if (themeButton) setTheme(order[(order.indexOf(current()) + 1) % order.length]);
+    const themeChoice = event.target.closest("[data-set-theme]");
+    if (themeChoice) setTheme(themeChoice.dataset.setTheme);
     const viewButton = event.target.closest("[data-set-view]");
     if (viewButton) setView(viewButton.dataset.setView, true);
     // Close the account menu when clicking elsewhere.
     document.querySelectorAll("details.menu[open]").forEach((menu) => { if (!menu.contains(event.target)) menu.open = false; });
   });
+
+  function setTheme(theme) {
+    if (!order.includes(theme)) return;
+    if (theme === "auto") delete root.dataset.theme; else root.dataset.theme = theme;
+    try { theme === "auto" ? localStorage.removeItem("attic-theme") : localStorage.setItem("attic-theme", theme); } catch {}
+    showTheme();
+  }
+
+  // Keep the top-bar button and the Account page's choice in step with the theme.
+  function showTheme() {
+    const theme = current();
+    document.querySelectorAll("[data-action=theme]").forEach((b) => { b.title = names[theme]; b.setAttribute("aria-label", names[theme]); });
+    document.querySelectorAll("[data-set-theme]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setTheme === theme)));
+  }
 
   function setView(view, remember) {
     const browser = document.querySelector("[data-browser]");
@@ -423,8 +433,7 @@ document.addEventListener('click', async (event) => {
     let saved = null;
     try { saved = localStorage.getItem("attic-view"); } catch {}
     if (saved === "grid" || saved === "list") setView(saved, false);
-    const themeButton = document.querySelector("[data-action=theme]");
-    if (themeButton) themeButton.title = names[current()];
+    showTheme();
   });
 })();
 

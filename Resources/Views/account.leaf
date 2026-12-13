@@ -29,6 +29,15 @@
 #endif
 #if(setUpHint):<p class="muted small" style="margin-top:16px">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Admin › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
 </section>
+<section class="panel">
+<h2>Appearance</h2>
+<p class="muted small" style="margin-bottom:12px">Choose how Attic looks in this browser.</p>
+<div class="segmented appearance-choice" role="group" aria-label="Appearance">
+  <button type="button" data-set-theme="auto" aria-pressed="true">Match System</button>
+  <button type="button" data-set-theme="light" aria-pressed="false">Light</button>
+  <button type="button" data-set-theme="dark" aria-pressed="false">Dark</button>
+</div>
+</section>
 #if(count(shortLinks) > 0):
 <section class="panel">
 <h2>Short links</h2>
