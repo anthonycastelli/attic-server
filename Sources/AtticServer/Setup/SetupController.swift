@@ -41,6 +41,7 @@ struct SetupController: RouteCollection {
         let setup = routes.grouped("setup")
         setup.get { req in req.redirect(to: "/setup/unlock") }
         setup.get("settings.json", use: self.settingsBackup)
+        routes.get("attic-root.crt", use: self.trustCertificate)
         setup.get(":step", use: self.show)
         setup.post(":step", use: self.submit)
     }
@@ -105,6 +106,11 @@ struct SetupController: RouteCollection {
         var form: [String: String] = [:]
         var folders: [Folder] = []
         var port: HTTPSPort.Suggestion?
+        /// Where the wizard continues once HTTPS is on, when this page is still plain HTTP.
+        var httpsHandoff: String?
+        var httpsAddress: String?
+        /// Caddy's own certificate, which browsers trust only after the profile is added.
+        var offersTrustCertificate = false
     }
 
     /// A folder Attic keeps things in, named as it is on the NAS.
@@ -183,6 +189,12 @@ struct SetupController: RouteCollection {
                     ? "Attic created a Cloudflare tunnel. Away from home, apps reach it at \(remote)."
                     : "Away from home, apps reach Attic at \(remote)."
             }
+            if settings.setupStepsDone.contains("home-network"), !Web.isHTTPS(req),
+               let lan = settings.lanURL, lan.hasPrefix("https://") {
+                context.httpsAddress = lan
+                context.httpsHandoff = lan + "/setup/owner-account?handoff=" + (await req.application.setupToken.issueHandoff())
+                context.offersTrustCertificate = settings.homeNetworkMode == .atticLocal
+            }
             context.lanAddress = SetupLifecycle.lanAddress()
             context.localName = settings.homeNetworkMode == .atticLocal ? (settings.lanBaseURL?.host() ?? SetupLifecycle.localName()) : SetupLifecycle.localName()
             context.port = await HTTPSPort.suggestion(
@@ -218,6 +230,16 @@ struct SetupController: RouteCollection {
     @Sendable
     func show(req: Request) async throws -> Response {
         let step = req.parameters.get("step") ?? "unlock"
+        // Arriving on the HTTPS address from the plain-HTTP one: unlock here too.
+        if let ticket = req.query[String.self, at: "handoff"], try await req.application.isInSetupMode(),
+           await req.application.setupToken.takeHandoff(ticket), let token = await req.application.setupToken.token {
+            let response = req.redirect(to: "/setup/\(step)")
+            response.cookies[Self.cookieName] = HTTPCookies.Value(
+                string: Self.proof(token, key: req.application.identity.signingKeyData),
+                maxAge: Int(SetupToken.lifetime), path: "/setup", isSecure: Web.isHTTPS(req), isHTTPOnly: true, sameSite: .lax,
+            )
+            return response
+        }
         try await self.guardAccess(req, step: step)
         return try await self.render(req, step: step)
     }
@@ -423,7 +445,9 @@ struct SetupController: RouteCollection {
             let remoteMode = fields.remoteMode ?? "home"
             try await self.saveRemoteAccess(fields, mode: remoteMode, req: req)
             // Stay on the page to show how the tunnel or tailnet check went.
-            if remoteMode == "cloudflare" || remoteMode == "tailscale" {
+            let lan = try await req.settings.current().lanURL
+            let movesToHTTPS = !Web.isHTTPS(req) && lan?.hasPrefix("https://") == true
+            if remoteMode == "cloudflare" || remoteMode == "tailscale" || movesToHTTPS {
                 _ = try await req.settings.update { if !$0.setupStepsDone.contains(step) { $0.setupStepsDone.append(step) } }
                 return req.redirect(to: "/setup/home-network")
             }
@@ -493,13 +517,29 @@ struct SetupController: RouteCollection {
             }
             await req.application.setupToken.clear()
             await req.application.setupEvents.reset()
-            let response = req.redirect(to: "/login?next=/admin")
+            let lan = try await req.settings.current().lanURL
+            let base = !Web.isHTTPS(req) && lan?.hasPrefix("https://") == true ? lan! : ""
+            let response = req.redirect(to: base + "/login?next=/admin")
             response.cookies[Self.cookieName] = HTTPCookies.Value(string: "", expires: Date(timeIntervalSince1970: 0), path: "/setup")
             return response
 
         default:
             throw Abort(.notFound)
         }
+    }
+
+    /// Caddy's root certificate, for browsers to trust the server's own name. It's public:
+    /// every HTTPS visit shows a certificate it signed.
+    @Sendable
+    func trustCertificate(req: Request) async throws -> Response {
+        let path = Helpers.caddyRootCertificate(config: req.attic)
+        guard let data = FileManager.default.contents(atPath: path) else { throw Abort(.notFound) }
+        let name = try await req.settings.current().name
+        let response = Response(status: .ok, body: .init(data: data))
+        response.headers.contentType = HTTPMediaType(type: "application", subType: "x-x509-ca-cert")
+        let file = name.filter { $0.isLetter || $0.isNumber || $0 == " " }.trimmingCharacters(in: .whitespaces)
+        response.headers.replaceOrAdd(name: .contentDisposition, value: "attachment; filename=\"\(file.isEmpty ? "Attic" : file) Certificate.crt\"")
+        return response
     }
 
     /// "Download settings backup": the settings with secrets still sealed, for a reinstall.

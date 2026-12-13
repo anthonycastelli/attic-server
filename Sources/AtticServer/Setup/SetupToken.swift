@@ -33,6 +33,24 @@ actor SetupToken {
 
     func clear() {
         self.token = nil
+        self.handoffs = [:]
+    }
+
+    /// One-time tickets that carry an unlocked wizard from the plain-HTTP address to the
+    /// HTTPS one, a different origin that the setup cookie doesn't reach.
+    private var handoffs: [String: Date] = [:]
+    static let handoffLifetime: TimeInterval = 15 * 60
+
+    func issueHandoff(now: Date = Date()) -> String {
+        self.handoffs = self.handoffs.filter { $0.value > now }
+        let ticket = RandomToken.make()
+        self.handoffs[ticket] = now.addingTimeInterval(Self.handoffLifetime)
+        return ticket
+    }
+
+    func takeHandoff(_ ticket: String, now: Date = Date()) -> Bool {
+        guard let expires = self.handoffs.removeValue(forKey: ticket) else { return false }
+        return expires > now
     }
 }
 
@@ -57,15 +75,23 @@ extension Application {
 /// Prints the setup token when the server starts in setup mode.
 struct SetupLifecycle: LifecycleHandler {
     func didBootAsync(_ app: Application) async throws {
-        guard try await app.isInSetupMode(), !app.attic.isTesting else { return }
+        guard !app.attic.isTesting else { return }
+        let settings = try await app.settings.current()
+        guard !settings.setupComplete else {
+            if let lan = settings.lanURL { app.logger.notice("Attic \(app.attic.version) is running at \(lan)") }
+            return
+        }
         let token = await app.setupToken.issue()
         // In a container the interfaces are Docker's own, so the address would be one no
         // one else can reach: name the host instead.
         let host = Self.isInContainer ? "<this computer's address>" : (Self.lanAddress() ?? "attic.local")
-        let address = "http://\(host):\(app.attic.httpPort)/setup"
+        // Once HTTPS is set up the wizard carries on there; before that, plain HTTP is all
+        // there is.
+        let https = settings.setupStepsDone.contains("home-network") ? settings.lanURL : nil
+        let address = https.map { $0 + "/setup" } ?? "http://\(host):\(app.attic.httpPort)/setup"
         for line in [
             "Attic \(app.attic.version) is running in setup mode",
-            "Continue at \(address)" + (Self.isInContainer ? ", using the port you published for 8080" : ""),
+            "Continue at \(address)" + (https == nil && Self.isInContainer ? ", using the port you published for 8080" : ""),
             "Setup token: \(token)",
             "The token expires in 24 hours",
         ] {

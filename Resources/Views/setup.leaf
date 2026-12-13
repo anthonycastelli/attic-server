@@ -64,8 +64,11 @@ attic  | Setup token: ATTC-XXXX-XXXX-XXXX</pre>
 
     #if(step == "home-network"):
       #if(remoteResult):
-      <div class="result"><svg class="i"><use href="/icons.svg#check"/></svg><div><strong>Remote access is on</strong><p>#(remoteResult)</p></div><a class="button primary" href="/setup/owner-account">Continue</a></div>
+      <div class="result"><svg class="i"><use href="/icons.svg#check"/></svg><div><strong>Remote access is on</strong><p>#(remoteResult)</p></div><a class="button primary" href="#if(httpsHandoff):#(httpsHandoff)#else:/setup/owner-account#endif">Continue</a></div>
       #endif
+      #if(httpsHandoff):#if(remoteResult):#else:
+      <div class="result"><svg class="i"><use href="/icons.svg#check"/></svg><div><strong>HTTPS is on</strong><p>The rest of setup, including your password, continues at <strong>#(httpsAddress)</strong>. Use that address from now on.#if(offersTrustCertificate): If your browser warns about the certificate, <a href="/attic-root.crt">download this server's certificate</a> and trust it: on a Mac, open it in Keychain Access and set it to Always Trust.#endif</p></div><a class="button primary" href="#(httpsHandoff)">Continue</a></div>
+      #endif#endif
       #if(count(events) > 0):
       <pre class="log">#for(e in events):#(e.time)  #(e.area)  #(e.text)#if(!e.ok):  (failed)#endif
 #endfor</pre>

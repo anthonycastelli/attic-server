@@ -66,9 +66,33 @@ struct SetupTests {
             #expect(try await app.settings.current().defaultQuotaBytes == 50_000_000_000)
             // Network is one step: home and away. A name that isn't a .local name is refused.
             #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "nas.example.com", "port": "8443"]).0 == .badRequest)
-            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "intersect.local", "port": "8443", "remoteMode": "home"]).1 == "/setup/owner-account")
+            // On plain HTTP the step stays put, to move the wizard to the HTTPS address.
+            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "intersect.local", "port": "8443", "remoteMode": "home"]).1 == "/setup/home-network")
             #expect(try await app.settings.current().lanURL == "https://intersect.local:8443")
             #expect(try await app.settings.current().remoteURL == nil)
+            var handoff = ""
+            try await app.testing().test(.GET, "setup/home-network", headers: headers) { res in
+                let page = res.body.string
+                #expect(page.contains("HTTPS is on"))
+                #expect(page.contains("/attic-root.crt"))
+                let marker = "https://intersect.local:8443/setup/owner-account?handoff="
+                if let range = page.range(of: marker) {
+                    handoff = String(page[range.upperBound...].prefix { $0 != "\"" })
+                }
+            }
+            #expect(!handoff.isEmpty)
+            // The HTTPS address is another origin: the handoff unlocks the wizard there, once.
+            var https = HTTPHeaders()
+            https.add(name: "X-Forwarded-Proto", value: "https")
+            try await app.testing().test(.GET, "setup/owner-account?handoff=\(handoff)", headers: https) { res in
+                #expect(res.headers.first(name: .location) == "/setup/owner-account")
+                let moved = res.headers.setCookie?[SetupController.cookieName]
+                #expect(moved?.string == cookie)
+                #expect(moved?.isSecure == true)
+            }
+            try await app.testing().test(.GET, "setup/owner-account?handoff=\(handoff)", headers: https) { res in
+                #expect(res.headers.first(name: .location) == "/setup/unlock")
+            }
 
             // The two-factor key comes with a QR code and the key to copy.
             try await app.testing().test(.GET, "setup/owner-account", headers: headers) { res in
@@ -100,7 +124,7 @@ struct SetupTests {
                 #expect(res.status == .ok)
                 #expect(res.body.string.contains("https://intersect.local:8443"))
             }
-            #expect(try await self.post(app, "complete", cookie: cookie, [:]).1 == "/login?next=/admin")
+            #expect(try await self.post(app, "complete", cookie: cookie, [:]).1 == "https://intersect.local:8443/login?next=/admin")
             #expect(try await app.settings.current().setupComplete)
 
             // After setup, the wizard is gone.
@@ -109,6 +133,31 @@ struct SetupTests {
                 #expect(res.headers.first(name: .location) == "/")
             }
         }
+    }
+
+    @Test func pagesOnPlainHTTPMoveToTheHTTPSAddress() {
+        var settings = ServerSettings()
+        settings.lanURL = "https://intersect.local:8443"
+        // Not during setup: HTTPS may not be working yet.
+        #expect(HTTPSRedirectMiddleware.target(path: "/browse", query: nil, settings: settings) == nil)
+        settings.setupComplete = true
+        #expect(HTTPSRedirectMiddleware.target(path: "/browse", query: "sort=name", settings: settings)
+            == "https://intersect.local:8443/browse?sort=name")
+        #expect(HTTPSRedirectMiddleware.target(path: "/login", query: nil, settings: settings) == "https://intersect.local:8443/login")
+        // The API answers on both, for health checks and the HTTPS front itself.
+        #expect(HTTPSRedirectMiddleware.target(path: "/api/v1/health", query: nil, settings: settings) == nil)
+        #expect(HTTPSRedirectMiddleware.target(path: "/attic-root.crt", query: nil, settings: settings) == nil)
+        settings.homeNetworkMode = .ownProxy
+        #expect(HTTPSRedirectMiddleware.target(path: "/browse", query: nil, settings: settings) == nil)
+    }
+
+    @Test func handoffTicketsWorkOnce() async {
+        let token = SetupToken()
+        let ticket = await token.issueHandoff(now: Date(timeIntervalSince1970: 0))
+        #expect(await !token.takeHandoff(ticket, now: Date(timeIntervalSince1970: SetupToken.handoffLifetime + 1)))
+        let fresh = await token.issueHandoff()
+        #expect(await token.takeHandoff(fresh))
+        #expect(await !token.takeHandoff(fresh))
     }
 
     @Test func theSetupTokenExpires() async {

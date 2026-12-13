@@ -46,6 +46,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     app.middleware.use(RouteLoggingMiddleware(logLevel: .debug))
     app.middleware.use(ErrorMiddleware.default(environment: app.environment))
     app.middleware.use(APIErrorMiddleware())
+    app.middleware.use(HTTPSRedirectMiddleware())
     app.middleware.use(ShortLinkMiddleware())
     app.middleware.use(RevalidateStaticFilesMiddleware())
     app.middleware.use(FileMiddleware(publicDirectory: ResourcePaths.directory(app) + "Public/"))
