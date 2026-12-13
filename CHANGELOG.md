@@ -9,6 +9,8 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-13
+
 ### Added
 
 - Passkeys: add one from **Account › Passkeys**, then sign in with Face ID, Touch ID or
@@ -121,7 +123,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/anthonycastelli/attic-server/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/anthonycastelli/attic-server/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/anthonycastelli/attic-server/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/anthonycastelli/attic-server/compare/v0.1.3...v0.1.4
