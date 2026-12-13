@@ -111,7 +111,7 @@ extension AdminWebController {
         let (context, _, settings) = try await self.requireAdmin(req)
         let form = try req.content.decode(SettingsForm.self)
         func again(_ message: String) async throws -> Response {
-            let response = try await req.view.render("admin-settings", self.settingsContext(req, form: form, error: message)).encodeResponse(for: req)
+            let response: Response = try await req.view.render("admin-settings", self.settingsContext(req, form: form, error: message)).encodeResponse(for: req)
             response.status = .badRequest
             return response
         }
