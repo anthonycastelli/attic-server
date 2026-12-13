@@ -352,57 +352,16 @@ struct SetupController: RouteCollection {
     }
 
     func saveRemoteAccess(_ fields: Fields, mode: String, req: Request) async throws {
-        await req.application.setupEvents.reset()
-        switch mode {
-        case "cloudflare":
-            guard let token = fields.apiToken, !token.isEmpty, let host = fields.publicHostname?.trimmingCharacters(in: .whitespaces).lowercased(), host.contains(".") else {
-                throw AtticError(.badRequest, "Paste a Cloudflare API token and the public address, like attic.yourdomain.com.")
-            }
-            var provisioner = CloudflareProvisioner(app: req.application, api: CloudflareAPI(token: token, client: req.client))
-            do {
-                let cloudflare = try await provisioner.provision(hostname: host)
-                _ = try await req.settings.update {
-                    $0.cloudflare = cloudflare
-                    $0.tailscale = nil
-                    $0.remoteURL = "https://\(host)"
-                }
-                try? await req.application.syncHelpers()
-                _ = await provisioner.verify(hostname: host)
-            } catch {
-                await req.application.setupEvents.add(provisioner.events)
-                throw error
-            }
-            await req.application.setupEvents.add(provisioner.events)
-        case "tailscale":
-            guard let key = fields.authKey, key.hasPrefix("tskey-"), let host = fields.tailnetName?.trimmingCharacters(in: .whitespaces).lowercased(), host.contains(".") else {
-                throw AtticError(.badRequest, "Paste a Tailscale auth key (tskey-…) and the machine's full name, like attic.tail1234.ts.net.")
-            }
-            _ = try await req.settings.update {
-                $0.tailscale = .init(sealedAuthKey: try req.application.identity.seal(key), hostname: String(host.split(separator: ".").first ?? "attic"),
-                                     tailnetName: host.split(separator: ".").dropFirst().joined(separator: "."))
-                $0.cloudflare = nil
-                $0.remoteURL = "https://\(host)"
-            }
-            try? await req.application.syncHelpers()
-            let result = try? await Helpers.tailscale(["up", "--authkey=\(key)", "--hostname=\(host.split(separator: ".").first ?? "attic")"], config: req.attic)
-            await req.application.setupEvents.add([.init(time: "", area: "tailscale", text: result == nil ? "couldn't reach tailscaled" : "connected", ok: result != nil)])
-        case "own-proxy":
-            guard let proxy = fields.remoteProxyURL, let url = URL(string: proxy), url.scheme == "https" else {
-                throw AtticError(.badRequest, "Enter the HTTPS address your proxy serves Attic at.")
-            }
-            _ = try await req.settings.update {
-                $0.remoteURL = url.absoluteString
-                $0.cloudflare = nil
-                $0.tailscale = nil
-            }
-        default:
-            _ = try await req.settings.update {
-                $0.remoteURL = nil
-                $0.cloudflare = nil
-                $0.tailscale = nil
-            }
-            try? await req.application.syncHelpers()
-        }
+        let events = req.application.setupEvents
+        await events.reset()
+        try await RemoteAccess.apply(
+            RemoteAccess.Choice(
+                mode: RemoteAccess.Mode(rawValue: mode) ?? .home,
+                apiToken: fields.apiToken, publicHostname: fields.publicHostname,
+                authKey: fields.authKey, tailnetName: fields.tailnetName, proxyURL: fields.remoteProxyURL,
+            ),
+            app: req.application, client: req.client, record: { await events.add($0) },
+        )
     }
 
     func save(_ step: String, req: Request) async throws -> Response {

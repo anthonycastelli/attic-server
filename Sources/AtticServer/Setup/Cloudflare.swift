@@ -90,6 +90,11 @@ struct CloudflareAPI: Sendable {
         _ = try await self.call(.DELETE, "/accounts/\(account)/cfd_tunnel/\(tunnel)", as: Tunnel.self)
     }
 
+    /// Drops the tunnel's stale connections, which otherwise keep it from being deleted.
+    func cleanUpConnections(account: String, tunnel: String) async throws {
+        _ = try await self.call(.DELETE, "/accounts/\(account)/cfd_tunnel/\(tunnel)/connections", as: Empty.self)
+    }
+
     struct Ingress: Encodable, Sendable {
         var hostname: String?
         var path: String?

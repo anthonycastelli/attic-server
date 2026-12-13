@@ -12,6 +12,9 @@ struct AdminWebController: RouteCollection {
         admin.get("links", use: self.links)
         admin.post("short-links", use: self.saveShortLinks)
         admin.get("health", use: self.health)
+        admin.get("network", use: self.network)
+        admin.post("network", use: self.saveNetwork)
+        admin.post("network", "check", use: self.checkNetwork)
         admin.get("users", ":userID", "password", use: self.passwordPage)
         admin.post("users", ":userID", "password", use: self.setPassword)
     }
