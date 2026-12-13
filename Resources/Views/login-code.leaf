@@ -8,6 +8,10 @@
     #if(error):<p class="error">#(error)</p>#endif
     <label class="field">Code<input type="text" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" autocomplete="one-time-code" autofocus required></label>
     <button class="primary" type="submit">Continue</button>
+    <div class="passkey-choice" data-passkey-sign-in hidden>
+      <p class="error" data-passkey-error hidden></p>
+      <button type="button" data-passkey-start>Use a Passkey Instead</button>
+    </div>
     <p class="small muted space-above"><a href="/login">Start over</a></p>
   </form>
 </main>

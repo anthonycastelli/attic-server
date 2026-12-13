@@ -29,6 +29,33 @@
 #endif
 #if(setUpHint):<p class="muted small space-above">Google and Apple sign-in on the web aren't set up on this server. An admin can turn them on in Server › Sign-in. Sign in with Apple still works in the Attic apps.</p>#endif
 </section>
+<section class="panel" data-passkeys>
+<h2>Passkeys</h2>
+<p class="muted small space-below">Sign in with Face ID, Touch ID or your device's PIN instead of your password. A passkey also stands in for the authenticator code. Each one works at the address you add it on.</p>
+#if(count(passkeys) > 0):
+<table class="list">
+  <thead><tr><th>Added from</th><th>Address</th><th class="hide-narrow">Added</th><th class="hide-narrow">Last used</th><th></th></tr></thead>
+  <tbody>
+    #for(passkey in passkeys):
+    <tr>
+      <td>#(passkey.name)</td>
+      <td>#(passkey.address)</td>
+      <td class="hide-narrow">#(passkey.added)</td>
+      <td class="hide-narrow">#(passkey.lastUsed)</td>
+      <td class="actions"><form method="post" action="/account/passkeys/#(passkey.id)/remove"><button class="danger" type="submit">Remove</button></form></td>
+    </tr>
+    #endfor
+  </tbody>
+</table>
+#endif
+#if(passkeysAvailable):
+<p class="error" data-passkey-error hidden></p>
+<div class="space-above"><button class="primary" type="button" data-passkey-add hidden>Add a Passkey</button></div>
+<p class="muted small space-above" data-passkey-unsupported hidden>This browser can't make passkeys.</p>
+#else:
+<p class="muted small space-above">Passkeys need a secure address with a name. Open Attic at its https address, such as your remote access address, to add one.</p>
+#endif
+</section>
 <section class="panel">
 <h2>Appearance</h2>
 <p class="muted small space-below">Choose how Attic looks in this browser.</p>

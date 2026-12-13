@@ -10,5 +10,6 @@ enum Migrations {
         app.migrations.add(CreateIdentities())
         app.migrations.add(AddShortCodes())
         app.migrations.add(AddLinkExpiryPreference())
+        app.migrations.add(CreatePasskeys())
     }
 }

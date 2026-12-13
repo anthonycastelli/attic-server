@@ -28,6 +28,7 @@ struct ServerInfoController: RouteCollection {
             signInProviders: settings.signInAvailability.apiProviders,
             // The dev server has no Caddy.
             lanSecureURL: app.attic.isDevelopment ? nil : settings.lanSecureURL(httpsPort: app.attic.httpsPort ?? settings.httpsPort),
+            passkeys: true,
         )
     }
 

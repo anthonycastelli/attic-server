@@ -281,11 +281,22 @@ struct SignInWebController: RouteCollection {
         var canConnectApple: Bool
         var canConnectGoogle: Bool
         var setUpHint: Bool
+        var passkeys: [PasskeyRow]
+        /// False on an address browsers won't use passkeys on, such as http or an IP address.
+        var passkeysAvailable: Bool
         var shortLinks: [ShortLinkOption]
         var linkExpiry: [LinkExpiryOption]
         var linkExpiryLimit: Int
         var notice: String?
         var error: String?
+    }
+
+    struct PasskeyRow: Encodable {
+        var id: UUID
+        var name: String
+        var address: String
+        var added: String
+        var lastUsed: String
     }
 
     struct ShortLinkOption: Encodable {
@@ -351,8 +362,22 @@ struct SignInWebController: RouteCollection {
                 lastUsed: identity.lastUsedAt.map { Web.date($0, timeZone: settings.timeZone) } ?? "Not yet",
             )
         }
+        let passkeys = try await req.accounts.passkeys(of: context.userID).map { passkey in
+            PasskeyRow(
+                id: try passkey.requireID(),
+                name: passkey.name,
+                address: passkey.relyingPartyID,
+                added: passkey.createdAt.map(Web.day) ?? "",
+                lastUsed: passkey.lastUsedAt.map { Web.date($0, timeZone: settings.timeZone) } ?? "Not yet",
+            )
+        }
         let connected = req.query[String.self, at: "connected"].flatMap(SignInProvider.init(rawValue:))
         let preferences = LinkPreferences.dto(for: context.user, settings: settings)
+        let passkeyNotice: String? = switch req.query[String.self, at: "passkey"] {
+        case "added": "Passkey added. Use it to sign in at this address, with no authenticator code."
+        case "removed": "Passkey removed."
+        default: nil
+        }
         return try await req.view.render("account", AccountContext(
             user: Web.shellUser(req.accounts.userDTO(context.user)),
             displayName: context.user.displayName,
@@ -361,12 +386,14 @@ struct SignInWebController: RouteCollection {
             canConnectApple: availability.appleOnWeb && !identities.contains { $0.provider == .apple },
             canConnectGoogle: availability.google && !identities.contains { $0.provider == .google },
             setUpHint: !availability.appleOnWeb && !availability.google,
+            passkeys: passkeys,
+            passkeysAvailable: PasskeyRelyingParty(req) != nil,
             shortLinks: Self.shortLinkOptions(settings: settings, choice: context.user.shortLinkDomain),
             linkExpiry: Self.linkExpiryOptions(preferences),
             linkExpiryLimit: settings.maxLinkExpiryDays,
             notice: req.query[String.self, at: "saved"] != nil ? "Saved. Your links use it from now on, old ones included."
                 : req.query[String.self, at: "expirySaved"] != nil ? "Saved. New public links use it; links you've already made keep their dates."
-                : connected.map { "\(Self.name($0)) is connected. You can use it to sign in from now on." },
+                : connected.map { "\(Self.name($0)) is connected. You can use it to sign in from now on." } ?? passkeyNotice,
             error: req.query[String.self, at: "error"],
         ))
     }

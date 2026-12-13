@@ -22,6 +22,11 @@
 .button.provider.google { background: #fff; color: #1f1f1f; border-color: #dadce0; }
 .button.provider.google:hover { background: #f6f6f6; }
 
+/* Passkeys */
+.passkey-choice { margin-top: 10px; }
+.passkey-choice .error { margin: 0 0 10px; }
+.card .passkey-choice button { width: 100%; height: 44px; font-size: 15px; }
+
 /* OAuth consent */
 .consent .scopes { border: 0; padding: 0; margin: 16px 0; display: grid; gap: 10px; }
 .consent .scope { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }

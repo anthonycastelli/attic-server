@@ -107,7 +107,7 @@ one-time setup token. The setup wizard takes it from there.
 | [Upgrade](docs/upgrade.md) | Updating to a new release, and rolling back |
 | [Remote access](docs/remote-access.md) | Reaching Attic away from home |
 | [Apps](docs/apps.md) | The Mac and iPhone apps, Finder actions and sharing |
-| [Google and Apple sign-in](docs/sign-in.md) | Letting people sign in with Google or Apple |
+| [Passkeys, Google and Apple sign-in](docs/sign-in.md) | Letting people sign in with a passkey, Google or Apple |
 | [AI assistants](docs/assistants.md) | Connecting Claude and other MCP clients to your files |
 | [Moving to another NAS](docs/moving.md) | Taking Attic, its people, devices and links to a new NAS |
 | [Backups and the CLI](docs/backups.md) | Index backups, `attic doctor`, `backup`, `restore` and `setup reset` |

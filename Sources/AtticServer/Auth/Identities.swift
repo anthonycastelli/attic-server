@@ -217,7 +217,13 @@ actor SignInTickets {
 
     /// Handed to an app after a browser sign-in; traded for tokens with the PKCE verifier.
     struct AppCode: Sendable {
-        var identityID: UUID
+        /// Who signed in: a connected Google or Apple account, or a passkey.
+        enum Subject: Sendable, Equatable {
+            case identity(UUID)
+            case passkey(UUID)
+        }
+
+        var subject: Subject
         var codeChallenge: String
         var attempts = 0
         var expires: Date
@@ -287,9 +293,13 @@ actor SignInTickets {
     }
 
     func issueAppCode(identityID: UUID, codeChallenge: String) -> String {
+        self.issueAppCode(.identity(identityID), codeChallenge: codeChallenge)
+    }
+
+    func issueAppCode(_ subject: AppCode.Subject, codeChallenge: String) -> String {
         self.sweep()
         let code = RandomToken.make()
-        self.appCodes[code] = AppCode(identityID: identityID, codeChallenge: codeChallenge,
+        self.appCodes[code] = AppCode(subject: subject, codeChallenge: codeChallenge,
                                       expires: Date().addingTimeInterval(Self.codeLifetime))
         return code
     }

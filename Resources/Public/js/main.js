@@ -6,11 +6,13 @@
 //   files/     folders and files: uploads, item actions, sharing, links
 //   preview/   a file's own page: image, audio, video and Markdown previews
 //   admin/     admin pages, and joining from an invite
+//   passkeys   signing in with a passkey, and adding one from Account
 import { wireAdmin } from "./admin/admin.js";
 import { wireAppearance } from "./appearance.js";
 import { wireFolderPage } from "./files/folder-page.js";
 import { wireItemActions } from "./files/item-actions.js";
 import { wireCopyButtons } from "./lib/clipboard.js";
+import { wirePasskeys } from "./passkeys.js";
 import { wirePreview } from "./preview/preview.js";
 import { wireSetup } from "./setup.js";
 
@@ -22,3 +24,4 @@ wireItemActions();
 wirePreview();
 wireAdmin();
 wireSetup();
+wirePasskeys();

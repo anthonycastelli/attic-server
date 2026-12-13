@@ -47,14 +47,25 @@ struct IdentityController: RouteCollection {
         let body = try req.content.decode(ExchangeCodeRequest.self)
         let limiter = req.application.signInLimiter
         try await limiter.check("ip:" + req.clientIP)
-        guard let entry = await req.application.signInTickets.appCode(body.code, verifier: body.codeVerifier),
-              let record = try await IdentityRecord.query(on: req.db).filter(\.$id == entry.identityID).with(\.$user).first()
-        else {
+        let expired = AtticError(.notAuthenticated, "That sign-in has expired. Try again.")
+        guard let entry = await req.application.signInTickets.appCode(body.code, verifier: body.codeVerifier) else {
             await limiter.recordFailure("ip:" + req.clientIP)
-            throw AtticError(.notAuthenticated, "That sign-in has expired. Try again.")
+            throw expired
         }
-        let tokens = try await req.accounts.signIn(identity: record, totpCode: body.totpCode,
+        let tokens: TokenResponse
+        switch entry.subject {
+        case let .identity(identityID):
+            guard let record = try await IdentityRecord.query(on: req.db).filter(\.$id == identityID).with(\.$user).first()
+            else { throw expired }
+            tokens = try await req.accounts.signIn(identity: record, totpCode: body.totpCode,
                                                    deviceName: body.deviceName, platform: body.platform, ip: req.clientIP)
+        case let .passkey(passkeyID):
+            // The passkey was checked in the browser sheet; it needs no authenticator code.
+            guard let record = try await PasskeyRecord.query(on: req.db).filter(\.$id == passkeyID).with(\.$user).first()
+            else { throw expired }
+            tokens = try await req.accounts.signIn(passkey: record, user: record.user, deviceName: body.deviceName,
+                                                   platform: body.platform, ip: req.clientIP)
+        }
         await req.application.signInTickets.consumeAppCode(body.code)
         return tokens
     }

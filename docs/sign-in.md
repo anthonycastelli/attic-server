@@ -1,6 +1,6 @@
-# Google and Apple sign-in
+# Passkeys, Google and Apple sign-in
 
-People can sign in with Google or Apple as well as their password. A Google or Apple
+People can sign in with a passkey, Google or Apple as well as their password. A Google or Apple
 account never creates an Attic account by itself: each person first signs in with their
 password and connects Google or Apple from **Account** (on the web, or in the Mac and
 iPhone apps). After that, the button signs them straight in. Two-factor still applies.
@@ -15,6 +15,25 @@ The public address is the one from [Remote access](remote-access.md) (a Cloudfla
 or your own domain). Google and Apple send people back to it after they sign in, so a
 home-only address such as `attic.local` won't do. **Server › Sign-in** shows the exact
 addresses to paste below.
+
+## Passkeys
+
+A passkey signs in with Face ID, Touch ID or the device's PIN, and it stands in for the
+two-factor code: someone with two-factor on who signs in with a passkey isn't asked for
+it. Passkeys need no setup on the server.
+
+- **Adding one:** sign in on the web, open **Account › Passkeys** and choose **Add a
+  Passkey**. iCloud Keychain, Google Password Manager, 1Password and security keys all work.
+- **Signing in:** on the sign-in page, choose **Sign In With a Passkey**, or pick the
+  passkey from the username field's suggestions. The two-factor code page also offers
+  **Use a Passkey Instead**. The Mac and iPhone apps have **Sign In with a Passkey**,
+  which opens the server's page in a browser sheet.
+- **Addresses:** a passkey belongs to the address it was added on. Browsers only use
+  passkeys on an https address with a name, such as the one from
+  [Remote access](remote-access.md), or `localhost`. Add it at the address you sign in at;
+  the apps use the public address, so add yours there.
+- **Removing one:** **Remove** beside it in Account. Admins see how many passkeys each
+  person has in **Server › People**.
 
 ## Google
 
@@ -60,9 +79,9 @@ the Sign in with Apple capability; Xcode adds it when it signs the app.
 - **Sign-in page:** the Google and Apple buttons appear once they're set up. Someone who
   hasn't connected that account yet is told to sign in with their password and connect it
   from Account first.
-- **Account:** lists the password and any connected accounts, with **Remove** and
-  **Connect** buttons. One Google or Apple account can belong to only one person.
+- **Account:** lists the password, any connected accounts and any passkeys, with
+  **Remove**, **Connect** and **Add a Passkey** buttons. One Google or Apple account can belong to only one person.
 - **Invites:** new family members still choose a password from their invite link, then can
   connect Google or Apple.
 
-Every connect, remove and sign-in is written to the audit log.
+Every connect, remove, passkey added or removed, and sign-in is written to the audit log.

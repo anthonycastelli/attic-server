@@ -1,0 +1,21 @@
+#extend("base"):
+#export("body"):
+<main class="center">
+  <div class="card">
+    <div class="brand">#extend("mark")#(serverName)</div>
+    <h1>Sign In With a Passkey</h1>
+    #if(available):
+    <p class="lede">Use the passkey you added for this server in Account. You won't need your authenticator code.</p>
+    <div class="passkey-choice" data-passkey-sign-in data-code-challenge="#(codeChallenge)" data-auto-start hidden>
+      <p class="error" data-passkey-error hidden></p>
+      <button class="primary" type="button" data-passkey-start>Continue With a Passkey</button>
+    </div>
+    <p class="error" data-passkey-unsupported hidden>This browser can't use passkeys.</p>
+    #else:
+    <p class="error">Passkeys work only on an https address with a name. Sign in with your password instead.</p>
+    #endif
+    <p class="small muted space-above"><a href="#(cancelURL)">Cancel</a></p>
+  </div>
+</main>
+#endexport
+#endextend

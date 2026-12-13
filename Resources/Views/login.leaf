@@ -7,10 +7,14 @@
     <p class="lede">Your password goes only to this server.</p>
     #if(error):<p class="error">#(error)</p>#endif
     <input type="hidden" name="next" value="#(next)">
-    <label class="field">Username<input type="text" name="username" value="#(username)" autocomplete="username" autofocus required></label>
+    <label class="field">Username<input type="text" name="username" value="#(username)" autocomplete="username webauthn" autofocus required></label>
     <label class="field">Password<input type="password" name="password" autocomplete="current-password" required></label>
     <label class="remember"><input type="checkbox" name="remember"#if(remember): checked#endif> Remember me</label>
     <button class="primary" type="submit">Sign In</button>
+    <div class="passkey-choice" data-passkey-sign-in data-next="#(next)" hidden>
+      <p class="error" data-passkey-error hidden></p>
+      <button type="button" data-passkey-start>Sign In With a Passkey</button>
+    </div>
     #if(appleOnWeb || google):
     <div class="divider"><span>or</span></div>
     <div class="providers">

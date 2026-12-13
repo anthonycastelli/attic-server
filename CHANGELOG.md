@@ -11,6 +11,9 @@ At release time, Unreleased is renamed to the version and date (see
 
 ### Added
 
+- Passkeys: add one from **Account › Passkeys**, then sign in with Face ID, Touch ID or
+  a PIN on the web, from the two-factor code page, or in the Mac and iPhone apps. A passkey
+  stands in for the authenticator code. It works at the https address it was added on.
 - **Server › Settings** edits what the setup wizard chose after setup: the server's name
   and time zone, default storage per person, versions and trash, share links and their
   expiry, AI assistants and email. A new default storage can also move everyone still on

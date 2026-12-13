@@ -537,6 +537,9 @@ struct AdminPeopleController: RouteCollection {
             methods.append(SignInMethod(name: provider == .apple ? "Apple" : "Google",
                                         detail: linked.map { $0.email ?? "Connected" } ?? "Not connected", on: linked != nil))
         }
+        let passkeys = try await req.accounts.passkeys(of: dto.id).count
+        methods.append(SignInMethod(name: "Passkeys", detail: passkeys == 0 ? "None" : passkeys == 1 ? "1 passkey" : "\(passkeys) passkeys",
+                                    on: passkeys > 0))
         let fraction = dto.quotaFraction
         return PersonContext(
             title: "\(dto.displayName) – Attic server",

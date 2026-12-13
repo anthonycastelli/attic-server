@@ -22,6 +22,8 @@ let package = Package(
         .package(url: "https://github.com/vapor/jwt.git", from: "5.0.0"),
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"6.0.0"),
         .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.7.0"),
+        // Passkeys. Pinned: later betas need Swift 6.3 tools, newer than the Docker build's.
+        .package(url: "https://github.com/swift-server/webauthn-swift.git", exact: "1.0.0-beta.2"),
         // Vapor's own; named so the Bonjour responder can open multicast sockets.
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),
     ],
@@ -40,6 +42,7 @@ let package = Package(
                 .product(name: "Crypto", package: "swift-crypto"),
                 .product(name: "CryptoExtras", package: "swift-crypto"),
                 .product(name: "Markdown", package: "swift-markdown"),
+                .product(name: "WebAuthn", package: "webauthn-swift"),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
