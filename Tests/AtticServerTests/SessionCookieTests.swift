@@ -97,6 +97,7 @@ import VaporTesting
             try await owner.update(on: app.db)
 
             var pending = ""
+            var sessionValue = ""
             try await app.testing().test(.POST, "login", beforeRequest: { req in
                 try req.content.encode(["username": "anthony", "password": "correct horse battery", "next": "/links"], as: .urlEncodedForm)
             }, afterResponse: { res in
@@ -125,10 +126,23 @@ import VaporTesting
                 // Remember me was left off.
                 #expect(session?.string.hasPrefix(WebController.sessionOnlyPrefix) == true)
                 #expect(session?.maxAge == nil)
+                sessionValue = session?.string ?? ""
             })
-            // The code is used up.
+            // The new session opens the page it was going to.
+            var signedIn = HTTPHeaders()
+            signedIn.add(name: .cookie, value: "\(AuthenticateMiddleware.sessionCookie)=\(sessionValue)")
+            try await app.testing().test(.GET, "links", headers: signedIn) { res in
+                #expect(res.status == .ok)
+            }
+            // Safari can submit the code form twice: the second gets the same session.
+            try await app.testing().test(.POST, "login/code", headers: headers, beforeRequest: { req in
+                try req.content.encode(["code": TOTP.code(secret: secret) ?? ""], as: .urlEncodedForm)
+            }, afterResponse: { res in
+                #expect(res.headers.first(name: .location) == "/links")
+                #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string == sessionValue)
+            })
             try await app.testing().test(.GET, "login/code", headers: headers) { res in
-                #expect(res.headers.first(name: .location) == "/login")
+                #expect(res.headers.first(name: .location) == "/links")
             }
         }
     }

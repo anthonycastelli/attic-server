@@ -181,8 +181,17 @@ struct WebController: RouteCollection {
         var code: String
     }
 
+    /// A code form that arrives again after it already signed in gets the same session.
+    static func alreadyFinished(_ pending: String?, req: Request) async -> Response? {
+        guard let pending, let done = await req.application.signInTickets.finishedTwoFactor(pending) else { return nil }
+        let response = req.redirect(to: done.next)
+        Self.setSession(token: done.refreshToken, remember: done.remember, on: response, req: req)
+        return response
+    }
+
     @Sendable
     func codePage(req: Request) async throws -> Response {
+        if let response = await Self.alreadyFinished(req.cookies[Self.pendingCookie]?.string, req: req) { return response }
         guard let pending = req.cookies[Self.pendingCookie]?.string,
               await req.application.signInTickets.isPending(pending)
         else { return Self.uncached(req.redirect(to: req.authContext == nil ? "/login" : "/browse")) }
@@ -195,6 +204,7 @@ struct WebController: RouteCollection {
     func submitCode(req: Request) async throws -> Response {
         let form = try req.content.decode(CodeForm.self)
         let settings = try await req.settings.current()
+        if let response = await Self.alreadyFinished(req.cookies[Self.pendingCookie]?.string, req: req) { return response }
         guard let pending = req.cookies[Self.pendingCookie]?.string,
               let entry = await req.application.signInTickets.pendingTwoFactor(pending)
         else {
@@ -216,9 +226,8 @@ struct WebController: RouteCollection {
                 tokens = try await req.accounts.signIn(identity: record, totpCode: code, deviceName: Self.deviceName(req),
                                                        platform: .web, ip: req.clientIP)
             }
-            await req.application.signInTickets.consumePending(pending)
+            await req.application.signInTickets.finishPending(pending, refreshToken: tokens.refreshToken)
             let response = req.redirect(to: entry.next)
-            response.cookies[Self.pendingCookie] = HTTPCookies.Value(string: "", expires: Date(timeIntervalSince1970: 0), maxAge: 0, path: "/login")
             Self.setSession(tokens, remember: entry.remember, on: response, req: req)
             return response
         } catch let error as AtticError {

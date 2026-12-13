@@ -223,6 +223,19 @@ actor SignInTickets {
         var expires: Date
     }
 
+    /// A two-factor sign-in that just finished. Safari can fill the code and submit the
+    /// form itself, so the same form can arrive twice: the second gets the same session
+    /// rather than an expired sign-in.
+    struct FinishedTwoFactor: Sendable {
+        var refreshToken: String
+        var next: String
+        var remember: Bool
+        var expires: Date
+    }
+
+    /// How long a repeated code submission still gets the finished session.
+    static let finishedGrace: TimeInterval = 60
+
     /// A web sign-in waiting for its two-factor code.
     /// A sign-in that passed its first step and waits for the authenticator code.
     struct PendingTwoFactor: Sendable {
@@ -242,6 +255,7 @@ actor SignInTickets {
     }
 
     private var authorizations: [String: Authorization] = [:]
+    private var finished: [String: FinishedTwoFactor] = [:]
     private var appCodes: [String: AppCode] = [:]
     private var pending: [String: PendingTwoFactor] = [:]
     /// From `POST /me/identities/google/start`: lets an app's browser sheet link Google.
@@ -256,6 +270,7 @@ actor SignInTickets {
         self.authorizations = self.authorizations.filter { $0.value.expires > now }
         self.appCodes = self.appCodes.filter { $0.value.expires > now }
         self.pending = self.pending.filter { $0.value.expires > now }
+        self.finished = self.finished.filter { $0.value.expires > now }
         self.linkStarts = self.linkStarts.filter { $0.value.expires > now }
     }
 
@@ -323,8 +338,16 @@ actor SignInTickets {
         return entry
     }
 
-    func consumePending(_ token: String) {
-        self.pending[token] = nil
+    /// Ends the wait for a code, keeping the session briefly for a repeated submission.
+    func finishPending(_ token: String, refreshToken: String) {
+        guard let entry = self.pending.removeValue(forKey: token) else { return }
+        self.finished[token] = FinishedTwoFactor(refreshToken: refreshToken, next: entry.next, remember: entry.remember,
+                                                 expires: Date().addingTimeInterval(Self.finishedGrace))
+    }
+
+    func finishedTwoFactor(_ token: String) -> FinishedTwoFactor? {
+        self.sweep()
+        return self.finished[token]
     }
 
     func issueLinkStart(userID: UUID) -> String {
