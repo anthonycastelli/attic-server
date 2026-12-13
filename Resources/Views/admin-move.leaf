@@ -1,0 +1,81 @@
+#extend("shell"):
+#export("content"):
+<nav class="chips" aria-label="Admin">
+  <a class="chip " href="/admin"><svg class="i"><use href="/icons.svg#people"/></svg>People</a>
+  <a class="chip " href="/admin/storage"><svg class="i"><use href="/icons.svg#drive"/></svg>Storage</a>
+  <a class="chip " href="/admin/links"><svg class="i"><use href="/icons.svg#link"/></svg>Links</a>
+  <a class="chip " href="/admin/health"><svg class="i"><use href="/icons.svg#pulse"/></svg>Health</a>
+  <a class="chip " href="/admin/network"><svg class="i"><use href="/icons.svg#home"/></svg>Network</a>
+  <a class="chip " href="/admin/sign-in"><svg class="i"><use href="/icons.svg#key"/></svg>Sign-in</a>
+  <a class="chip current" href="/admin/move"><svg class="i"><use href="/icons.svg#upload"/></svg>Move</a>
+</nav>
+<h1>Move to another NAS</h1>
+<p class="lede">Takes everything to a new NAS: files, accounts, devices, two-factor, share links and version history. The apps keep working without signing in again.</p>
+<div class="network">
+  #if(notice):<p class="notice">#(notice)</p>#endif
+  #if(error):<p class="error">#(error)</p>#endif
+
+  #if(isMoving):
+  <div class="result failed">
+    <svg class="i"><use href="/icons.svg#lock"/></svg>
+    <div><strong>Read-only since #(startedAt)</strong><p>People can open and download files, but nothing can be added, changed or shared until the new NAS takes over. The apps wait and try again.</p></div>
+  </div>
+  #if(bundleName):
+  <div class="result">
+    <svg class="i"><use href="/icons.svg#check"/></svg>
+    <div><strong>#(bundleName)</strong><p>#(bundleSize), in <code>#(bundleDisplay)</code>. It's sealed with your passphrase.</p></div>
+    <a class="button" href="/admin/move/file"><svg class="i"><use href="/icons.svg#download"/></svg>Download</a>
+  </div>
+  #endif
+  <h2>Now</h2>
+  <ol class="move-steps">
+    <li><strong>Copy the files again</strong>, the same way as the first time. This copy is quick: only what changed, plus the move file, which is in Attic's folder. Skip <code>.attic/system</code>.</li>
+    <li><strong>Stop Attic here</strong> so the two NAS's don't both answer:#if(usesTailscale): Tailscale would see the same machine twice.#endif
+      <pre class="log">sudo docker stop attic</pre></li>
+    <li><strong>On the new NAS</strong>, open the setup page, unlock it with the token from <code>docker logs attic</code> and choose <strong>Restore from another NAS</strong>. Enter the passphrase. Attic checks every file before it restarts as this server.</li>
+  </ol>
+  <form method="post" action="/admin/move/cancel">
+    <p class="hint">Changed your mind? Cancelling deletes the move file and lets people make changes here again. Don't restore a cancelled move file on the new NAS.</p>
+    <div class="setup-actions"><span></span><button type="submit">Cancel the Move</button></div>
+  </form>
+  #else:
+  <h2>How a move works</h2>
+  <ol class="move-steps">
+    <li><strong>Install Attic on the new NAS</strong> with the install script, and stop at the setup page: don't create an owner there.</li>
+    <li><strong>Copy the files</strong> from <code>#(dataFolder)</code> on this NAS to the new NAS's Attic folder, hidden <code>.attic</code> folder included but not <code>.attic/system</code>. Use Hyper Backup, Shared Folder Sync, a USB disk or rsync (<code>rsync -aHX --exclude=/.attic/system</code>). Attic keeps running while you copy.</li>
+    <li><strong>Make the move file</strong> below. Attic turns read-only, so nothing changes after this point, and writes the sealed file into <code>#(moveFolder)</code>.</li>
+    <li><strong>Copy again</strong> to bring over the last changes and the move file, then <strong>stop Attic here</strong>.</li>
+    <li><strong>Restore on the new NAS</strong> from its setup page. It checks that every file arrived and gives each its ID back if the copy dropped it.</li>
+  </ol>
+  <p class="hint">#if(localName):The apps find Attic at home as <strong>#(localName)</strong>. Give the new NAS the same name (rename this one first) and they reconnect on their own.#else:At home, the apps reach Attic at <strong>#(homeAddress)</strong>. Point that name at the new NAS once it's running.#endif #if(hasRemote):Away from home, #(remoteAddress) moves with Attic, and the apps learn the new home address through it.#else:With a different name and no away-from-home address, each device has to sign in again.#endif</p>
+
+  <form class="settings" method="post" action="/admin/move">
+    <h2>Make the move file</h2>
+    <p class="hint">The file holds the index and the server's keys, which open everyone's two-factor and sign-ins, so it's sealed with a passphrase. You'll type it on the new NAS. Attic can't recover it.</p>
+    <div class="pair">
+      <label class="field">Passphrase<input name="passphrase" type="password" autocomplete="new-password" minlength="#(minimumLength)" required></label>
+      <label class="field">Passphrase again<input name="confirm" type="password" autocomplete="new-password" minlength="#(minimumLength)" required></label>
+    </div>
+    <div class="setup-actions"><span class="hint">Attic stays read-only until the move is done or you cancel it.</span><button class="primary" type="submit">Make Move File</button></div>
+  </form>
+  #endif
+
+  #if(check):
+  <h2>Last file check</h2>
+  <div class="result #if(!check.ok):failed#endif">
+    <svg class="i"><use href="/icons.svg##if(check.ok):check#else:alert#endif"/></svg>
+    <div><strong>#(check.found) of #(check.checked) files and folders in place</strong>
+      <p>#(check.at). #(check.stamped) got their IDs back, #(check.retimed) had their times updated#if(check.missing > 0):, #(check.missing) are missing#endif#if(check.conflicts > 0):, #(check.conflicts) carry another file's ID#endif#if(check.unwritable > 0):, #(check.unwritable) couldn't be written to#endif. #(check.versionsMissing) of #(check.versionsChecked) older versions are missing.</p></div>
+  </div>
+  #if(count(check.missingSpaces) > 0):<p class="error">Folders not found: #for(s in check.missingSpaces):<code>#(s)</code> #endfor</p>#endif
+  #if(count(check.missingExamples) > 0):
+  <details class="helper-log"><summary>Missing</summary><pre class="log">#for(m in check.missingExamples):#(m)
+#endfor</pre></details>
+  #endif
+  #endif
+  <form method="post" action="/admin/move/check">
+    <div class="setup-actions"><span class="hint">Checks that every file Attic knows is on disk with its ID, and puts back IDs a copy dropped.</span><button type="submit">Check Files</button></div>
+  </form>
+</div>
+#endexport
+#endextend

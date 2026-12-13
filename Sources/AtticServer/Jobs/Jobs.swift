@@ -29,6 +29,8 @@ final class Jobs: @unchecked Sendable {
 
     func hourly() async {
         guard let app = self.app else { return }
+        // Mid-move the index stays as the move file has it: no trash emptying or tidying.
+        guard !app.moveMode.isMoving else { return }
         do {
             try await app.store.expireUploads()
             _ = try await app.reconciler.hashPending(limit: 1000)

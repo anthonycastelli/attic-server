@@ -12,6 +12,7 @@ enum Commands {
         app.asyncCommands.use(BackupCommand(), as: "backup")
         app.asyncCommands.use(RestoreCommand(), as: "restore")
         app.asyncCommands.use(SetupCommand(), as: "setup")
+        app.asyncCommands.use(MoveCommand(), as: "move")
     }
 }
 
@@ -126,6 +127,58 @@ struct RestoreCommand: AsyncCommand {
         defer { try? handle.close() }
         let header = (try? handle.read(upToCount: 16)) ?? Data()
         return header.starts(with: Data("SQLite format 3".utf8))
+    }
+}
+
+/// `attic move restore --file <file>`: the setup page's Restore from another NAS, for when the
+/// page can't be used (the old index was copied over too, say). Run with Attic stopped;
+/// the restore goes in when it starts. `attic move check` checks every file's ID.
+struct MoveCommand: AsyncCommand {
+    struct Signature: CommandSignature {
+        @Argument(name: "action", help: "restore or check")
+        var action: String
+        @Option(name: "file", help: "The .atticmove file, for restore")
+        var file: String?
+        @Flag(name: "accept-missing", help: "Restore even if some files aren't in the data folder")
+        var acceptMissing: Bool
+    }
+
+    var help: String { "Restores a move file from another NAS (Attic stopped), or checks every file's ID." }
+
+    func run(using context: CommandContext, signature: Signature) async throws {
+        let app = context.application
+        let console = context.console
+        switch signature.action {
+        case "check":
+            let report = try await MoveRestore.checkFiles(app, repair: false)
+            console.print("\(report.found) of \(report.checked) files and folders found; \(report.stamped) need their ID written back, \(report.missing) missing, \(report.conflicts) conflicts.")
+            for path in report.missingExamples { console.print("  missing: \(path)") }
+            if !report.isClean { throw ExitCode(1) }
+        case "restore":
+            guard let file = signature.file, FileManager.default.fileExists(atPath: file) else {
+                console.error("Name the .atticmove file: attic move restore --file /data/attic-….atticmove")
+                throw ExitCode(1)
+            }
+            let passphrase = console.ask("Passphrase:", isSecure: true)
+            do {
+                let outcome = try await MoveRestore.stage(
+                    MoveRestore.Request(bundlePath: file, passphrase: passphrase, acceptMissing: signature.acceptMissing),
+                    config: app.attic, knownMigrations: MoveRestore.knownMigrations(app), logger: app.logger,
+                )
+                console.print("\(outcome.report.found) of \(outcome.report.checked) files and folders found.")
+                console.print("Ready: start Attic and it becomes \(outcome.manifest.serverName) from the old NAS.")
+            } catch let failure as MoveRestore.Failure {
+                console.error(failure.description)
+                if case let .filesMissing(_, report) = failure {
+                    for path in report.missingExamples { console.print("  missing: \(path)") }
+                    console.print("Copy them and try again, or add --accept-missing.")
+                }
+                throw ExitCode(1)
+            }
+        default:
+            console.error("Use: attic move restore --file <file>, or attic move check")
+            throw ExitCode(1)
+        }
     }
 }
 

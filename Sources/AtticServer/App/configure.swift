@@ -20,6 +20,10 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
             try? FileManager.default.removeItem(atPath: config.systemPath)
         }
         try config.createDirectories()
+        // A restore from another NAS goes in before the keys and the index are opened.
+        if !config.isDevelopment {
+            try MoveRestore.applyPending(config: config, logger: app.logger)
+        }
         app.identity = try ServerIdentity.loadOrCreate(at: config.identityPath)
         if config.isDevelopment {
             app.databases.use(.sqlite(.memory), as: .sqlite)
@@ -48,6 +52,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     app.middleware.use(APIErrorMiddleware())
     app.middleware.use(HTTPSRedirectMiddleware())
     app.middleware.use(ShortLinkMiddleware())
+    app.middleware.use(MoveModeMiddleware())
     app.middleware.use(RevalidateStaticFilesMiddleware())
     app.middleware.use(FileMiddleware(publicDirectory: ResourcePaths.directory(app) + "Public/"))
     app.middleware.use(AuthenticateMiddleware())
@@ -73,6 +78,11 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     }
     if !config.isTesting, !config.isDevelopment {
         try await app.db.enableWAL()
+    }
+    try await MoveExport.restore(app)
+    if config.runsServer, !config.isTesting, !config.isDevelopment {
+        // After a move or a restore from backup: every file checked before the watcher runs.
+        try await MoveRestore.afterStart(app)
     }
 
     if config.runsServer {

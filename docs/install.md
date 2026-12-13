@@ -100,6 +100,9 @@ about watches, raise `fs.inotify.max_user_watches` (for example to 524288).
 
 ## 3. Run the setup wizard
 
+Moving Attic from another NAS? Don't finish the wizard: copy the files over and choose
+**Unlock and restore from another NAS** on its first page. See [Moving to another NAS](moving.md).
+
 Open `http://<server-ip>:8080`. The wizard only answers on your home network, and asks for
 the one-time setup token from the log (it lasts 24 hours; restart the container for a new
 one). It then walks through:

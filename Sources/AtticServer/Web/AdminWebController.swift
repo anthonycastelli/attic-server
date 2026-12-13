@@ -17,6 +17,11 @@ struct AdminWebController: RouteCollection {
         admin.post("network", "check", use: self.checkNetwork)
         admin.get("users", ":userID", "password", use: self.passwordPage)
         admin.post("users", ":userID", "password", use: self.setPassword)
+        admin.get("move", use: self.movePage)
+        admin.post("move", use: self.prepareMove)
+        admin.get("move", "file", use: self.downloadMoveFile)
+        admin.post("move", "cancel", use: self.cancelMove)
+        admin.post("move", "check", use: self.checkMoveFiles)
     }
 
     struct Stat: Encodable {

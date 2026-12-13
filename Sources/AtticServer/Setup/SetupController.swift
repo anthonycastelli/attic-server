@@ -41,6 +41,8 @@ struct SetupController: RouteCollection {
         let setup = routes.grouped("setup")
         setup.get { req in req.redirect(to: "/setup/unlock") }
         setup.get("settings.json", use: self.settingsBackup)
+        setup.get("restore", use: self.showRestore)
+        setup.post("restore", use: self.submitRestore)
         setup.get(":step", use: self.show)
         setup.post(":step", use: self.submit)
     }
@@ -111,6 +113,8 @@ struct SetupController: RouteCollection {
         var httpsAddress: String?
         /// The plain-HTTP address browsers use at home with the server's own name.
         var homeHTTPAddress: String?
+        /// The Restore from another NAS page.
+        var restore: RestoreView?
     }
 
     /// A folder Attic keeps things in, named as it is on the NAS.
@@ -313,6 +317,7 @@ struct SetupController: RouteCollection {
         var linkDays: Int?
         var mcp: String?
         var people: String?
+        var restore: String?
     }
 
     func saveHomeNetwork(_ fields: Fields, req: Request) async throws {
@@ -384,11 +389,13 @@ struct SetupController: RouteCollection {
                 if !$0.setupStepsDone.contains("unlock") { $0.setupStepsDone.append("unlock") }
             }
             let issued = await req.application.setupToken.issue()
-            next.cookies[Self.cookieName] = HTTPCookies.Value(
+            // "Unlock and restore": straight to restoring a move from another NAS.
+            let target = fields.restore != nil ? req.redirect(to: "/setup/restore") : next
+            target.cookies[Self.cookieName] = HTTPCookies.Value(
                 string: Self.proof(issued, key: req.application.identity.signingKeyData),
                 maxAge: Int(SetupToken.lifetime), path: "/setup", isHTTPOnly: true, sameSite: .strict,
             )
-            return next
+            return target
 
         case "system-check":
             let report = await SystemCheck.run(config: req.attic, helpers: req.application.helpers.states())
