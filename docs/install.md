@@ -153,6 +153,7 @@ What it does:
 | `--backup-dir DIR` | Puts the backup somewhere else, such as another volume |
 | `--timeout SECS` | Waits this long for the new version to be healthy |
 | `--force` | Reinstalls the same version, or installs an older one |
+| `--keep-images` | Leaves Attic's older images on the NAS; by default they're removed once the new version is healthy |
 
 The image on `ghcr.io` is private too: if the pull fails, sign the NAS in once with
 `sudo docker login ghcr.io` and a GitHub token that can read packages. Delete old backups

@@ -12,7 +12,8 @@
 #   3. stops Attic and copies its hidden .attic folder (index, versions, trash) aside;
 #   4. creates the new container with the old one's settings and starts it;
 #   5. waits for the health check to report the new version;
-#   6. if it doesn't, puts the old container and its index back.
+#   6. if it doesn't, puts the old container and its index back;
+#   7. once it's healthy, removes Attic's older images (keep them with --keep-images).
 # Your own files (users/, shared/) are never touched.
 #
 # Works with BusyBox and POSIX sh (Synology DSM). Needs root for docker and the copy; it
@@ -27,6 +28,7 @@ NAME=attic
 TARGET=
 DRY_RUN=0
 FORCE=0
+KEEP_IMAGES=0
 BACKUP_DIR=
 TIMEOUT=180
 GITHUB_REPO=${ATTIC_GITHUB_REPO:-anthonycastelli/attic-server}
@@ -45,6 +47,7 @@ Options:
       --backup-dir DIR Where to copy .attic (default: <files folder>/.attic/upgrade-backups/<time>)
       --timeout SECS   How long to wait for the new version to report healthy (default: 180)
       --force          Reinstall the same version, or install an older one
+      --keep-images    Leave Attic's older images on the NAS (they're removed by default)
   -h, --help           Show this help
 
 The newest release is the newest v* tag on GitHub when GITHUB_TOKEN is set (the repo is
@@ -104,6 +107,7 @@ while [ $# -gt 0 ]; do
     case $1 in
         -n | --dry-run) DRY_RUN=1 ;;
         --force) FORCE=1 ;;
+        --keep-images) KEEP_IMAGES=1 ;;
         --name) [ $# -ge 2 ] || die "--name needs a container name"; NAME=$2; shift ;;
         --name=*) NAME=${1#*=} ;;
         --backup-dir) [ $# -ge 2 ] || die "--backup-dir needs a folder"; BACKUP_DIR=$2; shift ;;
@@ -598,6 +602,46 @@ else
     docker rm "$OLD_NAME" >/dev/null || warn "Couldn't remove $OLD_NAME; remove it by hand."
 fi
 
+# ---- 7. Old images ---------------------------------------------------------------------
+
+# Attic's images other than the one now running: every tag of this repository, plus the
+# previous image by ID (an image that lost its tag when "latest" moved has none). Each
+# line is "ID REF", with REF the ID itself when the image has no tag.
+old_images() {
+    keep=$(imf '{{.Id}}' "$NEW_IMAGE" 2>/dev/null) || keep=
+    {
+        docker images --no-trunc --format '{{.ID}} {{.Repository}}:{{.Tag}}' "$REPO" 2>/dev/null
+        printf '%s %s\n' "$OLD_IMAGE_ID" "$OLD_IMAGE_ID"
+    } | awk -v keep="$keep" '$1 != keep && $1 != "" { if ($2 ~ /:<none>$/) $2 = $1; if (!seen[$2]++) print }'
+}
+
+step "Removing Attic's older images"
+if [ "$KEEP_IMAGES" = 1 ]; then
+    info "kept (--keep-images)"
+elif [ "$DRY_RUN" = 1 ]; then
+    old_images >"$TMP/old-images"
+    if [ -s "$TMP/old-images" ]; then
+        while read -r id ref; do info "would remove $ref ($(printf '%.19s' "$id"))"; done <"$TMP/old-images"
+    else
+        info "none besides the running one"
+    fi
+else
+    old_images >"$TMP/old-images"
+    removed=0
+    # Tags first, then the IDs they leave behind. An image a container still uses stays.
+    while read -r id ref; do
+        if docker rmi "$ref" >/dev/null 2>&1; then
+            removed=$((removed + 1))
+            info "removed $ref"
+        elif [ "$ref" = "$id" ] || ! docker image inspect "$id" >/dev/null 2>&1; then
+            :
+        else
+            info "kept $ref (still in use)"
+        fi
+    done <"$TMP/old-images"
+    [ "$removed" -gt 0 ] || info "none besides the running one"
+fi
+
 if [ "$DRY_RUN" = 1 ]; then
     step "Dry run done. Nothing was changed."
     exit 0
@@ -606,4 +650,8 @@ fi
 step "Attic is on $TARGET"
 info "The backup of .attic is in $BACKUP_DIR."
 info "Delete it once you're happy: rm -rf '$BACKUP_DIR'"
-info "The previous image stays on the NAS ($OLD_IMAGE_REF, $(printf '%.19s' "$OLD_IMAGE_ID")); docker image prune removes it."
+if [ "$KEEP_IMAGES" = 1 ]; then
+    info "The previous image stays on the NAS ($OLD_IMAGE_REF); run this without --keep-images to remove it."
+else
+    info "To go back, run this again with the old version and --force; it pulls that image again."
+fi
