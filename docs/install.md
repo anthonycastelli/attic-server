@@ -81,3 +81,44 @@ one). It then walks through:
 When it finishes, download `settings.json` from the last page and keep it with your
 backups. To run the wizard again later, use `attic setup reset` (see
 [Backups and the CLI](backups.md)).
+
+## 4. Upgrading
+
+`deploy/upgrade.sh` upgrades the running container in one step. It's plain `sh`, so it runs
+on Synology DSM as it is, and it asks `sudo` for root itself. From the `Server` folder on
+your Mac (use your NAS's name in place of `intersect`):
+
+```bash
+ssh intersect 'cat > /tmp/attic-upgrade.sh' < deploy/upgrade.sh && ssh -t intersect sudo sh /tmp/attic-upgrade.sh
+```
+
+The repository is private, so the NAS can't fetch the script from GitHub itself; this copies
+it over SSH first. Already on the NAS? `sudo sh attic-upgrade.sh` there does the same.
+
+What it does:
+
+1. Reads the running version from the health check and finds the newest release: the
+   version label of the `latest` image (it pulls that image to read it), or the newest
+   `v*` tag on GitHub when `GITHUB_TOKEN` is set. If they match, it stops there.
+2. Pulls the new image while Attic keeps running.
+3. Stops Attic and copies its `.attic` folder (index, version history and trash; not
+   uploads in progress) to `.attic/upgrade-backups/<time>-<from>-to-<to>`, plus the
+   `/system` folder if you mounted one. On Btrfs it clones the files, so this is quick.
+4. Recreates the container from `docker inspect` with the same name, environment, folders,
+   network, user, restart policy and labels, on the new version's image.
+5. Waits for the health check to report the new version. If it doesn't within three
+   minutes, it puts back the index from step 3 and the old container, and starts it. The
+   failed container is kept as `attic-failed-<version>` so you can read its log.
+
+| Option | Does |
+| --- | --- |
+| `0.1.3` | Installs this version instead of the newest |
+| `--dry-run` | Shows each step and the new container's settings; changes nothing |
+| `--name NAME` | Upgrades a container with another name than `attic` |
+| `--backup-dir DIR` | Puts the backup somewhere else, such as another volume |
+| `--timeout SECS` | Waits this long for the new version to be healthy |
+| `--force` | Reinstalls the same version, or installs an older one |
+
+The image on `ghcr.io` is private too: if the pull fails, sign the NAS in once with
+`sudo docker login ghcr.io` and a GitHub token that can read packages. Delete old backups
+once you're happy with an upgrade; the script prints the path.

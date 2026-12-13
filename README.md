@@ -58,6 +58,23 @@ git clone https://github.com/anthonycastelli/attic-app.git Apple
 
 The full guide, with Synology and Unraid notes, is in [docs/install.md](docs/install.md).
 
+## Upgrade
+
+[`deploy/upgrade.sh`](deploy/upgrade.sh) moves the running container to the newest release
+(or to a version you name), keeping every setting it was started with. It backs up the
+hidden `.attic` folder first, and if the new version doesn't come up healthy it puts the old
+container and its index back. Your files are never touched.
+
+This repo is private, so the NAS can't download the script from GitHub: copy it over and run
+it in one go, from the `Server` folder on your Mac:
+
+```bash
+ssh intersect 'cat > /tmp/attic-upgrade.sh' < deploy/upgrade.sh && ssh -t intersect sudo sh /tmp/attic-upgrade.sh
+```
+
+Add `--dry-run` to see each step and the new container's settings without changing anything,
+or a version like `0.1.3` to pick one. More in [docs/install.md](docs/install.md#4-upgrading).
+
 ## Develop
 
 ```bash
@@ -82,7 +99,7 @@ docker build -f Server/Dockerfile -t attic .
 | `Sources/attic/` | The `attic` binary (`serve`, `doctor`, `backup`, `restore`, `setup reset`) |
 | `Resources/Views/` | Leaf templates for setup, share pages, the file browser, admin and account |
 | `Resources/Public/` | CSS and scripts |
-| `deploy/` | Compose files for production and local development |
+| `deploy/` | Compose files for production and local development, the container start script and `upgrade.sh` |
 | `Tools/` | Dev stack scripts |
 | `docs/` | Install, remote access, apps, Google and Apple sign-in, AI assistants, backups and development guides |
 
