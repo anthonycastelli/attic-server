@@ -287,7 +287,7 @@ fi
 if [ "$DRY_RUN" = 1 ]; then
     step "Dry run done. Nothing was changed."
     info "Then it would wait for Attic to start, read the setup token from docker logs $NAME,"
-    info "and print the address to open: https://${HOSTNAME_SHORT:-<this server>}.local:$HTTPS_PORT/setup"
+    info "and print the address it gives, with this server's name and IP filled in."
     exit 0
 fi
 
@@ -333,26 +333,33 @@ info "Attic ${VERSION:-} is running."
 
 NAME_HOST=${HOSTNAME_SHORT:+$HOSTNAME_SHORT.local}
 
-# The address the log gives, when it's one a browser can open; else the HTTPS port by name.
-log_url=$(printf '%s\n' "$LOG" | sed -n 's/.*Continue at \(https\{0,1\}:\/\/[^ ,]*\).*/\1/p' | tail -n1)
-case $log_url in
-    *'<'* | *'>'* | '') log_url= ;;
-esac
-port=$HTTPS_PORT
-case $log_url in https://*:[0-9]*) port=$(printf '%s' "$log_url" | sed 's|https://[^/]*:\([0-9]*\).*|\1|') ;; esac
-path=/setup
-[ -n "$TOKEN" ] || path=/
-case $log_url in
-    https://*) SETUP_URL=$log_url ;;
-    *) SETUP_URL=https://${NAME_HOST:-${HOST_IP:-<this server>}}:$port$path ;;
-esac
-ALT_URL=
-if [ -n "$HOST_IP" ]; then
-    case $SETUP_URL in
-        *//"$HOST_IP":* | *//"$HOST_IP"/*) ;;
-        *) ALT_URL=https://$HOST_IP:$port$path ;;
-    esac
+# The address the log gives: "Continue at ..." in setup mode, "running at ..." once set up.
+# Inside a container Attic can't see the NAS's own address, so it writes a placeholder like
+# <this computer's address> for the host, which is filled in here. A fresh install starts on
+# plain HTTP (port 8080); the wizard moves to HTTPS once it has set up the home network.
+log_url=$(printf '%s\n' "$LOG" | sed 's/<[^>]*>/@HOST@/g' | sed -n \
+    -e 's/.*Continue at \(https\{0,1\}:\/\/[^ ,]*\).*/\1/p' \
+    -e 's/.*is running at \(https\{0,1\}:\/\/[^ ,]*\).*/\1/p' | tail -n1)
+if [ -n "$log_url" ]; then
+    scheme=${log_url%%://*}
+    rest=${log_url#*://}
+    hostport=${rest%%/*}
+    case $rest in */*) path=/${rest#*/} ;; *) path=/ ;; esac
+    url_host=${hostport%:*}
+    case $hostport in *:*) port=${hostport##*:} ;; *) port= ;; esac
+elif [ -n "$TOKEN" ]; then
+    scheme=http url_host=@HOST@ port=8080 path=/setup
+else
+    scheme=https url_host=@HOST@ port=$HTTPS_PORT path=/
 fi
+ALT_URL=
+if [ "$url_host" = @HOST@ ]; then
+    url_host=${NAME_HOST:-${HOST_IP:-<this server>}}
+    if [ -n "$HOST_IP" ] && [ "$url_host" != "$HOST_IP" ]; then
+        ALT_URL=$scheme://$HOST_IP${port:+:$port}$path
+    fi
+fi
+SETUP_URL=$scheme://$url_host${port:+:$port}$path
 
 hours=$(printf '%s\n' "$LOG" | sed -n 's/.*token expires in \([0-9]*\) hour.*/\1/p' | tail -n1)
 hours=${hours:-24}
@@ -390,9 +397,9 @@ if [ -n "$TOKEN" ]; then
     cat <<EOF
 
 ${BOLD}Next steps${RESET}
-  1. Open the address above from a computer on the same network. Until setup gives
-     Attic a real certificate, your browser warns that the connection isn't private:
-     continue anyway (it's your own server).
+  1. Open the address above from a computer on the same network. Once the wizard moves
+     to https, your browser may warn that the connection isn't private until Attic has
+     a real certificate: continue anyway (it's your own server).
   2. Enter the setup token, then follow the wizard: storage, home network, your owner
      account with an authenticator code, remote access, and invites for your family.
   3. On the last page, download ${BOLD}settings.json${RESET} and keep it with your backups.
