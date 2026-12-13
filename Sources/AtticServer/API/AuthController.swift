@@ -15,6 +15,8 @@ struct AuthController: RouteCollection {
         me.get("devices", use: self.devices)
         me.delete("devices", ":deviceID", use: self.revokeDevice)
         me.post("password", use: self.changePassword)
+        me.get("link-preferences", use: self.linkPreferences)
+        me.put("link-preferences", use: self.updateLinkPreferences)
     }
 
     @Sendable
@@ -100,5 +102,27 @@ struct AuthController: RouteCollection {
             .update()
         await req.accounts.audit(user: context.user, action: "password_changed", detail: "", ip: req.clientIP)
         return .noContent
+    }
+
+    @Sendable
+    func linkPreferences(req: Request) async throws -> LinkPreferencesDTO {
+        let context = try req.requireAuth()
+        return try await LinkPreferences.dto(for: context.user, settings: req.settings.current())
+    }
+
+    /// Sets how long this person's new public links last. Links already made keep their dates.
+    @Sendable
+    func updateLinkPreferences(req: Request) async throws -> LinkPreferencesDTO {
+        let context = try req.requireAuth()
+        let body = try req.content.decode(UpdateLinkPreferencesRequest.self)
+        guard LinkPreferencesDTO.choices.contains(body.publicLinkExpiryDays) else {
+            throw AtticError(.badRequest, "Choose 30, 60 or 90 days, or never.")
+        }
+        let settings = try await req.settings.current()
+        context.user.publicLinkExpiryDays = body.publicLinkExpiryDays
+        try await context.user.update(on: req.db)
+        let detail = body.publicLinkExpiryDays == 0 ? "never" : "\(body.publicLinkExpiryDays) days"
+        await req.accounts.audit(user: context.user, action: "link_expiry_changed", detail: detail, ip: req.clientIP)
+        return LinkPreferences.dto(for: context.user, settings: settings)
     }
 }

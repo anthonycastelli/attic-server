@@ -40,9 +40,12 @@ struct Sharing {
                 throw AtticError(.badRequest, "A private link needs a password of at least 6 characters.")
             }
         }
-        var days = request.expiresInDays ?? request.kind.defaultExpiryDays
-        if days == 0, settings.maxLinkExpiryDays != 0 { days = settings.maxLinkExpiryDays }
-        if settings.maxLinkExpiryDays > 0 { days = min(days, settings.maxLinkExpiryDays) }
+        let days = LinkPreferences.capped(
+            request.expiresInDays ?? (request.kind == .public
+                ? LinkPreferences.publicDays(for: context.user, settings: settings)
+                : request.kind.defaultExpiryDays),
+            settings: settings,
+        )
 
         let link = ShareLinkRecord()
         link.token = RandomToken.shareToken()

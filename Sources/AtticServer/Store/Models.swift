@@ -28,6 +28,8 @@ final class UserRecord: Model, @unchecked Sendable {
     @OptionalField(key: "last_seen_at") var lastSeenAt: Date?
     /// The short domain this person's links use: a host, `off`, or `nil` for the server's default.
     @OptionalField(key: "short_link_domain") var shortLinkDomain: String?
+    /// Days this person's new public links last; 0 never expires, `nil` uses the server's default.
+    @OptionalField(key: "public_link_expiry_days") var publicLinkExpiryDays: Int?
 
     init() {}
 

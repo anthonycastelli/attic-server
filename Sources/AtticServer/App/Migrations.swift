@@ -9,5 +9,6 @@ enum Migrations {
         app.migrations.add(CreateOAuthTables())
         app.migrations.add(CreateIdentities())
         app.migrations.add(AddShortCodes())
+        app.migrations.add(AddLinkExpiryPreference())
     }
 }

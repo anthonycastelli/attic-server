@@ -10,6 +10,8 @@ extension AppleSignInRequest: @retroactive Content {}
 extension LinkAppleRequest: @retroactive Content {}
 extension ExchangeCodeRequest: @retroactive Content {}
 extension ItemDTO: @retroactive Content {}
+extension LinkPreferencesDTO: @retroactive Content {}
+extension UpdateLinkPreferencesRequest: @retroactive Content {}
 extension ChildrenPage: @retroactive Content {}
 extension CreateFolderRequest: @retroactive Content {}
 extension UpdateItemRequest: @retroactive Content {}
