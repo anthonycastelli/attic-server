@@ -35,7 +35,9 @@ struct ServerInfoController: RouteCollection {
 
     /// What this server offers beyond the basics. Thumbnails need vips.
     static var features: [String] {
-        var features: [ServerFeature] = [.contentSearch, .deletedItems, .rewind]
+        var features: [ServerFeature] = [
+            .contentSearch, .deletedItems, .rewind, .stars, .comments, .notifications, .fileRequests,
+        ]
         if Thumbnails.toolsInstalled { features.append(.thumbnails) }
         return features.map(\.rawValue)
     }

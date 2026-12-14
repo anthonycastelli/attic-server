@@ -59,3 +59,37 @@ table.list td.actions form { display: inline; }
 .rewind-pick input { width: auto; }
 .rewind-plan h3 { font-size: 0.95rem; margin: 18px 0 6px; }
 .rewind-list { margin: 0; padding-left: 20px; font-family: var(--mono, ui-monospace, monospace); font-size: 0.85rem; line-height: 1.6; max-height: 280px; overflow: auto; }
+
+/* A file request page: a drop zone and the files sent so far. */
+.file-request { max-width: 30rem; }
+.drop-zone {
+  display: grid; justify-items: center; gap: .25rem; margin: 1rem 0;
+  padding: 2rem 1rem; border: 1.5px dashed var(--line-2); border-radius: var(--radius);
+  cursor: pointer; text-align: center;
+}
+.drop-zone .i { width: 28px; height: 28px; }
+.drop-zone.over, .drop-zone:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.request-files { list-style: none; margin: 0; padding: 0; }
+.request-files li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-top: 1px solid var(--line); }
+.request-files li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.request-files li.done span:last-child { color: var(--ok); }
+.request-files li.failed span:last-child { color: var(--danger); }
+.file-request .error[hidden] { display: none; }
+
+/* Stars: filled when on. */
+.star-toggle .on, .star-toggle[aria-pressed="true"] .off { display: none; }
+.star-toggle[aria-pressed="true"] .on { display: inline; color: var(--highlight); }
+
+/* The unread count next to Activity. */
+.sidebar .nav-count { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 10px;
+  background: var(--accent); color: var(--bg); font-size: 12px; font-weight: 650; text-align: center; }
+.sidebar .nav-count[hidden] { display: none; }
+
+/* Comments on a file's page. */
+.comments { display: grid; gap: 10px; margin-bottom: 10px; }
+.comment { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; }
+.comment .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment .who { display: flex; gap: 6px; align-items: baseline; }
+.comment-form textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; }
+.comment-form .row { display: flex; justify-content: flex-end; margin-top: 6px; }
+.star-mark { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; color: var(--highlight); }

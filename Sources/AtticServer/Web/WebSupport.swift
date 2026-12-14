@@ -72,6 +72,19 @@ enum Web {
         return formatter.string(from: date)
     }
 
+    /// "just now", "5 minutes ago", "3 hours ago", "2 days ago", then the day.
+    static func relative(_ date: Date, now: Date = Date()) -> String {
+        let seconds = Int(now.timeIntervalSince(date))
+        func ago(_ number: Int, _ unit: String) -> String { "\(number) \(unit)\(number == 1 ? "" : "s") ago" }
+        switch seconds {
+        case ..<60: return "just now"
+        case ..<3600: return ago(seconds / 60, "minute")
+        case ..<86400: return ago(seconds / 3600, "hour")
+        case ..<(7 * 86400): return ago(seconds / 86400, "day")
+        default: return "on " + self.day(date)
+        }
+    }
+
     static func day(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US")

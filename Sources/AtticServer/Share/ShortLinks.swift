@@ -32,9 +32,11 @@ enum ShortLinks {
 
     /// Gives every link without a code one: all links, when the server updates to codes.
     static func assignMissingCodes(on db: any Database) async throws {
-        for link in try await ShareLinkRecord.query(on: db).filter(\.$shortCode == nil).all() {
-            link.shortCode = try await self.uniqueCode(on: db)
-            try await link.update(on: db)
+        // Only the ID is read: this runs in a migration, before later columns exist.
+        let ids = try await ShareLinkRecord.query(on: db).filter(\.$shortCode == nil).field(\.$id).all().compactMap(\.id)
+        for id in ids {
+            try await ShareLinkRecord.query(on: db).filter(\.$id == id)
+                .set(\.$shortCode, to: self.uniqueCode(on: db)).update()
         }
     }
 

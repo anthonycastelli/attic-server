@@ -11,6 +11,21 @@ At release time, Unreleased is renamed to the version and date (see
 
 ### Added
 
+- **Request Files…** on a folder makes a link anyone can use to send files into it, without
+  an account and without seeing what's already there. Each sender gives their name, files
+  with a name already taken get a number, and the folder's owner sees who sent what in
+  Activity.
+- Private links can allow downloads just once, 5 or 10 times, or not at all (view only).
+  The Links page shows how often each link was opened and when, plus the country when
+  Attic is reached through Cloudflare.
+- Stars: star files and folders from the list, and find them under **Starred** on the web
+  and in the apps. **Recent** lists the files changed most recently in everything you can
+  see.
+- Comments on files, from the file's page and the apps. Typing @ and a username lets that
+  person know; the file's owner and earlier commenters hear about new comments too.
+- **Activity** shows what others did in your shared folders ("Riley added 12 photos to
+  Family"), mentions, comments and files sent to your requests, folded together when they
+  come in bursts. The nav shows how many are unread. Old notifications go after 90 days.
 - Search finds the words inside files, not just their names: text and code files, PDFs,
   Word, Excel, PowerPoint and OpenDocument files, and writing in photos (read with
   Tesseract, in English). Results show the passage that matched, on the web, in the apps

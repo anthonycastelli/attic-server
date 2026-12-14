@@ -9,6 +9,8 @@
 //   passkeys   signing in with a passkey, and adding one from Account
 import { wireAdmin } from "./admin/admin.js";
 import { wireAppearance } from "./appearance.js";
+import { wireComments } from "./files/comments.js";
+import { wireFileRequest } from "./files/file-request.js";
 import { wireFolderPage } from "./files/folder-page.js";
 import { wireItemActions } from "./files/item-actions.js";
 import { wireRewind } from "./files/rewind.js";
@@ -21,6 +23,8 @@ import { wireSetup } from "./setup.js";
 wireAppearance();
 wireCopyButtons();
 wireFolderPage();
+wireFileRequest();
+wireComments();
 wireItemActions();
 wireRewind();
 wirePreview();

@@ -20,9 +20,13 @@ extension Store {
                 .filter { $0.isActive(at: now) }
                 .map(\.itemID),
         )
+        let starred = try await self.starredIDs(ids, for: userID, on: db)
         return try items.compactMap { item in
             guard let access = spaces.first(where: { $0.spaceID == item.spaceID }) else { return nil }
-            return try self.dto(item, access: access, personalRoot: personalRoot, hasLink: linked.contains(item.requireID()))
+            let id = try item.requireID()
+            var dto = try self.dto(item, access: access, personalRoot: personalRoot, hasLink: linked.contains(id))
+            dto.isStarred = starred.contains(id)
+            return dto
         }
     }
 

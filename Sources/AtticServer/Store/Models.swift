@@ -277,6 +277,11 @@ final class ShareLinkRecord: Model, @unchecked Sendable {
     @Field(key: "allow_download") var allowDownload: Bool
     @Field(key: "allow_upload") var allowUpload: Bool
     @Field(key: "download_count") var downloadCount: Int
+    @OptionalField(key: "max_downloads") var maxDownloads: Int?
+    @Field(key: "view_count") var viewCount: Int
+    @OptionalField(key: "last_viewed_at") var lastViewedAt: Date?
+    @OptionalField(key: "last_viewed_country") var lastViewedCountry: String?
+    @Field(key: "upload_count") var uploadCount: Int
     @OptionalField(key: "revoked_at") var revokedAt: Date?
     @Timestamp(key: "created_at", on: .create) var createdAt: Date?
 
@@ -286,6 +291,11 @@ final class ShareLinkRecord: Model, @unchecked Sendable {
         if self.revokedAt != nil { return false }
         if let expiresAt, expiresAt <= now { return false }
         return true
+    }
+
+    /// Downloads have used up the link's limit.
+    var downloadsUsedUp: Bool {
+        self.maxDownloads.map { self.downloadCount >= $0 } ?? false
     }
 }
 

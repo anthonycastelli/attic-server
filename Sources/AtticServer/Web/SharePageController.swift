@@ -17,6 +17,9 @@ struct SharePageController: RouteCollection {
         files.get("download", ":itemID", use: self.download)
         files.get("view", ":itemID", use: self.view)
         files.get("peaks", ":itemID", use: self.peaks)
+        files.post("uploads", use: self.startRequestUpload)
+        files.put("uploads", ":uploadID", ":index", use: self.putRequestChunk)
+        files.post("uploads", ":uploadID", "commit", use: self.commitRequestUpload)
     }
 
     /// A resolved link: the record, its top item and the server's settings.
@@ -185,6 +188,8 @@ struct SharePageController: RouteCollection {
 
     /// An item inside the link: the link's own item or something below it.
     func target(_ resolved: Resolved, req: Request) async throws -> ItemRecord? {
+        // A file request shows none of what's in its folder.
+        if resolved.link.allowUpload { return nil }
         guard let id = req.parameters.get("itemID", as: UUID.self) else { return resolved.root }
         guard let item = try await ItemRecord.find(id, on: req.db), !item.isDeleted else { return nil }
         if try id == resolved.root.requireID() { return item }
@@ -201,11 +206,14 @@ struct SharePageController: RouteCollection {
         guard Self.isUnlocked(resolved.link, req: req) else {
             return try await self.passwordPage(resolved, error: nil, req: req)
         }
+        if req.parameters.get("itemID") == nil { await Self.countView(resolved.link, req: req) }
+        if resolved.link.allowUpload { return try await self.requestPage(resolved, req: req) }
         guard let item = try await self.target(resolved, req: req) else {
             return try await Self.message(req, status: .notFound, heading: "Not found", message: "That isn't part of this link.")
         }
         let link = resolved.link
         let token = link.token
+        let canDownload = link.allowDownload && !link.downloadsUsedUp
         let rootID = try resolved.root.requireID()
         let itemID = try item.requireID()
         let zone = resolved.settings.timeZone
@@ -239,7 +247,7 @@ struct SharePageController: RouteCollection {
             kind: Web.kindDescription(item.name),
             size: Web.size(item.size),
             modified: Web.date(item.modifiedAt, timeZone: zone),
-            access: link.allowDownload ? "View and download" : "View only",
+            access: canDownload ? "View and download" : "View only",
         )
         let base = LinkPreview.baseURL(resolved.settings, req: req)
         if item.kind == .folder {
@@ -258,13 +266,13 @@ struct SharePageController: RouteCollection {
                     meta: Web.meta(child.kind, name: child.name, size: child.size),
                     modified: Web.date(child.modifiedAt, timeZone: zone),
                     size: child.kind == .folder ? "—" : Web.size(child.size),
-                    downloadHref: link.allowDownload && child.kind == .file ? "/files/\(token)/download/\(childID.uuidString)" : nil,
+                    downloadHref: canDownload && child.kind == .file ? "/files/\(token)/download/\(childID.uuidString)" : nil,
                 )
             }
         } else {
             context.og = try await self.tags(link, item: item, itemID: itemID == rootID ? nil : itemID, childCount: nil,
                                              base: base, settings: resolved.settings, req: req)
-            if link.allowDownload {
+            if canDownload {
                 context.downloadHref = itemID == rootID ? "/files/\(token)/download" : "/files/\(token)/download/\(itemID.uuidString)"
             }
             var extra = [FilePreview.Detail(label: "Access", value: context.access)]
@@ -345,7 +353,7 @@ struct SharePageController: RouteCollection {
 
         let images = req.application.previewImages
         let path: String
-        if link.passwordHash != nil || link.requireSignIn {
+        if link.passwordHash != nil || link.requireSignIn || link.allowUpload {
             path = await images.privateCard()
         } else {
             let resolved = Resolved(link: link, root: root, settings: settings)
@@ -370,6 +378,10 @@ struct SharePageController: RouteCollection {
         }
         guard Self.isUnlocked(resolved.link, req: req) else { return req.redirect(to: "/files/\(resolved.link.token)") }
         guard inline || resolved.link.allowDownload else { throw Abort(.forbidden) }
+        if !inline, resolved.link.downloadsUsedUp {
+            return try await Self.message(req, status: .gone, heading: "No downloads left",
+                                          message: "This link has been downloaded as many times as its owner allowed.")
+        }
         guard let item = try await self.target(resolved, req: req), item.kind == .file else { throw Abort(.notFound) }
         if !inline {
             resolved.link.downloadCount += 1

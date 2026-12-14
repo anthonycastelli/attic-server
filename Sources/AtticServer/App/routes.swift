@@ -9,6 +9,7 @@ func routes(_ app: Application) throws {
     try api.register(collection: ItemsController())
     try api.register(collection: SyncController())
     try api.register(collection: ShareController())
+    try api.register(collection: CollabController())
     try api.register(collection: AdminController())
 
     try app.register(collection: WebController())

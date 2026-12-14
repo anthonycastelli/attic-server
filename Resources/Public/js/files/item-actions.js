@@ -7,6 +7,7 @@ import { onClick } from "../lib/dom.js";
 import { validName } from "../lib/names.js";
 import { toast } from "../lib/toast.js";
 import { privateLinkDialog } from "./private-link-dialog.js";
+import { requestFilesDialog } from "./request-files-dialog.js";
 import { shareDialog } from "./share-dialog.js";
 
 /// Each action gets the button and its item's id and name.
@@ -47,6 +48,22 @@ const actions = {
   "private-link": (button, id, name) => privateLinkDialog(id, name),
 
   "share-with": (button, id, name) => shareDialog(id, name),
+
+  "request-files": (button, id, name) => requestFilesDialog(id, name),
+
+  async star(button, id) {
+    const starred = button.getAttribute("aria-pressed") === "true";
+    const item = await api(starred ? "DELETE" : "PUT", `items/${id}/star`);
+    button.setAttribute("aria-pressed", String(item.isStarred === true));
+    button.title = item.isStarred ? "Unstar" : "Star";
+    // On Starred, an unstarred row goes away.
+    if (!item.isStarred && location.pathname === "/starred") button.closest("tr")?.remove();
+  },
+
+  async "delete-comment"(button, id) {
+    await api("DELETE", `comments/${id}`);
+    button.closest(".comment")?.remove();
+  },
 
   async restore(button, id) {
     await api("POST", `trash/${id}/restore`);

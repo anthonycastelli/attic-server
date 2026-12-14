@@ -22,8 +22,17 @@ struct Sharing {
             throw AtticError(.badRequest, "Your top folder can't be shared by link.")
         }
 
+        let isFileRequest = request.isFileRequest ?? false
+        if isFileRequest, item.kind != .folder {
+            throw AtticError(.badRequest, "Only a folder can collect files.")
+        }
+        if let max = request.maxDownloads, max < 1 {
+            throw AtticError(.badRequest, "A download limit has to be at least 1.")
+        }
         // A plain public link is reused, so Copy Link twice gives the same URL.
-        if request.kind == .public, request.password == nil, request.expiresInDays == nil, !request.requireSignIn {
+        if request.kind == .public, request.password == nil, request.expiresInDays == nil, !request.requireSignIn,
+           !isFileRequest, request.maxDownloads == nil, request.allowDownload
+        {
             let existing = try await ShareLinkRecord.query(on: self.db)
                 .filter(\.$itemID == itemID)
                 .filter(\.$kind == .public)
@@ -31,7 +40,7 @@ struct Sharing {
                 .filter(\.$passwordHash == nil)
                 .filter(\.$revokedAt == nil)
                 .all()
-                .first { $0.isActive() && !$0.requireSignIn }
+                .first { $0.isActive() && !$0.requireSignIn && !$0.allowUpload && $0.maxDownloads == nil && $0.allowDownload }
             if let existing { return existing }
         }
 
@@ -59,8 +68,11 @@ struct Sharing {
         }
         link.requireSignIn = request.requireSignIn
         link.allowDownload = request.allowDownload
-        link.allowUpload = false
+        link.allowUpload = isFileRequest
         link.downloadCount = 0
+        link.maxDownloads = request.maxDownloads
+        link.viewCount = 0
+        link.uploadCount = 0
         try await link.create(on: self.db)
         // The item now shows the "link active" badge in Finder.
         try await self.app.store.recordChange(item, .upsert, on: self.db)
@@ -68,7 +80,7 @@ struct Sharing {
         await self.app.accounts.audit(
             user: context.user,
             action: "link_created",
-            detail: "\(request.kind.rawValue) link to \(item.name)",
+            detail: "\(isFileRequest ? "file request" : request.kind.rawValue) link to \(item.name)",
         )
         return link
     }
@@ -123,6 +135,12 @@ struct Sharing {
                 downloadCount: link.downloadCount,
                 revokedAt: link.revokedAt,
                 isHomeOnly: homeOnly,
+                maxDownloads: link.maxDownloads,
+                viewCount: link.viewCount,
+                lastViewedAt: link.lastViewedAt,
+                lastViewedCountry: link.lastViewedCountry,
+                isFileRequest: link.allowUpload,
+                uploadCount: link.uploadCount,
             ))
         }
         return result

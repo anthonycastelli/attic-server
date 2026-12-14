@@ -13,5 +13,6 @@ enum Migrations {
         app.migrations.add(CreatePasskeys())
         app.migrations.add(LiftDefaultLinkLimit())
         app.migrations.add(CreateContentIndex())
+        app.migrations.add(CreateCollaboration())
     }
 }

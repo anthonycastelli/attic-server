@@ -6,6 +6,13 @@ import Foundation
 struct Actor: Sendable {
     var userID: UUID
     var deviceName: String
+    /// Set for files someone sent through a file request: the link and the name they gave.
+    var fileRequest: FileRequestSender?
+}
+
+struct FileRequestSender: Sendable {
+    var linkID: UUID
+    var name: String
 }
 
 extension Store {

@@ -42,3 +42,7 @@ extension AdminUpdateUserRequest: @retroactive Content {}
 extension StorageReport: @retroactive Content {}
 extension HealthReport: @retroactive Content {}
 extension APIErrorBody: @retroactive Content {}
+extension CommentDTO: @retroactive Content {}
+extension CreateCommentRequest: @retroactive Content {}
+extension NotificationsPage: @retroactive Content {}
+extension ReadNotificationsRequest: @retroactive Content {}

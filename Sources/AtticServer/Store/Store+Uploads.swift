@@ -145,6 +145,7 @@ extension Store {
         }
         await Self.uploadLocks.remove(sessionID)
         await self.didCommitChanges()
+        if session.itemID == nil { await self.notifyAdded(item, by: actor) }
         return item
     }
 

@@ -23,6 +23,9 @@ struct WebController: RouteCollection {
         routes.get("trash", use: self.trash)
         routes.get("deleted", ":itemID", use: self.deleted)
         routes.get("rewind", ":itemID", use: self.rewind)
+        routes.get("starred", use: self.starred)
+        routes.get("recent", use: self.recent)
+        routes.get("activity", use: self.activity)
     }
 
     @Sendable
@@ -307,6 +310,7 @@ struct WebController: RouteCollection {
         var canShareWith: Bool
         var canRename: Bool
         var canDelete: Bool
+        var isStarred = false
     }
 
     struct FolderInfo: Encodable {
@@ -314,6 +318,8 @@ struct WebController: RouteCollection {
         var name: String
         var canWrite: Bool
         var canShareWith = false
+        /// A file request needs a folder below the top one, and permission to make links.
+        var canRequestFiles = false
     }
 
     struct BrowseContext: Encodable {
@@ -346,6 +352,7 @@ struct WebController: RouteCollection {
             canShareWith: Self.canShareWith(dto),
             canRename: dto.capabilities.canRename && dto.parentID != nil,
             canDelete: dto.capabilities.canDelete && dto.parentID != nil,
+            isStarred: dto.isStarred ?? false,
         )
     }
 
@@ -415,7 +422,8 @@ struct WebController: RouteCollection {
             user: Web.shellUser(user),
             crumbs: crumbs,
             folder: FolderInfo(id: dto.id, name: dto.parentID == nil ? "My Attic" : dto.name, canWrite: dto.capabilities.canWrite,
-                               canShareWith: Self.canShareWith(dto)),
+                               canShareWith: Self.canShareWith(dto),
+                               canRequestFiles: dto.parentID != nil && dto.capabilities.canShare && dto.capabilities.canWrite),
             summary: "\(children.count) items · \(Web.size(total))",
             items: children.map { Self.row($0, timeZone: settings.timeZone) },
         )).encodeResponse(for: req)
@@ -494,6 +502,69 @@ struct WebController: RouteCollection {
         ))
     }
 
+    // MARK: Starred, Recent and Activity
+
+    /// Starred and Recent are lists of items like search results.
+    private func itemList(_ req: Request, section: String, heading: String, empty: String,
+                          load: (UUID) async throws -> [ItemRecord]) async throws -> View {
+        let context = try Web.requireUser(req)
+        let user = try await req.accounts.userDTO(context.user)
+        let settings = try await req.settings.current()
+        let dtos = try await req.store.dtos(load(context.userID), for: context.userID)
+        return try await req.view.render("browse", BrowseContext(
+            title: "\(heading) – Attic",
+            section: section,
+            user: Web.shellUser(user),
+            crumbs: [],
+            folder: FolderInfo(id: user.rootItemID ?? UUID(), name: heading, canWrite: false),
+            summary: dtos.isEmpty ? empty : Self.count(dtos.count, "item", "items"),
+            items: dtos.map { Self.row($0, timeZone: settings.timeZone) },
+            isSearch: true,
+        ))
+    }
+
+    @Sendable
+    func starred(req: Request) async throws -> View {
+        try await self.itemList(req, section: "starred", heading: "Starred",
+                                empty: "Star files and folders to keep them here.") { userID in
+            try await req.store.starred(for: userID)
+        }
+    }
+
+    @Sendable
+    func recent(req: Request) async throws -> View {
+        try await self.itemList(req, section: "recent", heading: "Recent",
+                                empty: "Files you and others change show up here.") { userID in
+            try await req.store.recent(for: userID)
+        }
+    }
+
+    /// Notifications, newest first. Opening the page marks them read.
+    @Sendable
+    func activity(req: Request) async throws -> View {
+        let context = try Web.requireUser(req)
+        let user = try await req.accounts.userDTO(context.user)
+        let settings = try await req.settings.current()
+        let page = try await req.store.notifications(for: context.userID)
+        try await req.store.markNotificationsRead(nil, for: context.userID)
+        return try await req.view.render("list", ListContext(
+            title: "Activity – Attic",
+            section: "activity",
+            user: Web.shellUser(user),
+            heading: "Activity",
+            lede: "What others did in your shared folders, comments, and files sent through your file requests.",
+            columns: ["", "When"],
+            rows: page.notifications.map { note in
+                ListRow(
+                    cells: [(note.readAt == nil ? "● " : "") + note.text, Web.date(note.createdAt, timeZone: settings.timeZone)],
+                    actions: [],
+                    href: note.itemID.map { "/browse/\($0.uuidString)" },
+                )
+            },
+            empty: "Nothing yet. When someone adds files to a folder you share, comments, or sends files to your file request, it shows up here.",
+        ))
+    }
+
     // MARK: Links and trash
 
     struct ListAction: Encodable {
@@ -540,12 +611,40 @@ struct WebController: RouteCollection {
     }
 
     static func linkSummary(_ link: ShareLinkDTO) -> String {
-        var parts = [link.kind == .private ? "Private" : "Public"]
+        var parts: [String] = []
+        if link.isFileRequest == true {
+            parts.append("File request")
+            parts.append(Self.count(link.uploadCount ?? 0, "file", "files") + " received")
+        } else {
+            parts.append(link.kind == .private ? "Private" : "Public")
+        }
         if let expires = link.expiresAt { parts.append("expires \(Web.day(expires))") }
         if link.hasPassword { parts.append("password") }
-        parts.append("opened \(link.downloadCount) times")
+        if let views = link.viewCount {
+            var opened = "opened " + Self.count(views, "time", "times")
+            if let last = link.lastViewedAt {
+                opened += ", last \(Web.relative(last))"
+                if let country = link.lastViewedCountry, let name = Locale(identifier: "en_US").localizedString(forRegionCode: country) {
+                    opened += " from \(name)"
+                }
+            }
+            parts.append(opened)
+        }
+        if link.isFileRequest != true {
+            if !link.allowDownload {
+                parts.append("view only")
+            } else if let max = link.maxDownloads {
+                parts.append("\(link.downloadCount) of \(max) downloads")
+            } else {
+                parts.append(Self.count(link.downloadCount, "download", "downloads"))
+            }
+        }
         if link.isHomeOnly { parts.append("works at home only") }
         return parts.joined(separator: " · ")
+    }
+
+    static func count(_ number: Int, _ one: String, _ many: String) -> String {
+        "\(number) \(number == 1 ? one : many)"
     }
 
     @Sendable
@@ -683,6 +782,15 @@ enum FileDetail {
         var summary: String
     }
 
+    struct Comment: Encodable {
+        var id: UUID
+        var author: String
+        var initials: String
+        var when: String
+        var body: String
+        var canDelete: Bool
+    }
+
     struct Version: Encodable {
         var number: Int64
         var date: String
@@ -697,6 +805,7 @@ enum FileDetail {
         var item: Item
         var preview: FilePreview
         var links: [Link]
+        var comments: [Comment]
         var versions: [Version]
         var backHref: String
     }
@@ -709,6 +818,7 @@ enum FileDetail {
             .all()
             .filter { $0.isActive() }
         let versions = try await req.store.versions(of: dto.id, for: context.userID)
+        let comments = try await req.store.comments(on: dto.id, for: context.userID)
         return try await req.view.render("file", Context(
             title: "\(dto.name) – Attic",
             user: Web.shellUser(user),
@@ -735,6 +845,10 @@ enum FileDetail {
                 extra: versions.isEmpty ? [] : [FilePreview.Detail(label: "Versions", value: "\(versions.count + 1)")],
             ),
             links: req.sharing.dtos(links).map { Link(id: $0.id, url: $0.url.absoluteString, summary: WebController.linkSummary($0)) },
+            comments: comments.map { comment in
+                Comment(id: comment.id, author: comment.authorName, initials: Web.initials(comment.authorName),
+                        when: Web.relative(comment.createdAt), body: comment.body, canDelete: comment.canDelete)
+            },
             versions: versions.map { Version(number: $0.contentVersion, date: Web.date($0.createdAt, timeZone: settings.timeZone), size: Web.size($0.size)) },
             backHref: crumbs.last?.id.map { "/browse/\($0.uuidString)" } ?? "/browse",
         )).encodeResponse(for: req)

@@ -21,7 +21,7 @@
     </div>
     <div class="grow"></div>
     #if(folder.canShareWith):<button type="button" class="pill" data-item-action="share-with" data-id="#(folder.id)" data-name="#(folder.name)"><svg class="i"><use href="/icons.svg#people"/></svg>Share with…</button>#endif
-    #if(folder.canWrite):<a class="button pill" href="/deleted/#(folder.id)" title="Deleted items from this folder"><svg class="i"><use href="/icons.svg#trash"/></svg>Deleted</a><a class="button pill" href="/rewind/#(folder.id)" title="Put this folder back as it was"><svg class="i"><use href="/icons.svg#clock"/></svg>Rewind…</a>#endif
+    #if(folder.canWrite):<a class="button pill" href="/deleted/#(folder.id)" title="Deleted items from this folder"><svg class="i"><use href="/icons.svg#trash"/></svg>Deleted</a><a class="button pill" href="/rewind/#(folder.id)" title="Put this folder back as it was"><svg class="i"><use href="/icons.svg#clock"/></svg>Rewind…</a>#endif#if(folder.canRequestFiles):<button type="button" class="pill" data-item-action="request-files" data-id="#(folder.id)" data-name="#(folder.name)" title="Get a link anyone can use to send you files"><svg class="i"><use href="/icons.svg#upload"/></svg>Request Files…</button>#endif
     <div class="segmented" role="group" aria-label="View">
       <button type="button" data-set-view="list" aria-pressed="true" title="List" aria-label="List"><svg class="i"><use href="/icons.svg#list"/></svg></button>
       <button type="button" data-set-view="grid" aria-pressed="false" title="Grid" aria-label="Grid"><svg class="i"><use href="/icons.svg#grid"/></svg></button>
@@ -38,11 +38,12 @@
       <tr>
         <td class="name"><a href="#(item.href)">
           <span class="thumb #(item.icon)"><svg class="i"><use href="/icons.svg\##(item.icon)"/></svg>#if(item.thumb):<img src="#(item.thumb)" alt="" loading="lazy">#endif</span>
-          <span class="item-name"><span>#(item.name)#if(item.isShared):<span class="badge">Shared</span>#endif#if(item.hasLink):<span class="badge accent">Link</span>#endif</span><span class="meta">#(item.meta)</span></span>
+          <span class="item-name"><span>#(item.name)#if(item.isStarred):<svg class="i star-mark" role="img" aria-label="Starred"><use href="/icons.svg#star-fill"/></svg>#endif#if(item.isShared):<span class="badge">Shared</span>#endif#if(item.hasLink):<span class="badge accent">Link</span>#endif</span><span class="meta">#(item.meta)</span></span>
         </a></td>
         <td class="hide-narrow muted">#(item.modified)</td>
         <td class="hide-narrow muted">#(item.size)</td>
         <td class="actions"><span class="row-actions">
+          <button class="ghost icon-button small star-toggle" data-item-action="star" data-id="#(item.id)" data-name="#(item.name)" aria-pressed="#(item.isStarred)" title="#if(item.isStarred):Unstar#else:Star#endif" aria-label="Star #(item.name)"><svg class="i off"><use href="/icons.svg#star"/></svg><svg class="i on"><use href="/icons.svg#star-fill"/></svg></button>
           #if(item.isFile):<a class="button ghost icon-button small" href="/download/#(item.id)" title="Download" aria-label="Download #(item.name)"><svg class="i"><use href="/icons.svg#download"/></svg></a>#endif
           #if(item.canShareWith):<button class="ghost icon-button small" data-item-action="share-with" data-id="#(item.id)" data-name="#(item.name)" title="Share with…" aria-label="Share #(item.name) with people"><svg class="i"><use href="/icons.svg#people"/></svg></button>#endif
           #if(item.canShare):<button class="ghost icon-button small" data-item-action="copy-link" data-id="#(item.id)" data-name="#(item.name)" title="Copy Link" aria-label="Copy Link"><svg class="i"><use href="/icons.svg#link"/></svg></button>#endif

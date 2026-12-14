@@ -1,0 +1,20 @@
+#extend("base"):
+#export("body"):
+<main class="center">
+  <div class="card file-request" data-file-request="#(token)">
+    <div class="brand">#extend("mark")#(serverName)</div>
+    <h1>Send files to #(askedBy)</h1>
+    <p class="lede">They go into “#(folderName)”. You won't see anything else in it.#if(expires): You can send files until #(expires).#endif</p>
+    <label class="field">Your name<input type="text" name="sender" maxlength="60" autocomplete="name" placeholder="So #(askedBy) knows who sent them"></label>
+    <label class="drop-zone" data-drop>
+      <input type="file" multiple hidden>
+      <svg class="i"><use href="/icons.svg#upload"/></svg>
+      <strong>Choose files</strong>
+      <span class="muted small">or drop them here</span>
+    </label>
+    <ul class="request-files" data-request-files></ul>
+    <p class="error" data-request-error hidden></p>
+  </div>
+</main>
+#endexport
+#endextend

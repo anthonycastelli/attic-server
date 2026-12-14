@@ -4,6 +4,9 @@
   <nav class="sidebar" aria-label="Attic">
     <a class="brand" href="/browse">#extend("logo")</a>
     <a class="nav #if(section == "files"):current#endif" href="/browse"><svg class="i"><use href="/icons.svg#home"/></svg><span>My Attic</span></a>
+    <a class="nav #if(section == "starred"):current#endif" href="/starred"><svg class="i"><use href="/icons.svg#star"/></svg><span>Starred</span></a>
+    <a class="nav #if(section == "recent"):current#endif" href="/recent"><svg class="i"><use href="/icons.svg#clock"/></svg><span>Recent</span></a>
+    <a class="nav #if(section == "activity"):current#endif" href="/activity"><svg class="i"><use href="/icons.svg#pulse"/></svg><span>Activity</span><span class="nav-count" data-unread hidden></span></a>
     <a class="nav #if(section == "links"):current#endif" href="/links"><svg class="i"><use href="/icons.svg#link"/></svg><span>Links</span></a>
     <a class="nav #if(section == "trash"):current#endif" href="/trash"><svg class="i"><use href="/icons.svg#trash"/></svg><span>Trash</span></a>
     <div class="section-label">Settings</div>
