@@ -268,7 +268,7 @@ struct SharePageController: RouteCollection {
                 context.downloadHref = itemID == rootID ? "/files/\(token)/download" : "/files/\(token)/download/\(itemID.uuidString)"
             }
             var extra = [FilePreview.Detail(label: "Access", value: context.access)]
-            if let expires = context.expires { extra.append(FilePreview.Detail(label: "Link expires", value: expires)) }
+            if let expires = context.expires { extra.append(FilePreview.Detail(label: "Expires", value: expires)) }
             context.preview = try await FilePreview.make(
                 name: item.name,
                 size: item.size,
@@ -280,6 +280,7 @@ struct SharePageController: RouteCollection {
                 downloadHref: context.downloadHref,
                 timeZone: zone,
                 extra: extra,
+                compact: true,
             )
         }
         let response: Response = try await req.view.render("share", context).encodeResponse(for: req)

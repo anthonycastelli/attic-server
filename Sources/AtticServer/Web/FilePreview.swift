@@ -45,6 +45,7 @@ struct FilePreview: Encodable {
         downloadHref: String?,
         timeZone: String?,
         extra: [Detail] = [],
+        compact: Bool = false,
     ) -> FilePreview {
         let ext = (name as NSString).pathExtension.lowercased()
         var kind: String
@@ -78,7 +79,8 @@ struct FilePreview: Encodable {
 
         var details = [
             Detail(label: "Kind", value: Web.kindDescription(name)),
-            Detail(label: "Size", value: size < 1024 ? Web.size(size) : "\(Web.size(size)) (\(size.formatted(.number)) bytes)"),
+            // Share links show the short size only; the owner's page adds the exact byte count.
+            Detail(label: "Size", value: compact || size < 1024 ? Web.size(size) : "\(Web.size(size)) (\(size.formatted(.number)) bytes)"),
         ]
         if kind == "image" || kind == "video" { details.append(Detail(label: "Dimensions", value: "", probe: "dimensions")) }
         if kind == "audio" || kind == "video" { details.append(Detail(label: "Duration", value: "", probe: "duration")) }
@@ -89,9 +91,12 @@ struct FilePreview: Encodable {
         details += [
             Detail(label: "Created", value: Web.date(createdAt, timeZone: timeZone)),
             Detail(label: "Modified", value: Web.date(modifiedAt, timeZone: timeZone)),
-            Detail(label: "Format", value: Self.mediaType(ext), mono: true),
         ]
-        if let contentHash { details.append(Detail(label: "SHA-256", value: contentHash, mono: true)) }
+        // The media type and checksum are for the owner, not for whoever opens a link.
+        if !compact {
+            details.append(Detail(label: "Format", value: Self.mediaType(ext), mono: true))
+            if let contentHash { details.append(Detail(label: "SHA-256", value: contentHash, mono: true)) }
+        }
         details += extra
 
         return FilePreview(

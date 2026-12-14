@@ -40,10 +40,10 @@
   #else:
   <div class="viewer-body">
     <div class="viewer-stage">#extend("preview")</div>
-    <aside class="viewer-side">
+    <aside class="viewer-side share-side">
       <h3>Shared by</h3>
       <div class="owner"><span class="avatar">#(sharerInitials)</span><div><strong>#(sharedBy)</strong><div class="muted small">#(sharedAt)</div></div></div>
-      #if(!preview.downloadHref):<p class="notice space-above">View only: the owner turned off downloads for this link.</p>#endif
+      #if(!preview.downloadHref):<p class="notice">View only: the owner turned off downloads for this link.</p>#endif
       <h3>Details</h3>
       #extend("file-details")
       <p class="share-foot">Shared privately from a family server with Attic</p>

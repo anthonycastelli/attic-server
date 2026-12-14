@@ -3,7 +3,7 @@
 .viewer-page { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
 .viewer-bar { display: flex; align-items: center; gap: 14px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 10; }
 .viewer-bar .title { min-width: 0; display: grid; gap: 1px; }
-.viewer-bar .title .crumbs { font-size: 12.5px; }
+.viewer-bar .title .crumbs { font-size: 12.5px; margin: 0; }
 .viewer-bar .title .crumbs .i { width: 16px; height: 16px; }
 .viewer-bar .title strong { font: 620 17px var(--display); letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .viewer-bar .title .meta { color: var(--ink-4); font-weight: 450; font-size: 14px; margin-left: 8px; }
@@ -38,6 +38,19 @@
 .file-details dd { margin: 0; font-size: 14.5px; overflow-wrap: anywhere; }
 .file-details dd.mono { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-details [hidden] { display: none; }
+
+/* Share pages: a narrower panel, label and value on one row */
+.viewer-body:has(.share-side) { grid-template-columns: minmax(0, 1fr) 300px; }
+.share-side { padding: 20px; }
+.share-side h3 { margin: 20px 0 8px; }
+.share-side .owner { gap: 10px; }
+.share-side .notice { margin-top: 12px; padding: 10px 12px; font-size: 13px; }
+.share-side .file-details { gap: 0; }
+.share-side .file-details > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 7px 0; }
+.share-side .file-details > div:last-child { padding-bottom: 0; }
+.share-side .file-details dt { flex: none; font-size: 13px; }
+.share-side .file-details dd { font-size: 13.5px; text-align: right; min-width: 0; }
+.share-side .share-foot { padding-top: 18px; }
 
 /* The stage */
 .stage { position: relative; width: 100%; border-radius: 16px; min-height: 420px; display: grid; place-items: center; overflow: hidden; }
