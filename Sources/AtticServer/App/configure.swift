@@ -67,6 +67,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
         resources: ResourcePaths.directory(app),
         tools: .find(),
     )
+    app.thumbnails = Thumbnails(folder: config.thumbnailsPath, tools: .find())
 
     Migrations.register(on: app)
     try await app.autoMigrate()

@@ -39,9 +39,47 @@ struct SearchQuery: Sendable {
     var minSize: Int64?
     var maxSize: Int64?
     var limit: Int = 100
+
+    /// Every filter but the text, for results found another way.
+    func matchesFilters(_ item: ItemRecord) -> Bool {
+        if let kind, item.kind != kind { return false }
+        if let type, item.kind != .file || FileType.of(item.name) != type { return false }
+        if let modifiedAfter, item.modifiedAt < modifiedAfter { return false }
+        if let modifiedBefore, item.modifiedAt > modifiedBefore { return false }
+        if let minSize, item.size < minSize { return false }
+        if let maxSize, item.size > maxSize { return false }
+        return true
+    }
+}
+
+/// One search result: the item, and for a match inside the file, the passage around it.
+struct SearchHit: Sendable {
+    var item: ItemRecord
+    var snippet: String?
 }
 
 extension Store {
+    /// Searches names, then the words inside files, across every space the user can see.
+    /// Name matches come first.
+    func searchHits(_ query: SearchQuery, for userID: UUID) async throws -> [SearchHit] {
+        let byName = try await self.search(query, for: userID)
+        var hits = byName.map { SearchHit(item: $0, snippet: nil) }
+        let text = query.text.trimmingCharacters(in: .whitespaces)
+        guard text.count >= 2, query.kind != .folder, hits.count < query.limit else { return hits }
+        let matches = try await self.contentMatches(text, limit: query.limit * 3)
+        guard !matches.isEmpty else { return hits }
+        let seen = Set(byName.compactMap(\.id))
+        let spaceIDs = Set(try await self.accessibleSpaces(for: userID).map(\.spaceID))
+        let records = try await ItemRecord.query(on: self.database).filter(\.$id ~~ matches.map(\.itemID)).all()
+        let byID = Dictionary(uniqueKeysWithValues: records.compactMap { record in record.id.map { ($0, record) } })
+        for match in matches where hits.count < query.limit && !seen.contains(match.itemID) {
+            guard let item = byID[match.itemID], !item.isDeleted, spaceIDs.contains(item.spaceID),
+                  query.matchesFilters(item) else { continue }
+            hits.append(SearchHit(item: item, snippet: match.snippet))
+        }
+        return hits
+    }
+
     /// Searches names across every space the user can see.
     func search(_ query: SearchQuery, for userID: UUID) async throws -> [ItemRecord] {
         let spaceIDs = try await self.accessibleSpaces(for: userID).map(\.spaceID)

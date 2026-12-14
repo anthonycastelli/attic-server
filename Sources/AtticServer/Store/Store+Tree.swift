@@ -327,6 +327,7 @@ extension Store {
         try? FileManager.default.removeItem(atPath: self.config.trashPath + "/" + root.requireID().uuidString)
         for id in ids {
             try? FileManager.default.removeItem(atPath: self.config.versionsPath + "/" + id.uuidString)
+            try? FileManager.default.removeItem(atPath: self.config.thumbnailsPath + "/" + id.uuidString.lowercased())
         }
         try await VersionRecord.query(on: db).filter(\.$itemID ~~ ids).delete()
         try await ShareLinkRecord.query(on: db).filter(\.$itemID ~~ ids).delete()

@@ -21,6 +21,7 @@
     </div>
     <div class="grow"></div>
     #if(folder.canShareWith):<button type="button" class="pill" data-item-action="share-with" data-id="#(folder.id)" data-name="#(folder.name)"><svg class="i"><use href="/icons.svg#people"/></svg>Share with…</button>#endif
+    #if(folder.canWrite):<a class="button pill" href="/deleted/#(folder.id)" title="Deleted items from this folder"><svg class="i"><use href="/icons.svg#trash"/></svg>Deleted</a><a class="button pill" href="/rewind/#(folder.id)" title="Put this folder back as it was"><svg class="i"><use href="/icons.svg#clock"/></svg>Rewind…</a>#endif
     <div class="segmented" role="group" aria-label="View">
       <button type="button" data-set-view="list" aria-pressed="true" title="List" aria-label="List"><svg class="i"><use href="/icons.svg#list"/></svg></button>
       <button type="button" data-set-view="grid" aria-pressed="false" title="Grid" aria-label="Grid"><svg class="i"><use href="/icons.svg#grid"/></svg></button>
@@ -36,7 +37,7 @@
     #for(item in items):
       <tr>
         <td class="name"><a href="#(item.href)">
-          <span class="thumb #(item.icon)">#if(item.thumb):<img src="#(item.thumb)" alt="" loading="lazy">#else:<svg class="i"><use href="/icons.svg\##(item.icon)"/></svg>#endif</span>
+          <span class="thumb #(item.icon)"><svg class="i"><use href="/icons.svg\##(item.icon)"/></svg>#if(item.thumb):<img src="#(item.thumb)" alt="" loading="lazy">#endif</span>
           <span class="item-name"><span>#(item.name)#if(item.isShared):<span class="badge">Shared</span>#endif#if(item.hasLink):<span class="badge accent">Link</span>#endif</span><span class="meta">#(item.meta)</span></span>
         </a></td>
         <td class="hide-narrow muted">#(item.modified)</td>
@@ -55,7 +56,7 @@
   <div class="grid-view">
     #for(item in items):
     <a class="grid-card" href="#(item.href)">
-      <span class="cover #(item.icon)">#if(item.thumb):<img src="#(item.thumb)" alt="" loading="lazy">#else:<svg class="i"><use href="/icons.svg\##(item.icon)"/></svg>#endif</span>
+      <span class="cover #(item.icon)"><svg class="i"><use href="/icons.svg\##(item.icon)"/></svg>#if(item.cover):<img src="#(item.cover)" alt="" loading="lazy">#endif</span>
       <strong>#(item.name)</strong>
       <span class="meta">#(item.meta)</span>
     </a>

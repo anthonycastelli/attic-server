@@ -29,7 +29,15 @@ struct ServerInfoController: RouteCollection {
             // The dev server has no Caddy.
             lanSecureURL: app.attic.isDevelopment ? nil : settings.lanSecureURL(httpsPort: app.attic.httpsPort ?? settings.httpsPort),
             passkeys: true,
+            features: Self.features,
         )
+    }
+
+    /// What this server offers beyond the basics. Thumbnails need vips.
+    static var features: [String] {
+        var features: [ServerFeature] = [.contentSearch, .deletedItems, .rewind]
+        if Thumbnails.toolsInstalled { features.append(.thumbnails) }
+        return features.map(\.rawValue)
     }
 
     struct Health: Content {

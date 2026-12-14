@@ -53,6 +53,9 @@ RUN apk add --no-cache ca-certificates tzdata curl tailscale setpriv libcap-setc
 # shell, with time limits.
 RUN apk add --no-cache vips-tools vips-heif vips-poppler font-inter \
     && fc-cache -f
+# Search inside files: pdftotext for PDFs, unzip for Word, Excel, PowerPoint and
+# OpenDocument files, and Tesseract (English) for writing in photos. About 40 MB.
+RUN apk add --no-cache poppler-utils unzip tesseract-ocr tesseract-ocr-data-eng
 
 COPY --from=caddy /out/caddy /usr/bin/caddy
 RUN setcap cap_net_bind_service=+ep /usr/bin/caddy

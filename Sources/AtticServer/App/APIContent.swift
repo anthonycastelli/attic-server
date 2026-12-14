@@ -17,6 +17,8 @@ extension CreateFolderRequest: @retroactive Content {}
 extension UpdateItemRequest: @retroactive Content {}
 extension VersionDTO: @retroactive Content {}
 extension TrashEntryDTO: @retroactive Content {}
+extension RewindPlan: @retroactive Content {}
+extension RewindRequest: @retroactive Content {}
 extension UserDTO: @retroactive Content {}
 extension DeviceDTO: @retroactive Content {}
 extension LoginRequest: @retroactive Content {}

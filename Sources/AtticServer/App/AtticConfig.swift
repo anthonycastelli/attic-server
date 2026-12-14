@@ -143,6 +143,8 @@ public struct AtticConfig: Sendable {
     public var logsPath: String { self.systemPath + "/logs" }
     public var identityPath: String { self.systemPath + "/identity.json" }
     public var helpersPath: String { self.systemPath + "/helpers" }
+    /// Drawn on request and safe to delete: they're drawn again.
+    public var thumbnailsPath: String { self.systemPath + "/thumbnails" }
 
     /// Creates every folder the server writes to.
     public func createDirectories() throws {

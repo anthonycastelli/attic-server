@@ -11,6 +11,9 @@ struct ItemsController: RouteCollection {
         items.delete(":itemID", use: self.delete)
         items.get(":itemID", "children", use: self.children)
         items.get(":itemID", "content", use: self.content)
+        items.get(":itemID", "thumbnail", use: self.thumbnail)
+        items.get(":itemID", "deleted", use: self.deletedItems)
+        items.post(":itemID", "rewind", use: self.rewind)
         items.get(":itemID", "versions", use: self.versions)
         items.get(":itemID", "versions", ":version", "content", use: self.versionContent)
         items.post(":itemID", "versions", ":version", "restore", use: self.restoreVersion)
@@ -112,6 +115,14 @@ struct ItemsController: RouteCollection {
         return response
     }
 
+    /// A small JPEG of a photo, video, PDF or song cover; 404 when there's none.
+    @Sendable
+    func thumbnail(req: Request) async throws -> Response {
+        let context = try req.requireAuth()
+        let (item, _) = try await req.store.item(Self.itemID(req), for: context.userID)
+        return try await Thumbnails.response(for: item, req: req)
+    }
+
     @Sendable
     func versions(req: Request) async throws -> [VersionDTO] {
         let context = try req.requireAuth()
@@ -151,8 +162,37 @@ struct ItemsController: RouteCollection {
             maxSize: req.query[Int64.self, at: "maxSize"],
             limit: min(req.query[Int.self, at: "limit"] ?? 100, 500),
         )
-        let items = try await req.store.search(query, for: context.userID)
-        return try await req.store.dtos(items, for: context.userID)
+        let hits = try await req.store.searchHits(query, for: context.userID)
+        var dtos = try await req.store.dtos(hits.map(\.item), for: context.userID)
+        let snippets = Dictionary(hits.compactMap { hit in hit.item.id.map { ($0, hit.snippet) } }) { first, _ in first }
+        for index in dtos.indices { dtos[index].snippet = snippets[dtos[index].id] ?? nil }
+        return dtos
+    }
+
+    // MARK: - Recovery
+
+    @Sendable
+    func deletedItems(req: Request) async throws -> [TrashEntryDTO] {
+        let context = try req.requireAuth()
+        return try await req.store.deletedItems(in: Self.itemID(req), for: context.userID).map(Self.trashEntry)
+    }
+
+    @Sendable
+    func rewind(req: Request) async throws -> RewindPlan {
+        let body = try req.content.decode(RewindRequest.self)
+        let context = try req.requireAuth(body.dryRun ? .read : .write)
+        return try await req.store.rewind(Self.itemID(req), to: body.date, dryRun: body.dryRun, by: context.actor)
+    }
+
+    static func trashEntry(_ item: ItemRecord) throws -> TrashEntryDTO {
+        try TrashEntryDTO(
+            id: item.requireID(),
+            name: item.name,
+            kind: item.kind,
+            size: item.size,
+            originalParentID: item.originalParentID,
+            deletedAt: item.deletedAt ?? Date(),
+        )
     }
 
     // MARK: - Trash
@@ -160,16 +200,7 @@ struct ItemsController: RouteCollection {
     @Sendable
     func trash(req: Request) async throws -> [TrashEntryDTO] {
         let context = try req.requireAuth()
-        return try await req.store.trashEntries(for: context.userID).map { item in
-            try TrashEntryDTO(
-                id: item.requireID(),
-                name: item.name,
-                kind: item.kind,
-                size: item.size,
-                originalParentID: item.originalParentID,
-                deletedAt: item.deletedAt ?? Date(),
-            )
-        }
+        return try await req.store.trashEntries(for: context.userID).map(Self.trashEntry)
     }
 
     @Sendable

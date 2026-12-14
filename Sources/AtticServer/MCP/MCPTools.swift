@@ -150,10 +150,10 @@ enum MCPTools {
         ),
         MCPTool(
             name: "search",
-            description: "Finds files and folders by name across the user's Attic, including shared folders.",
+            description: "Finds files and folders by name, and files by the words inside them (text, PDFs, Office documents and writing in photos), across the user's Attic, including shared folders.",
             scope: .read, readOnly: true,
             properties: [
-                "query": ["type": "string", "description": "Words in the name"],
+                "query": ["type": "string", "description": "Words in the name or inside the file"],
                 "type": ["type": "string", "description": "Optional: image, video, audio, pdf, document, text or archive"],
             ],
             required: ["query"],
@@ -161,10 +161,14 @@ enum MCPTools {
                 var query = try SearchQuery(text: call.string("query"))
                 query.type = call.optionalString("type").flatMap(FileType.init(rawValue:))
                 query.limit = 50
-                let results = try await call.store.search(query, for: call.context.userID)
+                let results = try await call.store.searchHits(query, for: call.context.userID)
                 if results.isEmpty { return "Nothing matches." }
                 var lines: [String] = []
-                for item in results { try await lines.append(Self.line(item, path: MCPPaths.path(of: item, call))) }
+                for hit in results {
+                    var line = try await Self.line(hit.item, path: MCPPaths.path(of: hit.item, call))
+                    if let snippet = hit.snippet { line += "\n    “\(snippet)”" }
+                    lines.append(line)
+                }
                 return lines.joined(separator: "\n")
             },
         ),

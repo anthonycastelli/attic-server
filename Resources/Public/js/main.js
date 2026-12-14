@@ -11,6 +11,7 @@ import { wireAdmin } from "./admin/admin.js";
 import { wireAppearance } from "./appearance.js";
 import { wireFolderPage } from "./files/folder-page.js";
 import { wireItemActions } from "./files/item-actions.js";
+import { wireRewind } from "./files/rewind.js";
 import { wireCopyButtons } from "./lib/clipboard.js";
 import { wirePasskeys } from "./passkeys.js";
 import { wirePreview } from "./preview/preview.js";
@@ -21,7 +22,15 @@ wireAppearance();
 wireCopyButtons();
 wireFolderPage();
 wireItemActions();
+wireRewind();
 wirePreview();
 wireAdmin();
 wireSetup();
 wirePasskeys();
+
+// A file the server can't draw answers its thumbnail with 404: drop the picture and the
+// type icon underneath shows instead.
+document.addEventListener("error", (event) => {
+  const target = event.target;
+  if (target instanceof HTMLImageElement && target.closest(".thumb, .cover")) target.remove();
+}, true);

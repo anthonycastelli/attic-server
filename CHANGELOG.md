@@ -9,6 +9,22 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Added
+
+- Search finds the words inside files, not just their names: text and code files, PDFs,
+  Word, Excel, PowerPoint and OpenDocument files, and writing in photos (read with
+  Tesseract, in English). Results show the passage that matched, on the web, in the apps
+  and for AI assistants. Files are read in the background, a few at a time, so a big
+  library takes a while to be searchable the first time.
+- Thumbnails of photos, videos, PDFs and song covers, drawn once per version and kept in
+  the system folder. The web file list and grid use them instead of loading whole photos.
+- **Deleted** on a folder's page lists what was deleted from it, to restore in place.
+- **Rewind…** on a folder's page puts it back as it was at an earlier time: deleted files
+  come back from the trash, edited files go back to the version they had, and files added
+  since go to the trash. It shows what will change first, and nothing is lost: today's
+  versions stay and removed files wait in the trash. Renames and moves aren't undone.
+- The image ships `pdftotext`, `unzip` and Tesseract for search (about 40 MB more).
+
 ### Fixed
 
 - "Never" works for link expiry. The longest a link can last now defaults to no limit

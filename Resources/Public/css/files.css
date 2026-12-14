@@ -13,6 +13,9 @@ table.list td.actions > * { margin-left: 4px; }
 tr:hover .row-actions, tr:focus-within .row-actions { opacity: 1; }
 @media (hover: none) { .row-actions { opacity: 1; } }
 .thumb { width: 52px; height: 52px; border-radius: 12px; background: var(--soft); display: grid; place-items: center; flex: none; overflow: hidden; color: var(--ink-3); }
+.thumb, .grid-card .cover { position: relative; }
+/* The picture covers the type icon once it loads; a file with no picture keeps the icon. */
+.thumb img, .grid-card .cover img { position: absolute; inset: 0; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .thumb .i { width: 24px; height: 24px; }
 .thumb.folder { color: var(--accent); }
@@ -49,3 +52,10 @@ table.list td.actions form { display: inline; }
 @media (max-width: 860px) {
   table.list .hide-narrow { display: none; }
 }
+
+/* Rewind */
+.rewind-plan [hidden], [data-rewind] .error[hidden] { display: none; }
+.rewind-pick { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0; }
+.rewind-pick input { width: auto; }
+.rewind-plan h3 { font-size: 0.95rem; margin: 18px 0 6px; }
+.rewind-list { margin: 0; padding-left: 20px; font-family: var(--mono, ui-monospace, monospace); font-size: 0.85rem; line-height: 1.6; max-height: 280px; overflow: auto; }

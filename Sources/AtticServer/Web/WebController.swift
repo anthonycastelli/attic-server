@@ -16,10 +16,13 @@ struct WebController: RouteCollection {
         routes.get("item", ":itemID", use: self.browse)
         routes.get("download", ":itemID", use: self.download)
         routes.get("view", ":itemID", use: self.view)
+        routes.get("thumb", ":itemID", use: self.thumb)
         routes.get("peaks", ":itemID", use: self.peaks)
         routes.get("search", use: self.search)
         routes.get("links", use: self.links)
         routes.get("trash", use: self.trash)
+        routes.get("deleted", ":itemID", use: self.deleted)
+        routes.get("rewind", ":itemID", use: self.rewind)
     }
 
     @Sendable
@@ -291,6 +294,8 @@ struct WebController: RouteCollection {
         var href: String
         var icon: String
         var thumb: String?
+        /// The bigger picture for grid tiles.
+        var cover: String?
         var meta: String
         var modified: String
         var size: String
@@ -329,8 +334,9 @@ struct WebController: RouteCollection {
             name: dto.name,
             href: "/browse/\(dto.id.uuidString)",
             icon: Web.icon(dto.kind, name: dto.name),
-            thumb: dto.kind == .file && Web.hasThumbnail(dto.name) ? "/view/\(dto.id.uuidString)" : nil,
-            meta: Web.meta(dto.kind, name: dto.name, size: dto.size),
+            thumb: Self.thumb(dto, size: .small),
+            cover: Self.thumb(dto, size: .large),
+            meta: dto.snippet.map { "…\($0)…" } ?? Web.meta(dto.kind, name: dto.name, size: dto.size),
             modified: Web.date(dto.modifiedAt, timeZone: timeZone),
             size: dto.kind == .folder ? "—" : Web.size(dto.size),
             isFile: dto.kind == .file,
@@ -341,6 +347,16 @@ struct WebController: RouteCollection {
             canRename: dto.capabilities.canRename && dto.parentID != nil,
             canDelete: dto.capabilities.canDelete && dto.parentID != nil,
         )
+    }
+
+    /// Where a file's picture comes from: a drawn thumbnail when the server can draw one,
+    /// else the file itself for the image types browsers show.
+    static func thumb(_ dto: ItemDTO, size: ThumbnailSize) -> String? {
+        guard dto.kind == .file else { return nil }
+        if Thumbnails.canDraw(dto.name), Thumbnails.toolsInstalled {
+            return "/thumb/\(dto.id.uuidString)?size=\(size.rawValue)&v=\(dto.contentVersion)"
+        }
+        return Web.hasThumbnail(dto.name) ? "/view/\(dto.id.uuidString)" : nil
     }
 
     static func canShareWith(_ dto: ItemDTO) -> Bool {
@@ -428,6 +444,15 @@ struct WebController: RouteCollection {
         return try await Web.stream(req.store.path(of: item), name: item.name, inline: false, req: req)
     }
 
+    /// A small picture of the file for list rows and grid tiles.
+    @Sendable
+    func thumb(req: Request) async throws -> Response {
+        let context = try Web.requireUser(req)
+        guard let id = req.parameters.get("itemID", as: UUID.self) else { throw Abort(.notFound) }
+        let (item, _) = try await req.store.item(id, for: context.userID)
+        return try await Thumbnails.response(for: item, req: req)
+    }
+
     /// The file itself for the preview on its page: shown, never downloaded.
     @Sendable
     func view(req: Request) async throws -> Response {
@@ -453,8 +478,10 @@ struct WebController: RouteCollection {
         let user = try await req.accounts.userDTO(context.user)
         let settings = try await req.settings.current()
         let text = req.query[String.self, at: "q"] ?? ""
-        let items = try await req.store.search(SearchQuery(text: text), for: context.userID)
-        let dtos = try await req.store.dtos(items, for: context.userID)
+        let hits = try await req.store.searchHits(SearchQuery(text: text), for: context.userID)
+        var dtos = try await req.store.dtos(hits.map(\.item), for: context.userID)
+        let snippets = Dictionary(hits.compactMap { hit in hit.item.id.map { ($0, hit.snippet) } }) { first, _ in first }
+        for index in dtos.indices { dtos[index].snippet = snippets[dtos[index].id] ?? nil }
         return try await req.view.render("browse", BrowseContext(
             title: "Search – Attic",
             user: Web.shellUser(user),
@@ -547,6 +574,65 @@ struct WebController: RouteCollection {
                 )
             },
             empty: "You haven't shared any links.",
+        ))
+    }
+
+    /// What was deleted from one folder, to restore in place.
+    @Sendable
+    func deleted(req: Request) async throws -> View {
+        let context = try Web.requireUser(req)
+        guard let id = req.parameters.get("itemID", as: UUID.self) else { throw Abort(.notFound) }
+        let user = try await req.accounts.userDTO(context.user)
+        let settings = try await req.settings.current()
+        let (folder, _) = try await req.store.item(id, for: context.userID)
+        let name = folder.parentID == nil ? "My Attic" : folder.name
+        let entries = try await req.store.deletedItems(in: id, for: context.userID)
+        return try await req.view.render("list", ListContext(
+            title: "Deleted from \(name) – Attic",
+            section: "files",
+            user: Web.shellUser(user),
+            heading: "Deleted from \(name)",
+            lede: "Restore puts an item back in \(name). Deleted items stay in the trash for \(settings.trashDays) days.",
+            columns: ["Name", "Deleted", "Size"],
+            rows: try entries.map { entry in
+                let entryID = try entry.requireID()
+                return ListRow(
+                    cells: [entry.name, entry.deletedAt.map { Web.date($0, timeZone: settings.timeZone) } ?? "",
+                            entry.kind == .folder ? "—" : Web.size(entry.size)],
+                    actions: [ListAction(name: "restore", title: "Restore", id: entryID, label: entry.name)],
+                )
+            },
+            empty: "Nothing deleted from this folder is still in the trash.",
+        ))
+    }
+
+    struct RewindContext: Encodable {
+        var title: String
+        var section = "files"
+        var user: Web.ShellUser
+        var folder: FolderInfo
+        var crumbs: [Web.Crumb]
+        var trashDays: Int
+    }
+
+    /// Picks a time to put a folder back to, previews the changes, then makes them.
+    @Sendable
+    func rewind(req: Request) async throws -> View {
+        let context = try Web.requireUser(req)
+        guard let id = req.parameters.get("itemID", as: UUID.self) else { throw Abort(.notFound) }
+        let user = try await req.accounts.userDTO(context.user)
+        let settings = try await req.settings.current()
+        let dto = try await req.store.dto(req.store.item(id, for: context.userID).0, for: context.userID)
+        guard dto.kind == .folder, dto.capabilities.canWrite else { throw Abort(.notFound) }
+        let name = dto.parentID == nil ? "My Attic" : dto.name
+        var crumbs = try await Self.crumbs(for: dto, userID: context.userID, req: req)
+        crumbs.append(Web.Crumb(id: dto.id, name: name))
+        return try await req.view.render("rewind", RewindContext(
+            title: "Rewind \(name) – Attic",
+            user: Web.shellUser(user),
+            folder: FolderInfo(id: dto.id, name: name, canWrite: true),
+            crumbs: crumbs,
+            trashDays: settings.trashDays,
         ))
     }
 

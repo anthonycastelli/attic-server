@@ -159,10 +159,12 @@ struct BackgroundLifecycle: LifecycleHandler {
             }
         }
         app.jobs.start()
+        await app.contentIndexer.start()
     }
 
     func shutdownAsync(_ app: Application) async {
         await app.watcher?.stop()
         app.jobs.stop()
+        await app.contentIndexer.stop()
     }
 }
