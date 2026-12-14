@@ -9,6 +9,8 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - **Request Files…** on a folder makes a link anyone can use to send files into it, without
@@ -39,12 +41,24 @@ At release time, Unreleased is renamed to the version and date (see
   since go to the trash. It shows what will change first, and nothing is lost: today's
   versions stay and removed files wait in the trash. Renames and moves aren't undone.
 - The image ships `pdftotext`, `unzip` and Tesseract for search (about 40 MB more).
+- Install on a Mac mini with Docker Desktop: `install.sh` runs on macOS without `sudo`,
+  suggests the first external drive, refuses network shares and non-Mac file systems, and
+  names the container after the Mac's Bonjour name. See the Mac mini section in
+  [Install](docs/install.md).
+
+### Changed
+
+- A file's details, on its page and on share links, are shorter: no SHA-256, exact byte
+  count or media type, in compact rows in a narrower side panel.
 
 ### Fixed
 
 - "Never" works for link expiry. The longest a link can last now defaults to no limit
   instead of 365 days, and servers still on the old 365-day default move to no limit. A
   limit an admin set in **Server › Settings** stays.
+- The Docker Desktop example uses the same port inside and out. Attic puts
+  `ATTIC_HTTPS_PORT` in the addresses it gives the apps, so a different outside port left
+  them unable to connect.
 
 ## [0.1.7] - 2026-12-13
 
@@ -160,7 +174,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/anthonycastelli/attic-server/compare/v0.1.7...v0.2.0
 [0.1.7]: https://github.com/anthonycastelli/attic-server/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/anthonycastelli/attic-server/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/anthonycastelli/attic-server/compare/v0.1.4...v0.1.5
