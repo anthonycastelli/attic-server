@@ -78,8 +78,9 @@ notices changes made there. If you ever stop using Attic, your files are just th
 </p>
 <p align="center">
   <img src="docs/screenshots/iphone-files.png" alt="The Files tab in the iPhone app" width="24%">
-  &nbsp;&nbsp;
   <img src="docs/screenshots/iphone-folder-dark.png" alt="A folder in the iPhone app, in dark mode" width="24%">
+  <img src="docs/screenshots/iphone-photo-dark.png" alt="A photo opened in the iPhone app" width="24%">
+  <img src="docs/screenshots/iphone-shared.png" alt="Shared folders and links in the iPhone app" width="24%">
 </p>
 
 ## Get started
