@@ -82,6 +82,10 @@ notices changes made there. If you ever stop using Attic, your files are just th
   <img src="docs/screenshots/iphone-photo-dark.png" alt="A photo opened in the iPhone app" width="24%">
   <img src="docs/screenshots/iphone-shared.png" alt="Shared folders and links in the iPhone app" width="24%">
 </p>
+<p align="center">
+  <img src="docs/screenshots/mac-setup.png" alt="Adding Attic to Finder in the Mac app, with its menu bar window" width="49%">
+  <img src="docs/screenshots/mac-settings-dark.png" alt="Finder and Sync settings in the Mac app, in dark mode" width="49%">
+</p>
 
 ## Get started
 
