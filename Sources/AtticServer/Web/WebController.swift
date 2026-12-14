@@ -642,7 +642,6 @@ enum FileDetail {
                 size: dto.size,
                 createdAt: dto.createdAt,
                 modifiedAt: dto.modifiedAt,
-                contentHash: dto.contentHash,
                 path: req.store.path(of: record),
                 inlineHref: "/view/\(dto.id.uuidString)",
                 downloadHref: "/download/\(dto.id.uuidString)",

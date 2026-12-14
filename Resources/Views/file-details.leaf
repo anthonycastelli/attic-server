@@ -1,5 +1,5 @@
 <dl class="file-details">
   #for(detail in preview.details):
-    <div #if(detail.probe):data-probe="#(detail.probe)" hidden#endif><dt>#(detail.label)</dt><dd #if(detail.mono):class="mono" title="#(detail.value)"#endif>#(detail.value)</dd></div>
+    <div #if(detail.probe):data-probe="#(detail.probe)" hidden#endif><dt>#(detail.label)</dt><dd>#(detail.value)</dd></div>
   #endfor
 </dl>

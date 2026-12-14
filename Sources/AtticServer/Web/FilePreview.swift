@@ -26,7 +26,6 @@ struct FilePreview: Encodable {
     struct Detail: Encodable {
         var label: String
         var value: String
-        var mono = false
         /// Filled in by the page once the browser has loaded the file: "dimensions" or "duration".
         var probe: String?
     }
@@ -39,13 +38,11 @@ struct FilePreview: Encodable {
         size: Int64,
         createdAt: Date,
         modifiedAt: Date,
-        contentHash: String?,
         path: String,
         inlineHref: String,
         downloadHref: String?,
         timeZone: String?,
         extra: [Detail] = [],
-        compact: Bool = false,
     ) -> FilePreview {
         let ext = (name as NSString).pathExtension.lowercased()
         var kind: String
@@ -79,8 +76,7 @@ struct FilePreview: Encodable {
 
         var details = [
             Detail(label: "Kind", value: Web.kindDescription(name)),
-            // Share links show the short size only; the owner's page adds the exact byte count.
-            Detail(label: "Size", value: compact || size < 1024 ? Web.size(size) : "\(Web.size(size)) (\(size.formatted(.number)) bytes)"),
+            Detail(label: "Size", value: Web.size(size)),
         ]
         if kind == "image" || kind == "video" { details.append(Detail(label: "Dimensions", value: "", probe: "dimensions")) }
         if kind == "audio" || kind == "video" { details.append(Detail(label: "Duration", value: "", probe: "duration")) }
@@ -92,11 +88,6 @@ struct FilePreview: Encodable {
             Detail(label: "Created", value: Web.date(createdAt, timeZone: timeZone)),
             Detail(label: "Modified", value: Web.date(modifiedAt, timeZone: timeZone)),
         ]
-        // The media type and checksum are for the owner, not for whoever opens a link.
-        if !compact {
-            details.append(Detail(label: "Format", value: Self.mediaType(ext), mono: true))
-            if let contentHash { details.append(Detail(label: "SHA-256", value: contentHash, mono: true)) }
-        }
         details += extra
 
         return FilePreview(
@@ -120,17 +111,6 @@ struct FilePreview: Encodable {
     static func peaksHref(_ inlineHref: String) -> String? {
         guard let range = inlineHref.range(of: "/view/", options: .backwards) else { return nil }
         return inlineHref.replacingCharacters(in: range, with: "/peaks/")
-    }
-
-    static func mediaType(_ ext: String) -> String {
-        switch ext {
-        case "md", "markdown", "mdown", "mkd": "text/markdown"
-        case "heic": "image/heic"
-        case "heif": "image/heif"
-        case "mkv": "video/x-matroska"
-        case "m4a": "audio/mp4"
-        default: HTTPMediaType.fileExtension(ext)?.serialize() ?? "application/octet-stream"
-        }
     }
 
     /// The start of a file as text, or nil when it looks binary.

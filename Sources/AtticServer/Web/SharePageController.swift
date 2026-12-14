@@ -274,13 +274,11 @@ struct SharePageController: RouteCollection {
                 size: item.size,
                 createdAt: item.createdAt,
                 modifiedAt: item.modifiedAt,
-                contentHash: item.contentHash,
                 path: req.store.path(of: item),
                 inlineHref: "/files/\(token)/view/\(itemID.uuidString)",
                 downloadHref: context.downloadHref,
                 timeZone: zone,
                 extra: extra,
-                compact: true,
             )
         }
         let response: Response = try await req.view.render("share", context).encodeResponse(for: req)
