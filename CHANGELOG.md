@@ -9,6 +9,8 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-14
+
 ### Added
 
 - Folder links that are mostly photos and videos open as a gallery of square tiles, and
@@ -187,7 +189,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/anthonycastelli/attic-server/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/anthonycastelli/attic-server/compare/v0.1.7...v0.2.0
 [0.1.7]: https://github.com/anthonycastelli/attic-server/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/anthonycastelli/attic-server/compare/v0.1.5...v0.1.6
