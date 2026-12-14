@@ -118,5 +118,11 @@ If the run fails, nothing is tagged. Read `gh run view <run-id> --log-failed`, e
 failure, and fix it in a normal commit, checked with `Tools/linux-test.sh` before pushing
 so the rerun doesn't fail on the next Linux error (add its Fixed line under the X.Y.Z section if it
 changes behavior, not under Unreleased). Push, then run the workflow again with the same
-version; it releases the new commit once that commit's push run passes. If it failed at "Check the version", the changelog section or the version is wrong:
+version; it releases the new commit once that commit's push run passes. Don't push a change to `.github/workflows/` while a release runs. GitHub won't let the
+workflow's token tag a commit whose workflow files differ from `main`'s, so it fails at the
+last step with "Resource not accessible by integration (HTTP 403)" after the images are
+already pushed. If that happens, run the workflow again with the same version, so it
+releases `main`'s current commit once that commit's push tests have passed.
+
+If it failed at "Check the version", the changelog section or the version is wrong:
 fix that rather than picking another number.
