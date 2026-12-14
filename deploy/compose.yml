@@ -13,7 +13,7 @@ services:
     network_mode: host
     # ports:
     #   - "8080:8080"
-    #   - "443:8443"                 # and set ATTIC_HTTPS_PORT: 8443 below
+    #   - "8443:8443"                # same port both sides; set ATTIC_HTTPS_PORT: 8443 below
     volumes:
       - ${ATTIC_DATA:-/volume1/Attic}:/data
       # Optional: keep the index on an SSD share instead.

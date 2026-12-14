@@ -13,6 +13,8 @@ to your NAS over SSH and run:
 curl -fsSL https://raw.githubusercontent.com/anthonycastelli/attic-server/main/deploy/install.sh -o attic-install.sh && sudo sh attic-install.sh
 ```
 
+Running Attic on a Mac, like a Mac mini? See [Mac mini](#mac-mini) below.
+
 Have the repo cloned on your Mac instead? Copy the script over and run it in one go, from
 the `Server` folder (use your NAS's name in place of `nas`):
 
@@ -24,11 +26,12 @@ It asks for each setting, offering a default you can keep with Return:
 
 | Setting | Flag | Default |
 | --- | --- | --- |
-| Files folder | `--data DIR` | `/volume1/Attic` |
+| Files folder | `--data DIR` | `/volume1/Attic`; on a Mac, `Attic` on the first external drive |
 | User and group Attic runs as | `--uid N`, `--gid N` | yours (the folder's owner, if it exists), like 1026 and 100 on Synology |
 | Time zone | `--tz ZONE` | the NAS's |
 | Container name | `--name NAME` | `attic` |
 | Image tag or version | `--tag TAG` | `latest` |
+| HTTPS port, on a Mac only | `--https-port N` | 443, or 8443 if 443 is taken |
 
 `--yes` takes the flags and defaults without asking, and `--dry-run` shows each step and
 the `docker run` command without changing anything. Then it makes the folder (owned by that
@@ -76,9 +79,10 @@ about Attic and shares UDP port 5353 with the NAS's own responder (avahi on DSM)
 home network's interfaces only. To check it from a Mac, run `dns-sd -B _attic._tcp`; on
 Linux, `avahi-browse -r _attic._tcp`.
 
-On Docker Desktop, map ports instead (`-p 8080:8080 -p 443:8443 -e ATTIC_HTTPS_PORT=8443`).
-Bonjour doesn't reach a container without host networking, so the apps won't list the
-server: type its address in them instead.
+On Docker Desktop, map ports instead (`-p 8080:8080 -p 8443:8443 -e ATTIC_HTTPS_PORT=8443`).
+Use the same port on both sides: Attic puts `ATTIC_HTTPS_PORT` in the addresses it gives
+the apps. Bonjour doesn't reach a container without host networking, so the apps won't list
+the server: type its address in them instead.
 
 ### Optional settings
 
@@ -98,6 +102,58 @@ shared folder to `/data`. Attic picks 8443 for HTTPS because DSM has 443.
 
 Map a user share such as `/mnt/user/Attic` to `/data`. To keep the index on the cache
 pool, also map `/mnt/cache/appdata/attic` to `/system`.
+
+### Mac mini
+
+A Mac that stays on, like a Mac mini, works as the server through Docker Desktop. Files can
+live on an external drive.
+
+1. Install [Docker Desktop for Mac](https://www.docker.com/products/docker-desktop/) and
+   open it once.
+2. Plug in the drive for your files and format it as **APFS** in Disk Utility. Attic keeps
+   file IDs in extended attributes, which exFAT and FAT drives can't hold, and it needs a
+   drive attached to the Mac, not a network share. The installer checks both.
+3. Run the installer **without sudo** (Docker Desktop runs as you):
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/anthonycastelli/attic-server/main/deploy/install.sh -o attic-install.sh && sh attic-install.sh
+   ```
+
+   It suggests `Attic` on the first external drive (or `~/Attic` if there's none), so press
+   Return or type another folder, like `/Volumes/Storage/Attic`. Pass `--data` to skip the
+   question.
+
+On a Mac the installer starts the container differently from a NAS:
+
+- It maps ports 8080 and 443 instead of using host networking, which doesn't reach the
+  network from Docker Desktop. If something on the Mac already has 443, it uses 8443;
+  `--https-port` picks another.
+- It names the container after the Mac's own Bonjour name (System Settings > General >
+  Sharing > Local hostname), so the wizard's Home network step offers `<your-mac>.local`.
+- It runs as you, so the files stay yours in Finder.
+
+Then keep the Mac ready to serve:
+
+- **Start on its own.** In Docker Desktop's Settings > General, turn on "Start Docker
+  Desktop when you sign in", and set the Mac to sign in on its own after a restart (System
+  Settings > Users & Groups > Automatically log in as). Attic's container restarts with
+  Docker.
+- **Don't sleep.** In System Settings > Energy, turn on "Prevent automatic sleeping when the
+  display is off" and "Start up automatically after a power failure".
+- **Keep the drive plugged in.** If the drive mounts after Docker starts, Attic may be
+  stopped after a restart; `docker start attic` brings it back.
+
+Some things work differently than on a NAS:
+
+- **No Bonjour.** The apps won't list the server on their own: type `<your-mac>.local` in
+  them.
+- **Changes made in Finder on the Mac itself are picked up late.** Docker Desktop doesn't
+  pass file events into its Linux VM, so Attic finds them at its next scan rather than at
+  once. Changes made through the apps or the web are seen right away.
+- **Drive access.** Docker Desktop shares `/Users` and `/Volumes` by default. If you've
+  changed that, add the drive in Settings > Resources > File sharing.
+
+Upgrades work the same way, without sudo: `sh upgrade.sh`.
 
 ### Any Linux box
 
