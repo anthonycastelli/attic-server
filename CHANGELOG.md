@@ -9,6 +9,12 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Fixed
+
+- "Never" works for link expiry. The longest a link can last now defaults to no limit
+  instead of 365 days, and servers still on the old 365-day default move to no limit. A
+  limit an admin set in **Server › Settings** stays.
+
 ## [0.1.7] - 2026-12-13
 
 ### Added

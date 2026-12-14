@@ -132,7 +132,7 @@ struct AdminWebController: RouteCollection {
             lede: "Every active link on the server. Revoking one stops it working at once.",
             stats: [
                 Stat(label: "Active links", value: "\(links.count)", detail: settings.publicLinksEnabled ? "Links are on" : "Links are turned off"),
-                Stat(label: "Default expiry", value: "\(settings.defaultLinkExpiryDays) days", detail: "Longest allowed \(settings.maxLinkExpiryDays) days"),
+                Stat(label: "Default expiry", value: "\(settings.defaultLinkExpiryDays) days", detail: settings.maxLinkExpiryDays == 0 ? "No longest limit" : "Longest allowed \(settings.maxLinkExpiryDays) days"),
             ],
             columns: ["Item", "Shared by", "Details"],
             rows: links.map {

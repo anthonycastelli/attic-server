@@ -31,8 +31,8 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     // Features
     public var publicLinksEnabled = true
     public var defaultLinkExpiryDays = 30
-    /// 0 means links may never expire.
-    public var maxLinkExpiryDays = 365
+    /// The longest a link can last; 0 means no limit, so people may choose "Never".
+    public var maxLinkExpiryDays = 0
     public var mcpEnabled = true
     public var mcpAdminScopeAllowed = false
     /// Serve /server from the internet (off: LAN and tailnet only).

@@ -16,7 +16,7 @@ struct LinkPreferenceTests {
             // Before choosing, the server's default applies.
             let start: LinkPreferencesDTO = try await client.send(.GET, Endpoint.myLinkPreferences)
             #expect(start.publicLinkExpiryDays == 30)
-            #expect(start.maxLinkExpiryDays == 365)
+            #expect(start.maxLinkExpiryDays == 0)
 
             let saved: LinkPreferencesDTO = try await client.send(
                 .PUT, Endpoint.myLinkPreferences, body: UpdateLinkPreferencesRequest(publicLinkExpiryDays: 90),
@@ -37,6 +37,7 @@ struct LinkPreferenceTests {
     @Test func neverExpiresWhenTheServerAllowsIt() async throws {
         try await withTestApp { app in
             let client = try await TestClient.owner(app)
+            try await app.settings.update { $0.maxLinkExpiryDays = 365 }
             let _: LinkPreferencesDTO = try await client.send(
                 .PUT, Endpoint.myLinkPreferences, body: UpdateLinkPreferencesRequest(publicLinkExpiryDays: 0),
             )
@@ -71,8 +72,21 @@ struct LinkPreferenceTests {
                 let body = res.body.string
                 #expect(body.contains("Public links expire"))
                 #expect(body.contains(#"<option value="30" selected>"#))
+                // No limit by default, so Never can be chosen.
+                #expect(body.contains(#"<option value="0">Never"#))
+            }
+            try await app.testing().test(.POST, "account/link-expiry", headers: web.cookieHeaders(cookie), beforeRequest: { req in
+                try req.content.encode(["days": "0"], as: .urlEncodedForm)
+            }) { res in
+                #expect(res.headers.first(name: .location) == "/account?expirySaved=1")
+            }
+            try await app.testing().test(.GET, "account?expirySaved=1", headers: web.cookieHeaders(cookie)) { res in
+                #expect(res.body.string.contains(#"<option value="0" selected>Never"#))
+            }
+            try await app.settings.update { $0.maxLinkExpiryDays = 365 }
+            try await app.testing().test(.GET, "account", headers: web.cookieHeaders(cookie)) { res in
                 // Past the admin's 365-day limit.
-                #expect(body.contains(#"<option value="0" disabled>Never"#))
+                #expect(res.body.string.contains(#"<option value="0" disabled>Never"#))
             }
             try await app.testing().test(.POST, "account/link-expiry", headers: web.cookieHeaders(cookie), beforeRequest: { req in
                 try req.content.encode(["days": "90"], as: .urlEncodedForm)
@@ -88,6 +102,22 @@ struct LinkPreferenceTests {
             }) { res in
                 #expect(res.status == .badRequest)
             }
+        }
+    }
+
+    @Test func serversOnTheOldDefaultLimitAllowNever() async throws {
+        try await withTestApp { app in
+            try await app.settings.update { $0.maxLinkExpiryDays = 365 }
+            try await LiftDefaultLinkLimit().prepare(on: app.db)
+            let record = try #require(try await SettingRecord.find("server", on: app.db))
+            let lifted = try JSONDecoder().decode(ServerSettings.self, from: Data(record.value.utf8))
+            #expect(lifted.maxLinkExpiryDays == 0)
+
+            // A limit the admin chose stays.
+            try await app.settings.update { $0.maxLinkExpiryDays = 180 }
+            try await LiftDefaultLinkLimit().prepare(on: app.db)
+            let kept = try #require(try await SettingRecord.find("server", on: app.db))
+            #expect(try JSONDecoder().decode(ServerSettings.self, from: Data(kept.value.utf8)).maxLinkExpiryDays == 180)
         }
     }
 }

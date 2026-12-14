@@ -34,3 +34,21 @@ struct AddLinkExpiryPreference: AsyncMigration {
         try await database.schema(UserRecord.schema).deleteField("public_link_expiry_days").update()
     }
 }
+
+/// The longest a link could last used to default to 365 days, which kept "Never" from
+/// working. Servers still on that untouched default move to no limit; any other limit an
+/// admin chose stays.
+struct LiftDefaultLinkLimit: AsyncMigration {
+    static let oldDefault = 365
+
+    func prepare(on database: any Database) async throws {
+        guard let record = try await SettingRecord.find("server", on: database) else { return }
+        var settings = try JSONDecoder().decode(ServerSettings.self, from: Data(record.value.utf8))
+        guard settings.maxLinkExpiryDays == Self.oldDefault else { return }
+        settings.maxLinkExpiryDays = 0
+        record.value = try String(decoding: JSONEncoder().encode(settings), as: UTF8.self)
+        try await record.update(on: database)
+    }
+
+    func revert(on database: any Database) async throws {}
+}
