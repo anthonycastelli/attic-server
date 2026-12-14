@@ -46,14 +46,30 @@ notices changes made there. If you ever stop using Attic, your files are just th
 - **Files on iPhone and iPad.** Browse, save, upload and rename from any app.
 - **A web app.** Previews photos, video, audio, PDFs, text and Markdown, with Picture in
   Picture for video. Light and dark.
+- **Search inside files.** Finds the words in text and code, PDFs, Word, Excel,
+  PowerPoint and OpenDocument files, and writing in photos, and shows the passage that
+  matched.
+- **Apps that fit in.** Spotlight finds Attic files on the Mac and iPhone, Shortcuts and
+  Siri can upload or get a link, widgets show storage and recent files, and Camera
+  Uploads backs up your iPhone's photos and videos.
+- **Starred and Recent**, to get back to what you use most and what changed lately.
 
-**Sharing**
+**Sharing and working together**
 - **Links** for any file or folder, with an optional password, expiry date, and download
   or upload permissions. Right-click › Copy Link in Finder.
+- **Download limits.** A private link can allow one download, five, ten, or viewing only.
+- **Photo galleries.** Folder links full of photos open as a gallery, with Download All
+  as one zip.
+- **Request Files.** A link anyone can use to send files into a folder, without an account
+  and without seeing what's already there.
 - **Shared folders** between people on the same server.
+- **Comments and mentions** on any file. Type @ and a name to let someone know.
+- **Activity** shows who added what to your shared folders, with notifications in the apps.
 
 **Safe by default**
 - **Version history and trash** on every file, kept as long as you choose.
+- **Rewind** a folder to how it was at an earlier time, after seeing what will change,
+  or restore what was deleted from it in place.
 - **Two-factor sign-in**, plus Sign in with Apple and Google if you want it.
 - **HTTPS at home** with its own certificate, and the apps pin it on first connect.
 - **Nightly index backups**, and `attic doctor` to check everything is healthy.
@@ -61,6 +77,8 @@ notices changes made there. If you ever stop using Attic, your files are just th
 **Run by you**
 - **A setup wizard** that walks you through storage, network, your account and invites.
 - **Server pages** for people, settings, quotas, links and storage.
+- **Storage cleanup** for everyone: what takes up their space, duplicates, old videos and
+  their largest files.
 - **Remote access** through Cloudflare Tunnel, Tailscale or your own reverse proxy.
 - **AI assistants.** An MCP endpoint (with OAuth) lets Claude and other clients work with
   your files, if you turn it on.
