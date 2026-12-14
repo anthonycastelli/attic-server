@@ -12,12 +12,22 @@
       #if(expires):<span class="small muted hide-narrow">Link expires #(expires)</span>#endif
       <button class="ghost icon-button" type="button" data-action="theme" title="Appearance" aria-label="Appearance"><svg class="i"><use href="/icons.svg#theme"/></svg></button>
       #if(preview.downloadHref):<a class="button primary pill" href="#(preview.downloadHref)"><svg class="i"><use href="/icons.svg#download"/></svg>Download</a>#endif
+      #if(zipHref):<a class="button primary pill" href="#(zipHref)" download><svg class="i"><use href="/icons.svg#download"/></svg>Download All</a>#endif
     </div>
   </header>
   #if(isFolder):
   <main class="share-folder">
     <div class="page-head"><div><h1>#(name)</h1><p class="lede">Shared by #(sharedBy) · #(summary)</p></div></div>
-    #if(count(items) == 0):<div class="empty">This folder is empty.</div>#else:
+    #if(count(items) == 0):<div class="empty">This folder is empty.</div>#elseif(isGallery):
+    <div class="gallery">
+      #for(item in items):
+      <a class="gallery-tile #(item.icon)" href="#(item.href)" title="#(item.name)">
+        #if(item.cover):<img src="#(item.cover)" alt="#(item.name)" loading="lazy">#else:<span class="gallery-icon"><svg class="i"><use href="/icons.svg\##(item.icon)"/></svg><span>#(item.name)</span></span>#endif
+        #if(item.isVideo):<span class="gallery-badge"><svg class="i"><use href="/icons.svg#video"/></svg></span>#endif
+      </a>
+      #endfor
+    </div>
+    #else:
     <table class="list">
       <thead><tr><th>Name</th><th class="hide-narrow">Modified</th><th class="hide-narrow">Size</th><th></th></tr></thead>
       <tbody>

@@ -37,6 +37,7 @@ struct ServerInfoController: RouteCollection {
     static var features: [String] {
         var features: [ServerFeature] = [
             .contentSearch, .deletedItems, .rewind, .stars, .comments, .notifications, .fileRequests,
+            .itemIndex, .storageReport, .galleryLinks,
         ]
         if Thumbnails.toolsInstalled { features.append(.thumbnails) }
         return features.map(\.rawValue)

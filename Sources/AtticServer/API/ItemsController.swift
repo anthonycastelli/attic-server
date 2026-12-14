@@ -18,6 +18,8 @@ struct ItemsController: RouteCollection {
         items.get(":itemID", "versions", ":version", "content", use: self.versionContent)
         items.post(":itemID", "versions", ":version", "restore", use: self.restoreVersion)
         routes.get("search", use: self.search)
+        routes.get("index", use: self.index)
+        routes.get("me", "storage", use: self.spaceReport)
 
         let trash = routes.grouped("trash")
         trash.get(use: self.trash)
@@ -167,6 +169,21 @@ struct ItemsController: RouteCollection {
         let snippets = Dictionary(hits.compactMap { hit in hit.item.id.map { ($0, hit.snippet) } }) { first, _ in first }
         for index in dtos.indices { dtos[index].snippet = snippets[dtos[index].id] ?? nil }
         return dtos
+    }
+
+    /// Every item, by ID, for Spotlight. `cursor` is the last ID of the page before.
+    @Sendable
+    func index(req: Request) async throws -> ChildrenPage {
+        let context = try req.requireAuth()
+        let limit = min(max(req.query[Int.self, at: "limit"] ?? 500, 1), 1000)
+        let cursor = req.query[String.self, at: "cursor"].flatMap(UUID.init(uuidString:))
+        return try await req.store.index(for: context.userID, after: cursor, limit: limit)
+    }
+
+    @Sendable
+    func spaceReport(req: Request) async throws -> SpaceReport {
+        let context = try req.requireAuth()
+        return try await req.store.spaceReport(for: context.userID)
     }
 
     // MARK: - Recovery

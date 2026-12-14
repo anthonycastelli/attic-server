@@ -40,6 +40,7 @@ extension AdminCreateUserRequest: @retroactive Content {}
 extension AdminCreatedUser: @retroactive Content {}
 extension AdminUpdateUserRequest: @retroactive Content {}
 extension StorageReport: @retroactive Content {}
+extension SpaceReport: @retroactive Content {}
 extension HealthReport: @retroactive Content {}
 extension APIErrorBody: @retroactive Content {}
 extension CommentDTO: @retroactive Content {}

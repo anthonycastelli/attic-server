@@ -13,6 +13,7 @@ func routes(_ app: Application) throws {
     try api.register(collection: AdminController())
 
     try app.register(collection: WebController())
+    try app.register(collection: StoragePageController())
     try app.register(collection: SignInWebController())
     try app.register(collection: PasskeyWebController())
     try app.register(collection: SharePageController())

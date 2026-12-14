@@ -9,6 +9,19 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Added
+
+- Folder links that are mostly photos and videos open as a gallery of square tiles, and
+  every folder link that allows downloads has **Download All**, which sends the folder as
+  one zip. It counts as one download toward a link's limit. Shared folders show drawn
+  thumbnails instead of loading whole photos.
+- **Storage**, from the storage meter in the sidebar, shows what takes up your space by
+  kind of file, with the trash and earlier versions, then duplicates (the same file in more
+  than one place), videos nobody changed in over a year, and your largest files, each with
+  **Move to Trash**. The apps show the same from Account.
+- The apps can list every file for Spotlight, so a search on the Mac or iPhone finds files
+  in folders never opened there.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

@@ -17,6 +17,9 @@ struct SharePageController: RouteCollection {
         files.get("download", ":itemID", use: self.download)
         files.get("view", ":itemID", use: self.view)
         files.get("peaks", ":itemID", use: self.peaks)
+        files.get("thumb", ":itemID", use: self.thumb)
+        files.get("zip", use: self.zip)
+        files.get("zip", ":itemID", use: self.zip)
         files.post("uploads", use: self.startRequestUpload)
         files.put("uploads", ":uploadID", ":index", use: self.putRequestChunk)
         files.post("uploads", ":uploadID", "commit", use: self.commitRequestUpload)
@@ -158,6 +161,9 @@ struct SharePageController: RouteCollection {
         var href: String
         var icon: String
         var thumb: String?
+        /// A bigger picture, for the gallery.
+        var cover: String?
+        var isVideo: Bool
         var meta: String
         var modified: String
         var size: String
@@ -184,6 +190,10 @@ struct SharePageController: RouteCollection {
         var modified: String
         var access: String
         var og: LinkPreview.OpenGraph?
+        /// Everything in the folder as one zip.
+        var zipHref: String?
+        /// Mostly photos and videos: shown as tiles rather than a list.
+        var isGallery = false
     }
 
     /// An item inside the link: the link's own item or something below it.
@@ -256,13 +266,21 @@ struct SharePageController: RouteCollection {
             context.og = try await self.tags(link, item: item, itemID: itemID == rootID ? nil : itemID, childCount: sorted.count,
                                              base: base, settings: resolved.settings, req: req)
             context.summary = "\(sorted.count) items · \(Web.size(sorted.reduce(0) { $0 + ($1.kind == .file ? $1.size : 0) }))"
-            context.items = try sorted.map { child in
+            let visible = sorted.filter { !$0.name.hasPrefix(".") }
+            let media = visible.filter { $0.kind == .file && [.image, .video].contains(FileType.of($0.name)) }.count
+            context.isGallery = media >= 3 && Double(media) >= Double(visible.count) * 0.6
+            if canDownload, !visible.isEmpty {
+                context.zipHref = itemID == rootID ? "/files/\(token)/zip" : "/files/\(token)/zip/\(itemID.uuidString)"
+            }
+            context.items = try visible.map { child in
                 let childID = try child.requireID()
                 return Row(
                     name: child.name,
                     href: "/files/\(token)/i/\(childID.uuidString)",
                     icon: Web.icon(child.kind, name: child.name),
-                    thumb: child.kind == .file && Web.hasThumbnail(child.name) ? "/files/\(token)/view/\(childID.uuidString)" : nil,
+                    thumb: Self.thumb(child, token: token, size: .small),
+                    cover: Self.thumb(child, token: token, size: .large),
+                    isVideo: FileType.of(child.name) == .video,
                     meta: Web.meta(child.kind, name: child.name, size: child.size),
                     modified: Web.date(child.modifiedAt, timeZone: zone),
                     size: child.kind == .folder ? "—" : Web.size(child.size),
@@ -388,6 +406,62 @@ struct SharePageController: RouteCollection {
             try await resolved.link.update(on: req.db)
         }
         return try await Web.stream(req.store.path(of: item), name: item.name, inline: inline, req: req)
+    }
+
+    /// A file's picture inside a link: drawn when the server can, else the image itself.
+    static func thumb(_ item: ItemRecord, token: String, size: ThumbnailSize) -> String? {
+        guard item.kind == .file, let id = item.id?.uuidString else { return nil }
+        if Thumbnails.canDraw(item.name), Thumbnails.toolsInstalled {
+            return "/files/\(token)/thumb/\(id)?size=\(size.rawValue)&v=\(item.contentVersion)"
+        }
+        return Web.hasThumbnail(item.name) ? "/files/\(token)/view/\(id)" : nil
+    }
+
+    @Sendable
+    func thumb(req: Request) async throws -> Response {
+        let resolved: Resolved
+        switch try await self.resolve(req) {
+        case let .failure(response): return response
+        case let .success(value): resolved = value
+        }
+        guard Self.isUnlocked(resolved.link, req: req), let item = try await self.target(resolved, req: req) else {
+            throw Abort(.notFound)
+        }
+        return try await Thumbnails.response(for: item, req: req)
+    }
+
+    /// A folder in the link, everything in it, as one zip. It counts as one download.
+    @Sendable
+    func zip(req: Request) async throws -> Response {
+        let resolved: Resolved
+        switch try await self.resolve(req) {
+        case let .failure(response): return response
+        case let .success(value): resolved = value
+        }
+        guard Self.isUnlocked(resolved.link, req: req) else { return req.redirect(to: "/files/\(resolved.link.token)") }
+        guard resolved.link.allowDownload else { throw Abort(.forbidden) }
+        if resolved.link.downloadsUsedUp {
+            return try await Self.message(req, status: .gone, heading: "No downloads left",
+                                          message: "This link has been downloaded as many times as its owner allowed.")
+        }
+        guard let folder = try await self.target(resolved, req: req), folder.kind == .folder else { throw Abort(.notFound) }
+        let name = folder.name
+        let zip = try await ZipStream(entries: req.store.zipEntries(of: folder, named: name))
+        resolved.link.downloadCount += 1
+        try await resolved.link.update(on: req.db)
+
+        let fileio = req.fileio
+        let logger = req.logger
+        let response = Response(status: .ok, body: .init(managedAsyncStream: { writer in
+            try await zip.write(to: writer, fileio: fileio, logger: logger)
+        }, count: Int(zip.length)))
+        let encoded = (name + ".zip").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "attic.zip"
+        let ascii = name.replacingOccurrences(of: "\"", with: "").unicodeScalars.filter(\.isASCII).map(String.init).joined()
+        response.headers.contentType = HTTPMediaType(type: "application", subType: "zip")
+        response.headers.replaceOrAdd(name: .contentDisposition,
+                                      value: "attachment; filename=\"\(ascii).zip\"; filename*=UTF-8''\(encoded)")
+        response.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
+        return response
     }
 
     @Sendable
