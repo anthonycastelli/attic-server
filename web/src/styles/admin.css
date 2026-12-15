@@ -144,3 +144,25 @@ table.list.people tr:hover .chevron { color: var(--ink-2); }
   .invite-card { flex-direction: column; }
   .form-actions.plain { flex-direction: column; gap: 10px; align-items: stretch; }
 }
+
+/* Add Person, an invite and the other Server sheets open over their page. */
+.app-dialog.person-dialog { width: min(1000px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.person-dialog .form-section { grid-template-columns: 170px minmax(0, 1fr); }
+.app-dialog.invite-dialog { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.person-dialog .form-layout { margin-top: 4px; }
+.person-dialog .sheet { border: 0; padding: 0; background: none; }
+.person-dialog .form-section:first-child { padding-top: 8px; }
+.person-dialog .summary-card { top: 0; }
+.app-dialog .form-section > header h2 { font-size: 15px; margin: 0 0 4px; }
+.invite-dialog .invite-hero { margin: 4px auto 18px; }
+.invite-dialog .invite-hero h2 { font-size: 22px; margin: 0 0 6px; }
+.invite-dialog .invite-card { box-shadow: none; padding: 20px; }
+.invite-dialog .invite-help h3 { margin: 18px 0 10px; font-size: 15px; }
+.invite-dialog .form-actions.plain { margin-top: 12px; }
+.app-dialog .consequences { margin: 4px 0 8px; }
+.app-dialog .generate { margin-top: 2px; }
+@media (max-width: 860px) {
+  .person-dialog .form-layout { grid-template-columns: 1fr; }
+  .person-dialog .summary-card { display: none; }
+  .invite-dialog .invite-card { flex-direction: column; }
+}
