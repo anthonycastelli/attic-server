@@ -117,12 +117,7 @@ import VaporTesting
 
     /// Signs in with the password over https, before two-factor is on.
     func passwordSession(_ app: Application) async throws -> String {
-        var cookie = ""
-        try await app.testing().test(.POST, "login", headers: self.https, beforeRequest: { req in
-            try req.content.encode(["username": "anthony", "password": "correct horse battery", "next": "/browse"], as: .urlEncodedForm)
-        }, afterResponse: { res in
-            cookie = res.headers.setCookie?[AuthenticateMiddleware.secureSessionCookie]?.string ?? ""
-        })
+        let cookie = try await WebSession.signIn(app, headers: self.https).session?.string ?? ""
         #expect(!cookie.isEmpty)
         return cookie
     }
@@ -152,11 +147,8 @@ import VaporTesting
             let user = try #require(try await UserRecord.query(on: app.db).first())
             user.totpSecret = try app.identity.seal("JBSWY3DPEHPK3PXP")
             try await user.update(on: app.db)
-            try await app.testing().test(.POST, "login", headers: self.https, beforeRequest: { req in
-                try req.content.encode(["username": "anthony", "password": "correct horse battery"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.headers.first(name: .location) == "/login/code")
-            })
+            let password = try await WebSession.signIn(app, headers: self.https)
+            #expect(password.answer == "needsCode")
 
             // The passkey goes straight through.
             let (_, options, _) = try await self.post(app, "login/passkey/options", [:])
@@ -212,7 +204,8 @@ import VaporTesting
             let codeChallenge = SignInConfig.codeChallenge(for: verifier)
             try await app.testing().test(.GET, "login/passkey?intent=app&code_challenge=\(codeChallenge)", headers: self.https) { res in
                 #expect(res.status == .ok)
-                #expect(res.body.string.contains("data-code-challenge=\"\(codeChallenge)\""))
+                // The web app draws the page; it reads the challenge from the address.
+                #expect(res.body.string.contains("<div id=\"root\">"))
             }
             let (_, options, _) = try await self.post(app, "login/passkey/options", [:])
             let (ticket, challenge) = try self.challenge(options)

@@ -5,17 +5,12 @@ import Testing
 import VaporTesting
 
 struct WebTests {
-    /// Signs in through the form and returns the session cookie.
+    /// Signs in as the React app does and returns the session cookie.
     func signIn(_ app: Application, password: String = "correct horse battery") async throws -> String {
-        var cookie = ""
-        try await app.testing().test(.POST, "login", beforeRequest: { req in
-            try req.content.encode(["username": "anthony", "password": password, "next": "/browse", "remember": "on"], as: .urlEncodedForm)
-        }, afterResponse: { res in
-            #expect(res.status == .seeOther)
-            #expect(res.headers.first(name: .location) == "/browse")
-            cookie = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string ?? ""
-        })
-        return cookie
+        let result = try await WebSession.signIn(app, password: password)
+        #expect(result.status == .ok)
+        #expect(result.next == "/browse")
+        return result.session?.string ?? ""
     }
 
     func cookieHeaders(_ cookie: String, web: Bool = false) -> HTTPHeaders {
@@ -46,15 +41,53 @@ struct WebTests {
         }
     }
 
-    @Test func aWrongPasswordShowsTheFormAgain() async throws {
+    @Test func aWrongPasswordSaysWhy() async throws {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
-            try await app.testing().test(.POST, "login", beforeRequest: { req in
-                try req.content.encode(["username": "anthony", "password": "nope nope nope"], as: .urlEncodedForm)
-            }, afterResponse: { res in
+            let result = try await WebSession.signIn(app, password: "nope nope nope")
+            #expect(result.status == .unauthorized)
+            #expect(result.answer.contains("wrong"))
+            #expect(result.session == nil)
+        }
+    }
+
+    @Test func theSessionSaysWhoIsSignedIn() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            try await app.testing().test(.GET, "api/v1/web/session") { res in
+                #expect(res.status == .ok)
+                #expect(res.body.string.contains("\"user\":null") || !res.body.string.contains("\"user\""))
+                #expect(res.headers.first(name: .cacheControl) == "no-store")
+            }
+            let cookie = try await self.signIn(app)
+            try await app.testing().test(.GET, "api/v1/web/session", headers: self.cookieHeaders(cookie)) { res in
+                #expect(res.body.string.contains("\"username\":\"anthony\""))
+                #expect(res.body.string.contains("\"version\":\"\(app.attic.version)\""))
+            }
+            // Signing out ends the session and clears the cookie.
+            try await app.testing().test(.POST, "api/v1/web/logout", headers: self.cookieHeaders(cookie, web: true)) { res in
+                #expect(res.status == .noContent)
+                #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string == "")
+            }
+            try await app.testing().test(.GET, "api/v1/me", headers: self.cookieHeaders(cookie)) { res in
                 #expect(res.status == .unauthorized)
-                #expect(res.body.string.contains("wrong"))
-            })
+            }
+        }
+    }
+
+    @Test func pageAddressesServeTheWebApp() async throws {
+        try await withTestApp { app in
+            for path in ["", "login", "login/code", "login/passkey", "somewhere/new"] {
+                try await app.testing().test(.GET, path) { res in
+                    #expect(res.status == .ok, "\(path)")
+                    #expect(res.headers.contentType == .html, "\(path)")
+                    #expect(res.body.string.contains("<div id=\"root\">"), "\(path)")
+                }
+            }
+            // The API and missing files are real 404s.
+            for path in ["api/v1/nothing", "assets/missing.js", "nothing.png"] {
+                try await app.testing().test(.GET, path) { res in #expect(res.status == .notFound, "\(path)") }
+            }
         }
     }
 

@@ -60,6 +60,9 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     app.middleware.use(ShortLinkMiddleware())
     app.middleware.use(MoveModeMiddleware())
     app.middleware.use(RevalidateStaticFilesMiddleware())
+    app.middleware.use(ImmutableAssetsMiddleware())
+    // The React app's build, then the logos and icons the server also draws share pictures with.
+    app.middleware.use(FileMiddleware(publicDirectory: SPA.directory(app)))
     app.middleware.use(FileMiddleware(publicDirectory: ResourcePaths.directory(app) + "Public/"))
     app.middleware.use(AuthenticateMiddleware())
 

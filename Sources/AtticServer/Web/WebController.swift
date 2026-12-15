@@ -5,12 +5,6 @@ import Vapor
 /// The signed-in web pages: sign-in, the file browser, links and trash.
 struct WebController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
-        routes.get(use: self.home)
-        routes.get("login", use: self.loginPage)
-        routes.post("login", use: self.login)
-        routes.get("login", "code", use: self.codePage)
-        routes.post("login", "code", use: self.submitCode)
-        routes.post("logout", use: self.logout)
         routes.get("browse", use: self.browseRoot)
         routes.get("browse", ":itemID", use: self.browse)
         routes.get("item", ":itemID", use: self.browse)
@@ -28,45 +22,7 @@ struct WebController: RouteCollection {
         routes.get("activity", use: self.activity)
     }
 
-    @Sendable
-    func home(req: Request) async throws -> Response {
-        if !(try await req.settings.current().setupComplete), try await UserRecord.query(on: req.db).count() == 0 {
-            return req.redirect(to: "/setup")
-        }
-        return req.redirect(to: req.authContext == nil ? "/login" : "/browse")
-    }
-
-    // MARK: Sign-in
-
-    struct LoginContext: Encodable {
-        var title = "Sign In – Attic"
-        var serverName: String
-        var next: String
-        var username: String
-        var error: String?
-        /// Google and Apple buttons, when the owner set them up.
-        var appleOnWeb = false
-        var google = false
-        /// `next`, ready to go in a query string.
-        var nextQuery = "%2Fbrowse"
-        /// Remember me starts ticked.
-        var remember = true
-        /// A share link that needs a sign-in sends people here, so apps drawing a preview of
-        /// it see this page: it gets the generic private-link card.
-        var og: LinkPreview.OpenGraph?
-
-        init(serverName: String, next: String, username: String, error: String? = nil, settings: ServerSettings? = nil) {
-            self.serverName = serverName
-            self.next = next
-            self.username = username
-            self.error = error
-            self.nextQuery = next.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "%2Fbrowse"
-            if let availability = settings?.signInAvailability {
-                self.appleOnWeb = availability.appleOnWeb
-                self.google = availability.google
-            }
-        }
-    }
+    // MARK: Session cookies (the sign-in screens themselves are in the React app)
 
     /// The web session is the device's refresh token, kept in an HttpOnly cookie.
     static func setSession(_ tokens: TokenResponse, remember: Bool, on response: Response, req: Request) {
@@ -99,15 +55,8 @@ struct WebController: RouteCollection {
         )
     }
 
-    struct LoginForm: Content {
-        var username: String
-        var password: String
-        var next: String?
-        /// The Remember me checkbox: "on" when ticked, missing when not.
-        var remember: String?
-    }
-
-    /// Holds a sign-in waiting for its code, between the sign-in page and the code page.
+    /// Holds a sign-in waiting for its two-factor code, between the password (or Google or
+    /// Apple) and the code screen.
     static let pendingCookie = "attic_code"
     static let securePendingCookie = "__Secure-attic_code"
 
@@ -116,19 +65,22 @@ struct WebController: RouteCollection {
         Web.isHTTPS(req) ? self.securePendingCookie : self.pendingCookie
     }
 
-    /// Sends the browser to the code page, a page of its own so password managers fill
+    static func setPendingCookie(_ pending: String, on response: Response, req: Request) {
+        response.cookies[Self.pendingCookie(for: req)] = HTTPCookies.Value(
+            string: pending, maxAge: Int(SignInTickets.codeLifetime), path: "/",
+            isSecure: Web.isHTTPS(req), isHTTPOnly: true, sameSite: .lax,
+        )
+    }
+
+    /// Sends the browser to the code screen, a page of its own so password managers fill
     /// the one-time code there.
     static func askForCode(_ pending: String, req: Request) -> Response {
         let response = req.redirect(to: "/login/code")
-        response.cookies[Self.pendingCookie(for: req)] = HTTPCookies.Value(
-            string: pending, maxAge: Int(SignInTickets.codeLifetime), path: "/login",
-            isSecure: Web.isHTTPS(req), isHTTPOnly: true, sameSite: .lax,
-        )
+        self.setPendingCookie(pending, on: response, req: req)
         return response
     }
 
-    /// Sign-in pages aren't kept: Back after signing in asks the server again, which sends
-    /// someone already signed in on to where they were going.
+    /// Answers that mustn't be kept: Back after signing in asks the server again.
     static func uncached(_ response: Response) -> Response {
         response.headers.replaceOrAdd(name: .cacheControl, value: "no-store")
         return response
@@ -140,18 +92,6 @@ struct WebController: RouteCollection {
         return next
     }
 
-    @Sendable
-    func loginPage(req: Request) async throws -> Response {
-        let next = Self.safeNext(req.query[String.self, at: "next"])
-        if req.authContext != nil { return Self.uncached(req.redirect(to: next)) }
-        let settings = try await req.settings.current()
-        var context = LoginContext(serverName: settings.name, next: next, username: "", settings: settings)
-        if let token = Self.shareToken(inPath: next) {
-            context.og = LinkPreview.privateTags(token: token, base: LinkPreview.baseURL(settings, req: req), needsSignIn: true)
-        }
-        return try await Self.uncached(req.view.render("login", context).encodeResponse(for: req))
-    }
-
     /// The link's token when `next` is a share page: `/files/<token>` or a page under it.
     static func shareToken(inPath path: String) -> String? {
         let parts = path.split(separator: "?").first?.split(separator: "/") ?? []
@@ -161,106 +101,8 @@ struct WebController: RouteCollection {
         return String(parts[1])
     }
 
-    @Sendable
-    func login(req: Request) async throws -> Response {
-        let form = try req.content.decode(LoginForm.self)
-        let settings = try await req.settings.current()
-        let remember = form.remember != nil
-        var context = LoginContext(serverName: settings.name, next: Self.safeNext(form.next), username: form.username,
-                                   settings: settings)
-        context.remember = remember
-        do {
-            let tokens = try await req.accounts.login(
-                LoginRequest(username: form.username, password: form.password, deviceName: Self.deviceName(req),
-                             platform: .web, totpCode: nil),
-                ip: req.clientIP,
-            )
-            let response = req.redirect(to: context.next)
-            Self.setSession(tokens, remember: remember, on: response, req: req)
-            return response
-        } catch let error as AtticError where error.code == .twoFactorRequired {
-            // Two-factor is asked for only once the password is right.
-            guard let user = try await UserRecord.query(on: req.db)
-                .filter(\.$username == Accounts.normalizedUsername(form.username)).first()
-            else { throw error }
-            let pending = try await req.application.signInTickets.holdForTwoFactor(
-                .password(userID: user.requireID()), next: context.next, remember: remember)
-            return Self.askForCode(pending, req: req)
-        } catch let error as AtticError {
-            context.error = error.reason
-            return try await Self.uncached(req.view.render("login", context).encodeResponse(status: .unauthorized, for: req))
-        }
-    }
-
     static func deviceName(_ req: Request) -> String {
         req.headers.first(name: .userAgent).map(Self.browserName) ?? "Web browser"
-    }
-
-    // MARK: Two-factor code
-
-    struct CodeContext: Encodable {
-        var title = "Two-Factor Code – Attic"
-        var serverName: String
-        var error: String?
-    }
-
-    struct CodeForm: Content {
-        var code: String
-    }
-
-    /// A code form that arrives again after it already signed in gets the same session.
-    static func alreadyFinished(_ pending: String?, req: Request) async -> Response? {
-        guard let pending, let done = await req.application.signInTickets.finishedTwoFactor(pending) else { return nil }
-        let response = req.redirect(to: done.next)
-        Self.setSession(token: done.refreshToken, remember: done.remember, on: response, req: req)
-        return response
-    }
-
-    @Sendable
-    func codePage(req: Request) async throws -> Response {
-        if let response = await Self.alreadyFinished(req.cookies[Self.pendingCookie(for: req)]?.string, req: req) { return response }
-        guard let pending = req.cookies[Self.pendingCookie(for: req)]?.string,
-              await req.application.signInTickets.isPending(pending)
-        else { return Self.uncached(req.redirect(to: req.authContext == nil ? "/login" : "/browse")) }
-        let settings = try await req.settings.current()
-        return try await Self.uncached(req.view.render("login-code", CodeContext(serverName: settings.name))
-            .encodeResponse(for: req))
-    }
-
-    @Sendable
-    func submitCode(req: Request) async throws -> Response {
-        let form = try req.content.decode(CodeForm.self)
-        let settings = try await req.settings.current()
-        if let response = await Self.alreadyFinished(req.cookies[Self.pendingCookie(for: req)]?.string, req: req) { return response }
-        guard let pending = req.cookies[Self.pendingCookie(for: req)]?.string,
-              let entry = await req.application.signInTickets.pendingTwoFactor(pending)
-        else {
-            return try await Self.uncached(req.view.render("login", LoginContext(
-                serverName: settings.name, next: "/browse", username: "",
-                error: "That sign-in has expired. Sign in again.", settings: settings,
-            )).encodeResponse(status: .unauthorized, for: req))
-        }
-        let code = form.code.filter { !$0.isWhitespace }
-        do {
-            let tokens: TokenResponse
-            switch entry.who {
-            case let .password(userID):
-                tokens = try await req.accounts.finishPasswordSignIn(
-                    userID: userID, code: code, deviceName: Self.deviceName(req), platform: .web, ip: req.clientIP)
-            case let .identity(identityID):
-                guard let record = try await IdentityRecord.query(on: req.db).filter(\.$id == identityID).with(\.$user).first()
-                else { throw AtticError.unauthenticated }
-                tokens = try await req.accounts.signIn(identity: record, totpCode: code, deviceName: Self.deviceName(req),
-                                                       platform: .web, ip: req.clientIP)
-            }
-            await req.application.signInTickets.finishPending(pending, refreshToken: tokens.refreshToken)
-            let response = req.redirect(to: entry.next)
-            Self.setSession(tokens, remember: entry.remember, on: response, req: req)
-            return response
-        } catch let error as AtticError {
-            return try await Self.uncached(req.view.render("login-code", CodeContext(serverName: settings.name, error: error.reason))
-                .encodeResponse(status: .unauthorized, for: req))
-        }
     }
 
     static func browserName(_ agent: String) -> String {
@@ -269,24 +111,6 @@ struct WebController: RouteCollection {
         let system = agent.contains("iPhone") ? "iPhone" : agent.contains("iPad") ? "iPad" : agent.contains("Mac OS") ? "Mac"
             : agent.contains("Windows") ? "Windows" : agent.contains("Android") ? "Android" : agent.contains("Linux") ? "Linux" : nil
         return system.map { "\(browser) on \($0)" } ?? browser
-    }
-
-    @Sendable
-    func logout(req: Request) async throws -> Response {
-        // A form post from another site mustn't sign people out.
-        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
-        if let context = req.authContext, context.platform == .web,
-           let device = try await DeviceRecord.find(context.deviceID, on: req.db)
-        {
-            device.revokedAt = Date()
-            try await device.update(on: req.db)
-        }
-        let response = req.redirect(to: "/login")
-        for name in [AuthenticateMiddleware.sessionCookie(for: req), AuthenticateMiddleware.legacySessionCookie] {
-            response.cookies[name] = HTTPCookies.Value(string: "", expires: Date(timeIntervalSince1970: 0), maxAge: 0, path: "/",
-                                                       isSecure: Web.isHTTPS(req))
-        }
-        return response
     }
 
     // MARK: Browsing

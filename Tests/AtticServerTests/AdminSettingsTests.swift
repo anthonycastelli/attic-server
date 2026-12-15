@@ -116,12 +116,7 @@ struct AdminSettingsTests {
             _ = try await TestClient.owner(app)
             _ = try await TestClient.member(app, username: "riley")
             try await app.settings.update { $0.remoteAdminAllowed = true }
-            var cookie = ""
-            try await app.testing().test(.POST, "login", beforeRequest: { req in
-                try req.content.encode(["username": "riley", "password": "another good password", "next": "/browse"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                cookie = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string ?? ""
-            })
+            let cookie = try await WebSession.cookie(app, username: "riley", password: "another good password")
             #expect(!cookie.isEmpty)
             try await app.testing().test(.GET, "server/settings", headers: self.web.cookieHeaders(cookie)) { res in
                 #expect(res.status == .forbidden)

@@ -155,6 +155,7 @@ import VaporTesting
             }
             // The sign-in page on its own has no tags.
             try await app.testing().test(.GET, "login") { res in
+                #expect(res.status == .ok)
                 #expect(self.meta(res.body.string, "og:title") == nil)
             }
         }

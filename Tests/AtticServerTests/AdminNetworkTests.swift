@@ -8,13 +8,7 @@ import VaporTesting
 /// removed afterwards, and nothing secret comes back on the page.
 struct AdminNetworkTests {
     func signIn(_ app: Application, username: String, password: String) async throws -> String {
-        var cookie = ""
-        try await app.testing().test(.POST, "login", beforeRequest: { req in
-            try req.content.encode(["username": username, "password": password, "next": "/browse", "remember": "on"], as: .urlEncodedForm)
-        }, afterResponse: { res in
-            cookie = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string ?? ""
-        })
-        return cookie
+        try await WebSession.signIn(app, username: username, password: password).session?.string ?? ""
     }
 
     /// Posts the form and returns the status, the redirect and the page.

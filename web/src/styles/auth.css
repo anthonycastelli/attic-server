@@ -1,0 +1,47 @@
+/* Centred card pages: sign in, link passwords, messages, OAuth consent and joining from
+   an invite. */
+.center { min-height: 100vh; display: grid; place-items: center; padding: 32px 20px; background: var(--rail); }
+.card { width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 36px; box-shadow: var(--shadow); }
+.card h1 { font-size: 24px; }
+.card .lede { margin-bottom: 18px; }
+.card-actions { margin: 18px 0 0; }
+.card .button.primary, .card button.primary { width: 100%; height: 44px; font-size: 15px; }
+.card-foot { margin-top: 18px; text-align: center; color: var(--ink-4); font-size: 12.5px; }
+
+/* Google and Apple buttons */
+.divider { display: flex; align-items: center; gap: 12px; color: var(--ink-4); font-size: 12.5px; margin: 20px 0; }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.providers { display: grid; gap: 10px; }
+.providers.inline { display: flex; flex-wrap: wrap; }
+.button.provider { gap: 10px; height: 44px; font-weight: 560; }
+.button.provider .logo { width: 18px; height: 18px; flex: none; }
+.button.provider.apple { background: #000; color: #fff; border-color: #000; }
+.button.provider.apple:hover { background: #1f1f1f; }
+:root[data-theme=dark] .button.provider.apple { background: #fff; color: #000; border-color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .button.provider.apple { background: #fff; color: #000; border-color: #fff; } }
+.button.provider.google { background: #fff; color: #1f1f1f; border-color: #dadce0; }
+.button.provider.google:hover { background: #f6f6f6; }
+
+/* Passkeys */
+.passkey-choice { margin-top: 10px; }
+.passkey-choice .error { margin: 0 0 10px; }
+.card .passkey-choice button { width: 100%; height: 44px; font-size: 15px; }
+
+/* OAuth consent */
+.consent .scopes { border: 0; padding: 0; margin: 16px 0; display: grid; gap: 10px; }
+.consent .scope { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+.consent .scope small { display: block; color: var(--ink-3); font-size: 13px; margin-top: 2px; }
+.consent .hint { color: var(--ink-3); font-size: 13px; }
+.consent .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+.consent .actions button { width: auto; }
+
+/* Join (invite opened in a browser) */
+.join-card { max-width: 460px; }
+.join-user { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--soft); border-radius: 14px; margin-bottom: 18px; }
+.join-user .avatar-lg { width: 40px; height: 40px; font-size: 14px; }
+.join-card .strength em { min-width: 0; }
+.join-card .card-foot { line-height: 1.6; }
+
+@media (max-width: 860px) {
+  .card { padding: 26px; }
+}

@@ -12,7 +12,6 @@ import WebAuthn
 /// waiting for its code.
 struct PasskeyWebController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
-        routes.get("login", "passkey", use: self.appPage)
         routes.post("login", "passkey", "options", use: self.signInOptions)
         routes.post("login", "passkey", use: self.signIn)
 
@@ -90,30 +89,6 @@ struct PasskeyWebController: RouteCollection {
         case let .password(userID): userID
         case let .identity(identityID): try await IdentityRecord.find(identityID, on: db)?.$user.id
         }
-    }
-
-    struct AppPageContext: Encodable {
-        var title = "Sign In With a Passkey – Attic"
-        var serverName: String
-        var codeChallenge: String
-        var available: Bool
-        var cancelURL: String
-    }
-
-    /// What the apps open in their browser sheet: one button that signs in with a passkey
-    /// and sends the browser back to the app.
-    @Sendable
-    func appPage(req: Request) async throws -> Response {
-        guard req.query[String.self, at: "intent"] == "app",
-              let challenge = req.query[String.self, at: "code_challenge"], challenge.count >= 43
-        else { return req.redirect(to: "/login") }
-        let settings = try await req.settings.current()
-        return try await WebController.uncached(req.view.render("login-passkey", AppPageContext(
-            serverName: settings.name,
-            codeChallenge: challenge,
-            available: PasskeyRelyingParty(req) != nil,
-            cancelURL: SignInWebController.appCallback(["cancelled": "1"]),
-        )).encodeResponse(for: req))
     }
 
     // MARK: Account

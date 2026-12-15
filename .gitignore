@@ -7,3 +7,4 @@ DerivedData/
 *.env
 # Local development stack (Tools/dev-up.sh)
 .dev-stack/
+Resources/Web/

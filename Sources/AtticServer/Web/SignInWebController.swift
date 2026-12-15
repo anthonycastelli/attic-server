@@ -254,11 +254,11 @@ struct SignInWebController: RouteCollection {
         }
     }
 
+    /// Back to the sign-in screen with the reason, which the app shows.
     func loginPage(_ req: Request, next: String, error: String?) async throws -> Response {
-        let settings = try await req.settings.current()
-        return try await req.view.render("login", WebController.LoginContext(
-            serverName: settings.name, next: next, username: "", error: error, settings: settings,
-        )).encodeResponse(status: error == nil ? .ok : .unauthorized, for: req)
+        var query = "next=" + (next.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "%2Fbrowse")
+        if let error { query += "&error=" + (error.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") }
+        return WebController.uncached(req.redirect(to: "/login?" + query))
     }
 
     // MARK: Account

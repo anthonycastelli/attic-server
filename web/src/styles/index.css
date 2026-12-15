@@ -1,0 +1,19 @@
+/* Attic on the web. Every page links this one file; the styles live in css/, one file per
+   area. Plain CSS, no build step: edit a file and reload.
+
+   The order matters. Later files may restyle what earlier ones set up (an admin form's
+   buttons, a dialog's fields), so shared pieces come first and single pages last. */
+@import url("./tokens.css");    /* colours, type, radii, light and dark */
+@import url("./base.css");      /* the page itself: type, links, selection */
+@import url("./buttons.css");
+@import url("./forms.css");     /* fields, options, password strength, switches */
+@import url("./shell.css");     /* sidebar, top bar, account menu */
+@import url("./page.css");      /* headings, crumbs, chips, panels, badges, meters */
+@import url("./files.css");     /* folder list and grid, uploads */
+@import url("./viewer.css");    /* a file's page and share pages */
+@import url("./markdown.css");
+@import url("./player.css");    /* audio and video, the waveform */
+@import url("./dialogs.css");   /* sheets, the Share dialog, toasts */
+@import url("./auth.css");      /* sign in, consent, joining from an invite */
+@import url("./setup.css");     /* the setup wizard */
+@import url("./admin.css");     /* the admin console */

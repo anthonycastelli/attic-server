@@ -9,16 +9,7 @@ import VaporTesting
     let web = WebTests()
 
     func signIn(_ app: Application, headers: HTTPHeaders = [:], remember: Bool = true) async throws -> HTTPCookies.Value? {
-        var cookie: HTTPCookies.Value?
-        var form = ["username": "anthony", "password": "correct horse battery", "next": "/browse"]
-        if remember { form["remember"] = "on" }
-        try await app.testing().test(.POST, "login", headers: headers, beforeRequest: { req in
-            try req.content.encode(form, as: .urlEncodedForm)
-        }, afterResponse: { res in
-            let secure = headers.first(name: "X-Forwarded-Proto") == "https"
-            cookie = res.headers.setCookie?[secure ? AuthenticateMiddleware.secureSessionCookie : AuthenticateMiddleware.sessionCookie]
-        })
-        return cookie
+        try await WebSession.signIn(app, remember: remember, headers: headers).session
     }
 
     /// Cookies are shared by every port of a host, and a browser won't let a plain-HTTP page
@@ -37,10 +28,10 @@ import VaporTesting
             // Each works on its own scheme, and the HTTPS one isn't read over HTTP.
             var onHTTPS = https
             onHTTPS.add(name: .cookie, value: "\(AuthenticateMiddleware.secureSessionCookie)=\(secure.string)")
-            try await app.testing().test(.GET, "browse", headers: onHTTPS) { res in #expect(res.status == .ok) }
+            try await app.testing().test(.GET, "api/v1/me", headers: onHTTPS) { res in #expect(res.status == .ok) }
             var both = HTTPHeaders()
             both.add(name: .cookie, value: "\(AuthenticateMiddleware.legacySessionCookie)=stale; \(AuthenticateMiddleware.sessionCookie)=\(plain.string)")
-            try await app.testing().test(.GET, "browse", headers: both) { res in #expect(res.status == .ok) }
+            try await app.testing().test(.GET, "api/v1/me", headers: both) { res in #expect(res.status == .ok) }
         }
     }
 
@@ -67,7 +58,7 @@ import VaporTesting
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             let cookie = try await self.web.signIn(app)
-            for path in ["browse", "account", "links", "trash"] {
+            for path in ["", "login", "starred", "server/people"] {
                 try await app.testing().test(.GET, path, headers: self.web.cookieHeaders(cookie)) { res in
                     #expect(res.status == .ok, "\(path)")
                     let renewed = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]
@@ -76,7 +67,7 @@ import VaporTesting
                 }
             }
             // Signing out still clears it.
-            try await app.testing().test(.POST, "logout", headers: self.web.cookieHeaders(cookie)) { res in
+            try await app.testing().test(.POST, "api/v1/web/logout", headers: self.web.cookieHeaders(cookie, web: true)) { res in
                 #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string == "")
             }
         }
@@ -89,30 +80,14 @@ import VaporTesting
             #expect(cookie.maxAge == nil)
             #expect(cookie.expires == nil)
             // It still signs pages in, and a visit doesn't turn it into a lasting one.
-            try await app.testing().test(.GET, "browse", headers: self.web.cookieHeaders(cookie.string)) { res in
+            try await app.testing().test(.GET, "starred", headers: self.web.cookieHeaders(cookie.string)) { res in
                 #expect(res.status == .ok)
                 #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie] == nil)
             }
         }
     }
 
-    @Test func signedInTheSignInPageMovesOn() async throws {
-        try await withTestApp { app in
-            _ = try await TestClient.owner(app)
-            let cookie = try await self.web.signIn(app)
-            // Back to the sign-in page after signing in goes where it was headed.
-            try await app.testing().test(.GET, "login?next=/links", headers: self.web.cookieHeaders(cookie)) { res in
-                #expect(res.headers.first(name: .location) == "/links")
-                #expect(res.headers.first(name: .cacheControl) == "no-store")
-            }
-            try await app.testing().test(.GET, "login") { res in
-                #expect(res.status == .ok)
-                #expect(res.headers.first(name: .cacheControl) == "no-store")
-            }
-        }
-    }
-
-    @Test func twoFactorCodeHasItsOwnPage() async throws {
+    @Test func twoFactorCodeHasItsOwnStep() async throws {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             let secret = TOTP.makeSecret()
@@ -120,54 +95,71 @@ import VaporTesting
             owner.totpSecret = try app.identity.seal(secret)
             try await owner.update(on: app.db)
 
-            var pending = ""
-            var sessionValue = ""
-            try await app.testing().test(.POST, "login", beforeRequest: { req in
-                try req.content.encode(["username": "anthony", "password": "correct horse battery", "next": "/links"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.headers.first(name: .location) == "/login/code")
-                #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie] == nil)
-                pending = res.headers.setCookie?[WebController.pendingCookie]?.string ?? ""
-            })
-            #expect(!pending.isEmpty)
+            let password = try await WebSession.signIn(app, next: "/links", remember: false)
+            #expect(password.answer == "needsCode")
+            #expect(password.session == nil)
+            let pending = try #require(password.pending?.string)
             var headers = HTTPHeaders()
             headers.add(name: .cookie, value: "\(WebController.pendingCookie)=\(pending)")
-            try await app.testing().test(.GET, "login/code", headers: headers) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("autocomplete=\"one-time-code\""))
-                #expect(!res.body.string.contains("type=\"password\""))
+            headers.add(name: "X-Attic-Web", value: "1")
+
+            func status() async throws -> [String: Any] {
+                var answer: [String: Any] = [:]
+                try await app.testing().test(.GET, "api/v1/web/login/code", headers: headers) { res in
+                    answer = (try? JSONSerialization.jsonObject(with: Data(buffer: res.body))) as? [String: Any] ?? [:]
+                }
+                return answer
             }
-            try await app.testing().test(.POST, "login/code", headers: headers, beforeRequest: { req in
-                try req.content.encode(["code": "000000"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .unauthorized)
-            })
-            try await app.testing().test(.POST, "login/code", headers: headers, beforeRequest: { req in
-                try req.content.encode(["code": TOTP.code(secret: secret) ?? ""], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.headers.first(name: .location) == "/links")
-                let session = res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]
-                // Remember me was left off.
-                #expect(session?.string.hasPrefix(WebController.sessionOnlyPrefix) == true)
-                #expect(session?.maxAge == nil)
-                sessionValue = session?.string ?? ""
-            })
-            // The new session opens the page it was going to.
+            func submit(_ code: String) async throws -> (HTTPStatus, [String: Any], HTTPCookies.Value?) {
+                var result: (HTTPStatus, [String: Any], HTTPCookies.Value?) = (.ok, [:], nil)
+                try await app.testing().test(.POST, "api/v1/web/login/code", headers: headers, beforeRequest: { req in
+                    try req.content.encode(["code": code], as: .json)
+                }, afterResponse: { res in
+                    let json = (try? JSONSerialization.jsonObject(with: Data(buffer: res.body))) as? [String: Any] ?? [:]
+                    result = (res.status, json, res.headers.setCookie?[AuthenticateMiddleware.sessionCookie])
+                })
+                return result
+            }
+
+            #expect(try await status()["status"] as? String == "pending")
+            #expect(try await submit("000000").0 == .unauthorized)
+            let (finished, answer, session) = try await submit(TOTP.code(secret: secret) ?? "")
+            #expect(finished == .ok)
+            #expect(answer["next"] as? String == "/links")
+            // Remember me was left off.
+            #expect(session?.string.hasPrefix(WebController.sessionOnlyPrefix) == true)
+            #expect(session?.maxAge == nil)
+            let sessionValue = try #require(session?.string)
+            // The new session works.
             var signedIn = HTTPHeaders()
             signedIn.add(name: .cookie, value: "\(AuthenticateMiddleware.sessionCookie)=\(sessionValue)")
-            try await app.testing().test(.GET, "links", headers: signedIn) { res in
-                #expect(res.status == .ok)
+            try await app.testing().test(.GET, "api/v1/me", headers: signedIn) { res in #expect(res.status == .ok) }
+            // Safari can submit the code twice: the second gets the same session.
+            let (again, againAnswer, againSession) = try await submit(TOTP.code(secret: secret) ?? "")
+            #expect(again == .ok)
+            #expect(againAnswer["next"] as? String == "/links")
+            #expect(againSession?.string == sessionValue)
+            let done = try await status()
+            #expect(done["status"] as? String == "signedIn")
+            #expect(done["next"] as? String == "/links")
+        }
+    }
+
+    @Test func anExpiredCodeStepStartsOver() async throws {
+        try await withTestApp { app in
+            _ = try await TestClient.owner(app)
+            var headers = HTTPHeaders()
+            headers.add(name: .cookie, value: "\(WebController.pendingCookie)=nothing")
+            headers.add(name: "X-Attic-Web", value: "1")
+            try await app.testing().test(.GET, "api/v1/web/login/code", headers: headers) { res in
+                #expect(res.body.string.contains("expired"))
             }
-            // Safari can submit the code form twice: the second gets the same session.
-            try await app.testing().test(.POST, "login/code", headers: headers, beforeRequest: { req in
-                try req.content.encode(["code": TOTP.code(secret: secret) ?? ""], as: .urlEncodedForm)
+            try await app.testing().test(.POST, "api/v1/web/login/code", headers: headers, beforeRequest: { req in
+                try req.content.encode(["code": "123456"], as: .json)
             }, afterResponse: { res in
-                #expect(res.headers.first(name: .location) == "/links")
-                #expect(res.headers.setCookie?[AuthenticateMiddleware.sessionCookie]?.string == sessionValue)
+                #expect(res.status == .unauthorized)
+                #expect(res.body.string.contains("expired"))
             })
-            try await app.testing().test(.GET, "login/code", headers: headers) { res in
-                #expect(res.headers.first(name: .location) == "/links")
-            }
         }
     }
 }
