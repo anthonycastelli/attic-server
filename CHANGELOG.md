@@ -9,6 +9,8 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-15
+
 ### Fixed
 
 - Downloads and file lookups no longer fail with a server error while the server scans a
@@ -217,7 +219,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/anthonycastelli/attic-server/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/anthonycastelli/attic-server/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/anthonycastelli/attic-server/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/anthonycastelli/attic-server/compare/v0.2.0...v0.2.1
