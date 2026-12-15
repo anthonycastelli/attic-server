@@ -5,8 +5,17 @@ import { defineConfig } from "vite";
 // itself: the API, file bytes, share downloads, sign-in callbacks and the OAuth endpoints.
 const server = process.env.ATTIC_SERVER ?? "http://127.0.0.1:8080";
 const serverPaths = [
-  "/api", "/auth", "/oauth", "/.well-known", "/mcp", "/download", "/view", "/thumb", "/peaks",
+  "/api", "/auth", "/.well-known", "/mcp", "/download", "/view", "/thumb", "/peaks",
   "/preview.jpg", "/s/", "/_dev",
+];
+
+// The same, matched by pattern: a share link's bytes and a file request's uploads under
+// `/files/<token>/` (the link's page itself is the app's), and the OAuth endpoints except the
+// consent page the app draws.
+const serverPatterns = [
+  "^/files/[^/]+/(download|view|thumb|peaks|zip|uploads|preview\\.jpg)(/|$|\\?)",
+  "^/files/[^/]+/i/[^/]+/preview\\.jpg",
+  "^/oauth/(?!consent)",
 ];
 
 // Pages the app draws share their address with routes that only take a POST (passkeys);
@@ -26,7 +35,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      ...Object.fromEntries(serverPaths.map((path) => [path, { target: server, changeOrigin: false }])),
+      ...Object.fromEntries([...serverPaths, ...serverPatterns].map((path) => [path, { target: server, changeOrigin: false }])),
       ...Object.fromEntries(postOnlyPaths.map((path) => [path, {
         target: server,
         changeOrigin: false,
