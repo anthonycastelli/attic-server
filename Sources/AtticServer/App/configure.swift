@@ -1,5 +1,6 @@
 import AtticAPI
 import Fluent
+import SQLKit
 import FluentSQLiteDriver
 import JWT
 import Leaf
@@ -13,7 +14,11 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     if config.isTesting {
         app.identity = .ephemeral()
         try config.createDirectories()
-        app.databases.use(.sqlite(config.testDatabaseOnDisk ? .file(config.databasePath) : .memory), as: .sqlite)
+        if config.testDatabaseOnDisk {
+            DatabasePool.use(file: config.databasePath, on: app)
+        } else {
+            app.databases.use(.sqlite(.memory), as: .sqlite)
+        }
     } else {
         if config.isDevelopment, config.runsServer {
             // The dev index is in memory, so files from the last run would be strays.
@@ -29,7 +34,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
         if config.isDevelopment {
             app.databases.use(.sqlite(.memory), as: .sqlite)
         } else {
-            app.databases.use(.sqlite(.file(config.databasePath)), as: .sqlite)
+            DatabasePool.use(file: config.databasePath, on: app)
         }
     }
 
@@ -100,7 +105,36 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     try routes(app)
 }
 
+enum DatabasePool {
+    /// Opens the index twice: once for requests, once for background work (folder scans,
+    /// nightly jobs, moves). Fluent's SQLite driver keeps one connection per event loop and
+    /// ignores `maxConnectionsPerEventLoop`, so a long scan held the connection that every
+    /// request on its loop needed, and they failed after the pool's 10-second wait. Each ID
+    /// gets its own connections; WAL lets requests read while background work writes.
+    static func use(file path: String, on app: Application) {
+        app.databases.use(.sqlite(.file(path)), as: .sqlite, isDefault: true)
+        app.databases.use(.sqlite(.file(path)), as: .background, isDefault: false)
+    }
+}
+
+extension DatabaseID {
+    static let background = DatabaseID(string: "background")
+}
+
 extension Database {
+    /// A transaction that takes SQLite's write lock before anything else. A plain one only
+    /// asks for it at its first write, and if another connection wrote since its first
+    /// read, SQLite refuses it at once ("database is locked") instead of waiting. A no-op
+    /// write first makes it wait its turn, like `BEGIN IMMEDIATE`, which Fluent can't send.
+    func writeTransaction<T: Sendable>(_ body: @escaping @Sendable (any Database) async throws -> T) async throws -> T {
+        try await self.transaction { db in
+            if let sql = db as? any SQLDatabase {
+                try await sql.raw("DELETE FROM upload_sessions WHERE 0").run()
+            }
+            return try await body(db)
+        }
+    }
+
     /// WAL keeps reads fast while the watcher and uploads write.
     func enableWAL() async throws {
         guard let sql = self as? any SQLDatabase else { return }

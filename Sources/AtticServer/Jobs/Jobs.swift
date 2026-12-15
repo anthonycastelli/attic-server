@@ -48,14 +48,14 @@ final class Jobs: @unchecked Sendable {
     static func nightly(_ app: Application) async throws {
         let settings = try await app.settings.current()
         // Re-walk usage: corrects anything that drifted.
-        for user in try await UserRecord.query(on: app.db).all() {
+        for user in try await UserRecord.query(on: app.store.backgroundDatabase).all() {
             try await app.store.exclusive {
-                try await app.store.recomputeUsage(ownerID: user.requireID(), on: app.db)
+                try await app.store.recomputeUsage(ownerID: user.requireID(), on: app.store.backgroundDatabase)
             }
         }
         try await app.store.compactChanges()
         _ = try await app.store.purgeTrash(olderThan: settings.trashDays)
-        try await ContentIndexer.prune(on: app.db)
+        try await ContentIndexer.prune(on: app.store.backgroundDatabase)
         try await app.store.pruneCollaboration()
         app.store.purgeDeletedUsers()
         try await Backup.run(app)
@@ -74,7 +74,7 @@ enum Backup {
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         let stamp = Date().formatted(Date.ISO8601FormatStyle().year().month().day().dateSeparator(.dash).time(includingFractionalSeconds: false).timeSeparator(.omitted))
         let path = folder + "/attic-\(stamp).sqlite"
-        guard let sql = app.db as? any SQLDatabase else { throw AtticError(.internalError, "Backups need SQLite.") }
+        guard let sql = app.store.backgroundDatabase as? any SQLDatabase else { throw AtticError(.internalError, "Backups need SQLite.") }
         // A second backup in the same second replaces the first.
         try? FileManager.default.removeItem(atPath: path)
         try await sql.raw("VACUUM INTO \(literal: path)").run()

@@ -42,7 +42,7 @@ final class Reconciler: Sendable {
     /// queue overflow.
     @discardableResult
     func fullScan() async throws -> Summary {
-        let spaces = try await SpaceRecord.query(on: self.store.database).all()
+        let spaces = try await SpaceRecord.query(on: self.store.backgroundDatabase).all()
         let folders = spaces.map { self.store.spacePath(kind: $0.kind, diskName: $0.diskName) }
         return try await self.scan(folders: folders, recursive: true)
     }
@@ -91,7 +91,7 @@ final class Reconciler: Sendable {
 
     /// Reconciles one folder's direct entries. Returns its subfolders' paths.
     private func reconcile(folder path: String, batch: Batch) async throws -> [String] {
-        try await self.store.database.transaction { db in
+        try await self.store.backgroundDatabase.writeTransaction { db in
             guard let folder = try await self.folderItem(at: path, on: db), folder.kind == .folder else { return [] }
             let folderID = try folder.requireID()
             batch.summary.foldersScanned += 1
@@ -231,7 +231,7 @@ final class Reconciler: Sendable {
     /// Deletes items that weren't found anywhere in the batch, after checking their
     /// last-known path one more time.
     private func finish(_ batch: Batch) async throws {
-        try await self.store.database.transaction { db in
+        try await self.store.backgroundDatabase.writeTransaction { db in
             for (id, item) in batch.unseen where !batch.claimed.contains(id) {
                 guard let current = try await ItemRecord.find(id, on: db), !current.isDeleted else { continue }
                 let path = try await self.store.path(of: current, on: db)
@@ -266,7 +266,7 @@ final class Reconciler: Sendable {
 
     /// Hashes files the watcher found, in the background. Doesn't change versions.
     func hashPending(limit: Int = 200) async throws -> Int {
-        let pending = try await ItemRecord.query(on: self.store.database)
+        let pending = try await ItemRecord.query(on: self.store.backgroundDatabase)
             .filter(\.$kind == .file)
             .filter(\.$contentHash == nil)
             .filter(\.$deletedAt == nil)
@@ -278,11 +278,11 @@ final class Reconciler: Sendable {
             guard let hash = try? Store.sha256(ofFile: path) else { continue }
             let version = item.contentVersion
             try await self.store.exclusive {
-                guard let fresh = try await ItemRecord.find(item.requireID(), on: self.store.database),
+                guard let fresh = try await ItemRecord.find(item.requireID(), on: self.store.backgroundDatabase),
                       fresh.contentVersion == version
                 else { return }
                 fresh.contentHash = hash
-                try await fresh.update(on: self.store.database)
+                try await fresh.update(on: self.store.backgroundDatabase)
             }
             count += 1
         }

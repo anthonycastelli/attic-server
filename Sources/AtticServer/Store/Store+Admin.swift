@@ -42,7 +42,7 @@ extension Store {
     func deleteUser(_ user: UserRecord) async throws {
         let userID = try user.requireID()
         try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 let owned = try await SpaceRecord.query(on: db).filter(\.$owner.$id == userID).all()
                 for space in owned where space.kind == .shared {
                     let members = try await SpaceMemberRecord.query(on: db).filter(\.$space.$id == space.requireID()).count()

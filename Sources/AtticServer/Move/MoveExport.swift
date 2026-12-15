@@ -39,7 +39,7 @@ enum MoveExport {
             // consistent snapshot even while the watcher reads.
             let snapshot = work + "/attic.sqlite"
             try await app.store.exclusive {
-                guard let sql = app.db as? any SQLDatabase else { throw MoveError.refused("Moving needs SQLite.") }
+                guard let sql = app.store.backgroundDatabase as? any SQLDatabase else { throw MoveError.refused("Moving needs SQLite.") }
                 try await sql.raw("VACUUM INTO \(literal: snapshot)").run()
             }
 

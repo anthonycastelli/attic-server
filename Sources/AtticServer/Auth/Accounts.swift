@@ -52,7 +52,7 @@ struct Accounts {
             throw AtticError(.forbidden, "This server already has an owner.")
         }
         let hash = try await self.hashPassword(password)
-        return try await self.db.transaction { db in
+        return try await self.db.writeTransaction { db in
             let user = UserRecord(
                 username: username,
                 displayName: displayName,
@@ -80,7 +80,7 @@ struct Accounts {
             throw AtticError(.nameTaken, "The username “\(username)” is taken.")
         }
         let code = RandomToken.inviteCode()
-        let user = try await self.db.transaction { db in
+        let user = try await self.db.writeTransaction { db in
             let user = UserRecord(
                 username: username,
                 displayName: request.displayName.isEmpty ? username : request.displayName,

@@ -23,7 +23,7 @@ extension Store {
             throw AtticError(.invalidName, "“\(name)” can't be used as a name.")
         }
         let result = try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 let (parent, access) = try await self.item(parentID, for: actor.userID, on: db)
                 guard parent.kind == .folder else { throw AtticError(.badRequest, "The parent isn't a folder.") }
                 guard access.canWrite else { throw AtticError.forbidden }
@@ -54,7 +54,7 @@ extension Store {
             }
         }
         let result = try await self.exclusive {
-            let result = try await self.database.transaction { db -> (ItemRecord, [UUID]) in
+            let result = try await self.database.writeTransaction { db -> (ItemRecord, [UUID]) in
                 let (item, access) = try await self.item(itemID, for: actor.userID, on: db)
                 if let base = baseMetadataVersion, base != item.metadataVersion {
                     throw try await AtticError(
@@ -170,7 +170,7 @@ extension Store {
     /// Moves an item to the trash: never permanent. A folder takes its contents with it.
     func trash(_ itemID: UUID, baseVersion: Int64? = nil, by actor: Actor) async throws {
         try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 let (item, access) = try await self.item(itemID, for: actor.userID, on: db)
                 guard item.parentID != nil else {
                     throw AtticError(.forbidden, "A space's top folder can't be deleted.")
@@ -227,7 +227,7 @@ extension Store {
     /// that's been taken in the meantime gets " (restored)".
     func restore(_ itemID: UUID, by actor: Actor) async throws -> ItemRecord {
         let result = try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 guard let item = try await ItemRecord.find(itemID, on: db), item.isTrashRoot,
                       let access = try await self.access(userID: actor.userID, spaceID: item.spaceID, on: db),
                       access.canWrite
@@ -288,7 +288,7 @@ extension Store {
     func purgeTrash(olderThan days: Int) async throws -> Int {
         let cutoff = Date().addingTimeInterval(-Double(days) * 86400)
         let result = try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 let roots = try await ItemRecord.query(on: db)
                     .filter(\.$isTrashRoot == true)
                     .filter(\.$deletedAt < cutoff)
@@ -312,7 +312,7 @@ extension Store {
     /// Empties the trash now (or one item of it).
     func emptyTrash(_ itemID: UUID?, by actor: Actor) async throws {
         try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 let entries = try await self.trashEntries(for: actor.userID, on: db).filter { itemID == nil || $0.id == itemID }
                 var owners: Set<UUID> = []
                 for root in entries {

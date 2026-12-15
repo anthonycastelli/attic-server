@@ -133,7 +133,7 @@ struct FileIdentityCheck {
         let rows = updates.map { Update(id: $0.id, inode: $0.inode, mtime: $0.mtime) }
         for start in stride(from: 0, to: rows.count, by: 500) {
             let batch = Array(rows[start ..< min(start + 500, rows.count)])
-            try await writer.transaction { tx in
+            try await writer.writeTransaction { tx in
                 guard let sql = tx as? any SQLDatabase else { return }
                 for update in batch {
                     if let mtime = update.mtime {

@@ -26,6 +26,11 @@ public struct AtticConfig: Sendable {
     public var isTesting: Bool
     /// Tests only: an on-disk database in WAL mode, as on a NAS, for tests of concurrency.
     public var testDatabaseOnDisk = false
+
+    /// Whether the index is a file (a real server, or a test of one) rather than in memory.
+    var usesDatabaseFile: Bool {
+        self.isTesting ? self.testDatabaseOnDisk : !self.isDevelopment
+    }
     /// Start the inotify watcher and reconciliation scans.
     public var watcherEnabled: Bool
     /// Run Caddy, cloudflared and Tailscale as helper processes.

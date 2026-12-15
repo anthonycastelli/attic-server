@@ -103,6 +103,42 @@ struct ConcurrencyTests {
         }
     }
 
+    /// A long write (a big folder scan on a slow disk) mustn't hold up reads: with the index
+    /// on one connection, downloads waited behind it and failed after 10 seconds.
+    @Test func readsCarryOnWhileALongWriteHoldsTheIndex() async throws {
+        try await withTestApp(databaseOnDisk: true) { app in
+            let client = try await TestClient.owner(app)
+            let file = try await client.upload(Data("hello".utf8), name: "readme.txt")
+            let port = Int.random(in: 20000..<40000)
+            try await app.server.start(address: .hostname("127.0.0.1", port: port))
+            let base = URL(string: "http://127.0.0.1:\(port)")!
+            let writer = Task {
+                try await app.store.exclusive {
+                    try await app.store.backgroundDatabase.writeTransaction { _ in
+                        try await Task.sleep(for: .seconds(3))
+                    }
+                }
+            }
+            try await Task.sleep(for: .milliseconds(300))
+            let start = Date()
+            var failure: (any Error)?
+            do {
+                for _ in 0..<10 {
+                    _ = try await Self.send("GET", Endpoint.item(file.id), body: nil, json: false, client: client, base: base)
+                    _ = try await Self.send("GET", Endpoint.content(file.id), body: nil, json: false, client: client, base: base)
+                }
+            } catch {
+                failure = error
+            }
+            let elapsed = Date().timeIntervalSince(start)
+            let written = await writer.result
+            await app.server.shutdown()
+            #expect(failure == nil, "\(String(describing: failure))")
+            #expect((try? written.get()) != nil, "\(written)")
+            #expect(elapsed < 1.5, "Reads waited \(elapsed) s behind a write")
+        }
+    }
+
     struct Failed: Error, CustomStringConvertible {
         var status = 0
         var description: String

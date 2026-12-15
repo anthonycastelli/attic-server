@@ -8,7 +8,7 @@ extension Store {
     /// Attic, as Dropbox mounts shared folders.
     func share(_ itemID: UUID, with username: String, role: SpaceRole, by actor: Actor) async throws -> SpaceRecord {
         let space = try await self.exclusive {
-            try await self.database.transaction { db -> SpaceRecord in
+            try await self.database.writeTransaction { db -> SpaceRecord in
                 let (item, access) = try await self.item(itemID, for: actor.userID, on: db)
                 guard item.kind == .folder else { throw AtticError(.badRequest, "Only folders can be shared.") }
                 guard let invitee = try await UserRecord.query(on: db)
@@ -123,7 +123,7 @@ extension Store {
 
     func leaveSharedFolder(spaceID: UUID, userID: UUID) async throws {
         try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 try await SpaceMemberRecord.query(on: db)
                     .filter(\.$space.$id == spaceID)
                     .filter(\.$user.$id == userID)
@@ -142,7 +142,7 @@ extension Store {
     /// The owner deletes a shared folder: members lose it and it goes to the owner's trash.
     func unshareAndTrash(spaceID: UUID, by actor: Actor) async throws {
         try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 guard let space = try await SpaceRecord.find(spaceID, on: db), space.$owner.id == actor.userID,
                       let rootID = space.rootItemID, let root = try await ItemRecord.find(rootID, on: db)
                 else { throw AtticError.forbidden }

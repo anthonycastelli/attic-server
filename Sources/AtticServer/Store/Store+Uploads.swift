@@ -137,7 +137,7 @@ extension Store {
             throw AtticError(.hashMismatch, "The uploaded file doesn't match its SHA-256.")
         }
         let item = try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 let item = try await self.commit(session, part: part, hash: hash, by: actor, on: db)
                 try await session.delete(on: db)
                 return item
@@ -255,7 +255,7 @@ extension Store {
     /// so a restore can be undone.
     func restoreVersion(_ itemID: UUID, version: Int64, by actor: Actor) async throws -> ItemRecord {
         let item = try await self.exclusive {
-            try await self.database.transaction { db in
+            try await self.database.writeTransaction { db in
                 let (item, access) = try await self.item(itemID, for: actor.userID, on: db)
                 guard access.canWrite else { throw AtticError.forbidden }
                 guard let record = try await VersionRecord.query(on: db)
