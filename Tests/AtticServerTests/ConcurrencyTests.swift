@@ -3,6 +3,9 @@ import AtticAPI
 import Crypto
 import Fluent
 import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
 import NIOCore
 import Testing
 import VaporTesting
