@@ -134,15 +134,4 @@ struct AdminSettingsTests {
             }
         }
     }
-
-    @Test func theSectionIsCalledServer() async throws {
-        try await withTestApp { app in
-            _ = try await TestClient.owner(app)
-            let cookie = try await self.web.signIn(app)
-            try await app.testing().test(.GET, "browse", headers: self.web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("<span>Server</span>"))
-                #expect(!res.body.string.contains("<span>Admin</span>"))
-            }
-        }
-    }
 }

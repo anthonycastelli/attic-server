@@ -3,7 +3,6 @@ import Fluent
 import SQLKit
 import FluentSQLiteDriver
 import JWT
-import Leaf
 import Vapor
 
 /// Sets up an application: paths, identity, database, templates and routes.
@@ -66,10 +65,6 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     app.middleware.use(FileMiddleware(publicDirectory: ResourcePaths.directory(app) + "Public/"))
     app.middleware.use(AuthenticateMiddleware())
 
-    app.views.use(.leaf)
-    app.leaf.cache.isEnabled = !config.isDevelopment
-    app.leaf.tags["atticVersion"] = AtticVersionTag(version: config.version)
-    app.directory.viewsDirectory = ResourcePaths.directory(app) + "Views/"
     app.directory.publicDirectory = ResourcePaths.directory(app) + "Public/"
     app.previewImages = PreviewImages(
         folder: config.systemPath + "/previews",
@@ -165,14 +160,5 @@ struct RevalidateStaticFilesMiddleware: AsyncMiddleware {
             response.headers.replaceOrAdd(name: .cacheControl, value: "no-cache")
         }
         return response
-    }
-}
-
-/// `#atticVersion()`: the running version, for page footers that every template shares.
-struct AtticVersionTag: LeafTag {
-    let version: String
-
-    func render(_ ctx: LeafContext) throws -> LeafData {
-        .string(self.version)
     }
 }

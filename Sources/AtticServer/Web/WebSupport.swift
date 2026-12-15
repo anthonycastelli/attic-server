@@ -25,14 +25,6 @@ enum Web {
         var href: String?
     }
 
-    /// A rendered page as a response. Built by hand because Leaf's `View` offers only the
-    /// future-returning `encodeResponse` on Linux.
-    static func html(_ view: View, status: HTTPStatus = .ok) -> Response {
-        var headers = HTTPHeaders()
-        headers.contentType = .html
-        return Response(status: status, headers: headers, body: .init(buffer: view.data))
-    }
-
     static func shellUser(_ user: UserDTO) -> ShellUser {
         let used = self.size(user.usedBytes)
         let warning: String? = switch user.storageLevel {

@@ -94,7 +94,7 @@ struct DevController: RouteCollection {
         guard req.attic.isDevelopment else { throw Abort(.notFound) }
         let links = try await ShareLinkRecord.query(on: req.db).filter(\.$revokedAt == nil).all()
         var html = """
-        <!doctype html><meta charset="utf-8"><title>Attic dev</title><link rel="stylesheet" href="/attic.css">
+        <!doctype html><meta charset="utf-8"><title>Attic dev</title><style>body{font:15px/1.5 system-ui,sans-serif}</style>
         <main style="max-width:720px;margin:40px auto;padding:0 20px">
         <h1>Attic dev server</h1><p class="lede">In-memory data, reset on every start. Password for everyone: <code>\(DevSeed.password)</code></p>
         <h2>People</h2><ul>

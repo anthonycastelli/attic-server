@@ -5,7 +5,7 @@ import Vapor
 /// What iMessage, Slack and other apps show for a share link: the Open Graph tags in the
 /// page's head, which point at a picture from `PreviewImages`.
 enum LinkPreview {
-    /// The tags `base.leaf` writes when a page has them.
+    /// The tags `SPA` puts into the web app's page when an address has them.
     struct OpenGraph: Encodable, Equatable {
         var title: String
         var description: String

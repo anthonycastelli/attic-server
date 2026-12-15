@@ -1,5 +1,5 @@
 {
-  "originHash" : "1faed07b25c24ae66da53bdc8524a09239d351e98b9c29508a4b2811415af154",
+  "originHash" : "f9c9c284514dc1137e7e45186932e184962214fd14e1ecd60ea060affa29776e",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -71,24 +71,6 @@
       "state" : {
         "revision" : "9b909ef1c3fc80259f5e41a8eea8e740ada64218",
         "version" : "5.9.1"
-      }
-    },
-    {
-      "identity" : "leaf",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/vapor/leaf.git",
-      "state" : {
-        "revision" : "21852a898dc8681ec072f79968f1c21fb87da8cb",
-        "version" : "4.5.2"
-      }
-    },
-    {
-      "identity" : "leaf-kit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/vapor/leaf-kit.git",
-      "state" : {
-        "revision" : "64cc0a5c8dcf4fbd03be73b944f6850c0b82e439",
-        "version" : "1.14.3"
       }
     },
     {

@@ -233,9 +233,9 @@ struct WebTests {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             let cookie = try await self.signIn(app)
-            try await app.testing().test(.GET, "login") { res in
-                #expect(!res.body.string.contains("Sign in with Google"))
-            }
+            // The sign-in screen offers Google and Apple when the session says so.
+            let signedOut = try await WebJSON.get(app, "api/v1/web/session")
+            #expect(((signedOut["server"] as? [String: Any])?["signIn"] as? [String: Any])?["google"] as? Bool == false)
             let before = try await WebJSON.get(app, "api/v1/web/account", headers: self.cookieHeaders(cookie))
             #expect(before.status == .ok)
             #expect(before["canConnectGoogle"] as? Bool == false)
@@ -261,10 +261,10 @@ struct WebTests {
             let saved = try await app.settings.current().signIn
             #expect(saved?.googleClientID == "client.apps.googleusercontent.com")
             #expect(try saved?.sealedGoogleClientSecret.map { try app.identity.open($0) } == "shh-google-secret")
-            try await app.testing().test(.GET, "login") { res in
-                #expect(res.body.string.contains("Sign in with Google"))
-                #expect(res.body.string.contains("Sign in with Apple"))
-            }
+            let session = try await WebJSON.get(app, "api/v1/web/session")
+            let offered = (session["server"] as? [String: Any])?["signIn"] as? [String: Any] ?? [:]
+            #expect(offered["google"] as? Bool == true)
+            #expect(offered["appleOnWeb"] as? Bool == true)
             let after = try await WebJSON.get(app, "api/v1/web/account", headers: self.cookieHeaders(cookie))
             #expect(after["canConnectGoogle"] as? Bool == true)
             #expect(after["canConnectApple"] as? Bool == true)
@@ -297,7 +297,7 @@ struct WebTests {
 
     @Test func staticFilesAreRevalidated() async throws {
         try await withTestApp { app in
-            try await app.testing().test(.GET, "js/main.js") { res in
+            try await app.testing().test(.GET, "icons.svg") { res in
                 #expect(res.status == .ok)
                 #expect(res.headers.first(name: .cacheControl) == "no-cache")
             }
