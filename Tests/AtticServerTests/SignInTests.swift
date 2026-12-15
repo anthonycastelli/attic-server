@@ -198,8 +198,11 @@ struct SignInTests {
             }
             let state = try #require(URLComponents(string: location)?.queryItems?.first { $0.name == "state" }?.value)
             try await app.testing().test(.GET, "auth/google/callback?state=\(state)&code=x", headers: headers) { res in
-                #expect(res.status == .unauthorized)
-                #expect(res.body.string.contains("different browser"))
+                // Back to the sign-in screen, which shows the reason.
+                #expect(res.status == .seeOther)
+                let location = res.headers.first(name: .location) ?? ""
+                #expect(location.hasPrefix("/login?"))
+                #expect(location.removingPercentEncoding?.contains("different browser") == true)
             }
         }
     }
