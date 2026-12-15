@@ -38,30 +38,8 @@ export interface Folder {
   items: Row[];
 }
 
-export interface PreviewDetail {
-  label: string;
-  value: string;
-  /// "dimensions" or "duration": filled in once the browser has loaded the file.
-  probe?: string;
-}
-
-/// FilePreview.swift: what the browser can draw of a file.
-export interface Preview {
-  /// image, video, audio, pdf, text, markdown or none.
-  kind: string;
-  name: string;
-  ext: string;
-  kindLabel: string;
-  size: string;
-  inlineHref?: string;
-  downloadHref?: string;
-  peaksHref?: string;
-  bytes: number;
-  text?: string;
-  textTruncated: boolean;
-  html?: string;
-  details: PreviewDetail[];
-}
+import type { Preview } from "../../components/preview/types";
+export type { Preview, PreviewDetail } from "../../components/preview/types";
 
 export interface FileItem {
   id: string;

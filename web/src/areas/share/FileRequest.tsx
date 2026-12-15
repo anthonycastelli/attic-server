@@ -2,7 +2,7 @@ import { type DragEvent, useRef, useState } from "react";
 import { Icon, Mark } from "../../components/Icon";
 import { failure } from "../../lib/api";
 import { useSession } from "../../lib/session";
-import { sha256 } from "./sha256";
+import { sha256 } from "../../lib/sha256";
 import type { SharePageData } from "./types";
 
 interface Sending {

@@ -6,7 +6,7 @@ import { APIError, errorMessage, get, post } from "../../lib/api";
 import { useSession } from "../../lib/session";
 import { FileRequest } from "./FileRequest";
 import { MessageCard } from "./Message";
-import { FileDetails, Preview, type Probes } from "./preview/Preview";
+import { FileDetails, Preview, type Probes } from "../../components/preview/Preview";
 import type { SharePageData, ShareRow } from "./types";
 
 /// What the server says about a link that can't be shown (ShareLinkAPI / SharePageController.Problem).
@@ -241,7 +241,7 @@ function SharedFile({ page }: { page: SharePageData }) {
             </p>
           )}
           <h3>Details</h3>
-          <FileDetails preview={preview} probes={probes} />
+          <FileDetails details={preview.details} probes={probes} />
           <p className="share-foot">Shared privately from a family server with Attic</p>
         </aside>
       </div>

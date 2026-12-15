@@ -1,5 +1,5 @@
 import { post, putBytes } from "../../lib/api";
-import { sha256 } from "./sha256";
+import { sha256 } from "../../lib/sha256";
 
 interface UploadSession {
   id: string;

@@ -1,30 +1,10 @@
 // What `GET /api/v1/web/links/:token` (and `/items/:id`) answers: see ShareLinkAPI.swift.
 
-export interface PreviewDetail {
-  label: string;
-  value: string;
-  /// Filled in once the browser has loaded the file: "dimensions" or "duration".
-  probe?: string;
-}
+import type { Preview } from "../../components/preview/types";
 
-/// A file's preview and details (FilePreview.swift).
-export interface FilePreview {
-  /// image, video, audio, pdf, markdown, text or none.
-  kind: string;
-  name: string;
-  ext: string;
-  kindLabel: string;
-  size: string;
-  inlineHref?: string;
-  downloadHref?: string;
-  peaksHref?: string;
-  bytes: number;
-  text?: string;
-  textTruncated: boolean;
-  /// Markdown, rendered (and made safe) by the server.
-  html?: string;
-  details: PreviewDetail[];
-}
+export type { PreviewDetail } from "../../components/preview/types";
+/// A file's preview and details (FilePreview.swift), shared with the files pages.
+export type FilePreview = Preview;
 
 export interface ShareRow {
   name: string;

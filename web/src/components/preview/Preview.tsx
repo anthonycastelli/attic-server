@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { clock, onMetadata } from "./player/media";
-import { setupPlayer } from "./player/player";
+import { clock, onMetadata } from "./media";
+import { setupPlayer } from "./player";
 import type { Preview as PreviewData, PreviewDetail } from "./types";
 
 const unsupported = "Your browser can’t play or show this file. Download it to open it on your device.";

@@ -5,7 +5,7 @@ import { useToast } from "../../components/toast";
 import { del, errorMessage, post } from "../../lib/api";
 import { useSession } from "../../lib/session";
 import { useItemActions } from "./actions";
-import { FileDetails, Preview, type Probes } from "./Preview";
+import { FileDetails, Preview, type Probes } from "../../components/preview/Preview";
 import type { FilePage, ItemPage } from "./types";
 
 /// A file's own page, the full window: the preview, and beside it the details, links,
