@@ -118,7 +118,7 @@ struct CloudflareAPI: Sendable {
 
     static func ingress(hostname: String, origin: String, shortHosts: [String] = []) -> [Ingress] {
         var rules = [
-            Ingress(hostname: hostname, path: "^/(server|admin|setup|_dev)(/.*)?$", service: "http_status:404"),
+            Ingress(hostname: hostname, path: "^/(server|admin|setup|_dev|api/v1/web/setup)(/.*)?$", service: "http_status:404"),
             Ingress(hostname: hostname, path: nil, service: origin),
         ]
         for shortHost in shortHosts {

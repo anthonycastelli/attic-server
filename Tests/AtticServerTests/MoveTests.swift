@@ -278,48 +278,44 @@ struct MoveTests {
             let app = try await Application.make(.testing)
             do {
                 try await configure(app, config: config)
+                // "Unlock and restore" goes straight to the restore page.
                 let token = await app.setupToken.issue()
-                var cookie = ""
-                try await app.testing().test(.POST, "setup/unlock", beforeRequest: { req in
-                    try req.content.encode(["token": token, "name": "New NAS", "restore": "1"], as: .urlEncodedForm)
-                }, afterResponse: { res in
-                    #expect(res.headers.first(name: .location) == "/setup/restore")
-                    cookie = res.headers.setCookie?[SetupController.cookieName]?.string ?? ""
-                })
-                var headers = HTTPHeaders()
-                headers.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)")
-                var bundlePath = ""
-                try await app.testing().test(.GET, "setup/restore", headers: headers) { res in
-                    #expect(res.status == .ok)
-                    let body = res.body.string
-                    #expect(body.contains("Restore from another NAS"))
-                    #expect(body.contains("Check and Restore"))
-                    if let range = body.range(of: #"name="bundle" value="([^"]+)""#, options: .regularExpression) {
-                        bundlePath = String(body[range].dropFirst(#"name="bundle" value=""#.count).dropLast())
-                    }
-                }
+                let unlocked = try await SetupTests.call(app, .POST, "unlock", body: ["token": token, "name": "New NAS", "restore": true])
+                #expect(unlocked.next == "/setup/restore")
+                let cookie = unlocked.cookie?.string ?? ""
+                let page = try await SetupTests.call(app, .GET, "restore", cookie: cookie)
+                #expect(page.status == .ok)
+                #expect(page.json["heading"] as? String == "Restore from another NAS")
+                let bundles = page["restore"]["bundles"] as? [[String: Any]] ?? []
+                let bundlePath = bundles.first?["path"] as? String ?? ""
+                #expect(page["restore"]["selected"] as? String == bundlePath)
                 #expect(bundlePath.hasSuffix(".atticmove"))
                 let setup = SetupTests()
-                let form = ["bundle": bundlePath, "passphrase": Self.passphrase, "localName": "newnas.local"]
+                let form: [String: Any] = ["bundle": bundlePath, "passphrase": Self.passphrase, "localName": "newnas.local"]
                 let notStopped = try await setup.post(app, "restore", cookie: cookie, form)
                 #expect(notStopped.0 == .badRequest)
                 #expect(notStopped.2.contains("Stop Attic on the old NAS first"))
+                // The page comes back with the reason, without the passphrase.
+                #expect(!notStopped.2.contains(Self.passphrase))
                 var wrong = form
                 wrong["passphrase"] = "something else entirely"
-                wrong["stopped"] = "1"
+                wrong["stopped"] = true
                 let refused = try await setup.post(app, "restore", cookie: cookie, wrong)
                 #expect(refused.0 == .badRequest)
                 #expect(refused.2.contains("passphrase doesn"))
                 var elsewhere = form
                 elsewhere["bundle"] = "/etc/passwd"
-                elsewhere["stopped"] = "1"
+                elsewhere["stopped"] = true
                 #expect(try await setup.post(app, "restore", cookie: cookie, elsewhere).0 == .badRequest)
-
+                // Without the setup cookie, nothing is restored.
                 var good = form
-                good["stopped"] = "1"
-                let restored = try await setup.post(app, "restore", cookie: cookie, good)
-                #expect(restored.0 == .ok, "\(restored.2.prefix(2000))")
-                #expect(restored.2.contains("files and folders found"))
+                good["stopped"] = true
+                #expect(try await SetupTests.call(app, .POST, "restore", body: good).status == .unauthorized)
+
+                let restored = try await SetupTests.call(app, .POST, "restore", cookie: cookie, body: good)
+                #expect(restored.status == .ok, "\(restored.body.prefix(2000))")
+                #expect(restored["restore"]["done"] as? Bool == true)
+                #expect((restored["restore"]["check"] as? [String: Any])?["found"] is Int)
                 #expect(FileManager.default.fileExists(atPath: MoveRestore.pendingFolder(config) + "/attic.sqlite"))
                 let note = try MoveBundle.decoder.decode(
                     MoveRestore.Restored.self, from: Data(contentsOf: URL(fileURLWithPath: MoveRestore.pendingFolder(config) + "/restore.json")),

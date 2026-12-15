@@ -7,67 +7,112 @@ import Testing
 import VaporTesting
 
 struct SetupTests {
-    /// Posts a form on a wizard step with the setup cookie.
-    func post(_ app: Application, _ step: String, cookie: String, _ form: [String: String]) async throws -> (HTTPStatus, String, String) {
-        var result: (HTTPStatus, String, String) = (.ok, "", "")
-        var headers = HTTPHeaders()
-        headers.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)")
-        try await app.testing().test(.POST, "setup/\(step)", headers: headers, beforeRequest: { req in
-            try req.content.encode(form, as: .urlEncodedForm)
+    /// One answer from the wizard's API: the status, the JSON, the raw body and the setup cookie it set.
+    struct Answer {
+        var status: HTTPStatus
+        var json: [String: Any]
+        var body: String
+        var cookie: HTTPCookies.Value?
+
+        var next: String { self.json["next"] as? String ?? "" }
+        var reason: String { self.json["reason"] as? String ?? "" }
+        subscript(_ key: String) -> [String: Any] { self.json[key] as? [String: Any] ?? [:] }
+    }
+
+    /// Calls `/api/v1/web/setup/<path>` the way the web app does: JSON, with `X-Attic-Web`
+    /// unless `webHeader` is false, and the setup cookie when there is one.
+    static func call(
+        _ app: Application, _ method: HTTPMethod, _ path: String, cookie: String? = nil, body: [String: Any]? = nil,
+        headers extra: HTTPHeaders = [:], webHeader: Bool = true,
+    ) async throws -> Answer {
+        var headers = extra
+        if webHeader { headers.add(name: "X-Attic-Web", value: "1") }
+        if let cookie { headers.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)") }
+        var answer = Answer(status: .ok, json: [:], body: "")
+        try await app.testing().test(method, "api/v1/web/setup/\(path)", headers: headers, beforeRequest: { req in
+            if let body {
+                req.headers.contentType = .json
+                req.body = ByteBuffer(data: try JSONSerialization.data(withJSONObject: body))
+            }
         }, afterResponse: { res in
-            result = (res.status, res.headers.first(name: .location) ?? "", res.body.string)
+            answer = Answer(
+                status: res.status,
+                json: (try? JSONSerialization.jsonObject(with: Data(buffer: res.body))) as? [String: Any] ?? [:],
+                body: res.body.string,
+                cookie: res.headers.setCookie?[SetupController.cookieName],
+            )
         })
-        return result
+        return answer
+    }
+
+    /// Saves a wizard step with the setup cookie: the status, where to go next, and the body.
+    func post(_ app: Application, _ step: String, cookie: String, _ body: [String: Any]) async throws -> (HTTPStatus, String, String) {
+        let answer = try await Self.call(app, .POST, step, cookie: cookie, body: body)
+        return (answer.status, answer.next, answer.body)
+    }
+
+    /// Unlocks the wizard and returns the setup cookie.
+    static func unlock(_ app: Application, _ extra: [String: Any] = [:]) async throws -> String {
+        let token = await app.setupToken.issue()
+        let answer = try await self.call(app, .POST, "unlock", body: ["token": token, "name": "Attic"].merging(extra) { $1 })
+        #expect(answer.status == .ok, "\(answer.body)")
+        return answer.cookie?.string ?? ""
     }
 
     @Test func theWizardRunsFromTokenToReady() async throws {
         try await withTestApp { app in
             let token = await app.setupToken.issue()
 
-            // Without the token, every step sends you back to unlock.
-            try await app.testing().test(.GET, "setup/storage") { res in
-                #expect(res.status == .seeOther)
-                #expect(res.headers.first(name: .location) == "/setup/unlock")
+            // Without the token, every step but unlock is refused, and so is the backup.
+            let locked = try await Self.call(app, .GET, "storage")
+            #expect(locked.status == .unauthorized)
+            #expect(try await Self.call(app, .POST, "storage", body: ["quotaGB": "1"]).status == .unauthorized)
+            #expect(try await Self.call(app, .GET, "restore").status == .unauthorized)
+            try await app.testing().test(.GET, "setup/settings.json") { res in
+                #expect(res.status == .unauthorized)
             }
-            try await app.testing().test(.GET, "setup/unlock") { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("Welcome to Attic"), "\(res.body.string.prefix(600))")
-                // Until a zone is saved, the page suggests the browser's own.
-                #expect(res.body.string.contains("data-suggest-zone"))
-                #expect(res.body.string.contains("<option selected>"))
-            }
-            var cookie = ""
-            try await app.testing().test(.POST, "setup/unlock", beforeRequest: { req in
-                try req.content.encode(["token": "ATTC-WRONG-WRONG-WRNG", "name": "x"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .badRequest)
-            })
-            try await app.testing().test(.POST, "setup/unlock", beforeRequest: { req in
-                try req.content.encode(["token": token.lowercased(), "name": "Smith Family Attic", "timeZone": "America/New_York"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.headers.first(name: .location) == "/setup/system-check")
-                cookie = res.headers.setCookie?[SetupController.cookieName]?.string ?? ""
-            })
-            #expect(try await app.settings.current().name == "Smith Family Attic")
+            let unlockPage = try await Self.call(app, .GET, "unlock")
+            #expect(unlockPage.status == .ok)
+            #expect(unlockPage.json["heading"] as? String == "Welcome to Attic")
+            #expect(unlockPage.json["total"] as? Int == SetupController.steps.count)
+            // Until a zone is saved, the page suggests the browser's own.
+            #expect(unlockPage["unlock"]["suggestsZone"] as? Bool == true)
+            #expect((unlockPage["unlock"]["timeZones"] as? [String])?.contains("UTC") == true)
 
-            var headers = HTTPHeaders()
-            headers.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)")
-            try await app.testing().test(.GET, "setup/system-check", headers: headers) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("File identity"))
-            }
+            let wrong = try await Self.call(app, .POST, "unlock", body: ["token": "ATTC-WRONG-WRONG-WRNG", "name": "x"])
+            #expect(wrong.status == .unauthorized)
+            #expect(wrong.cookie == nil)
+            // A change without X-Attic-Web is refused, even with the right token.
+            let noHeader = try await Self.call(app, .POST, "unlock", body: ["token": token, "name": "x"], webHeader: false)
+            #expect(noHeader.status == .forbidden)
+
+            let unlocked = try await Self.call(app, .POST, "unlock", body: ["token": token.lowercased(), "name": "Smith Family Attic", "timeZone": "America/New_York"])
+            #expect(unlocked.next == "/setup/system-check")
+            #expect(unlocked.cookie?.isHTTPOnly == true)
+            let cookie = unlocked.cookie?.string ?? ""
+            #expect(!cookie.isEmpty)
+            #expect(!unlocked.body.contains(token))
+            #expect(try await app.settings.current().name == "Smith Family Attic")
+            // A made-up cookie doesn't unlock anything.
+            #expect(try await Self.call(app, .GET, "storage", cookie: "forged").status == .unauthorized)
+
+            let check = try await Self.call(app, .GET, "system-check", cookie: cookie)
+            #expect(check.status == .ok)
+            #expect(check.body.contains("File identity"))
             #expect(try await self.post(app, "system-check", cookie: cookie, [:]).1 == "/setup/storage")
             // Without the NAS paths from the compose file, the folders are named as Attic sees them.
-            try await app.testing().test(.GET, "setup/storage", headers: headers) { res in
-                #expect(res.body.string.contains(app.attic.dataPath))
-                #expect(res.body.string.contains(app.attic.systemPath))
-            }
-            #expect(try await self.post(app, "storage", cookie: cookie, ["quotaGB": "50", "versions": "5", "trashDays": "14"]).1 == "/setup/home-network")
+            let storage = try await Self.call(app, .GET, "storage", cookie: cookie)
+            let folders = (storage["storage"]["folders"] as? [[String: Any]] ?? []).map { $0["path"] as? String }
+            #expect(folders == [app.attic.dataPath, app.attic.systemPath])
+            #expect(try await self.post(app, "storage", cookie: cookie, ["quotaGB": "50", "versions": 5, "trashDays": 14]).1 == "/setup/home-network")
             #expect(try await app.settings.current().defaultQuotaBytes == 50_000_000_000)
+            #expect(try await app.settings.current().versionsToKeep == 5)
             // Network is one step: home and away. A name that isn't a .local name is refused.
-            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "nas.example.com", "port": "8443"]).0 == .badRequest)
+            let badName = try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "nas.example.com", "port": 8443])
+            #expect(badName.0 == .badRequest)
+            #expect(badName.2.contains("ending in .local"))
             // The server's own name is plain HTTP for browsers, so the wizard carries on here.
-            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "intersect.local", "port": "8443", "remoteMode": "home"]).1 == "/setup/owner-account")
+            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "attic-local", "localName": "intersect.local", "port": 8443, "remoteMode": "home"]).1 == "/setup/owner-account")
             #expect(try await app.settings.current().lanURL == "http://intersect.local:8080")
             #expect(try await app.settings.current().httpsPort == 8443)
             #expect(try await app.settings.current().remoteURL == nil)
@@ -75,108 +120,125 @@ struct SetupTests {
             let info = try await ServerInfoController.serverInfo(for: app)
             #expect(info.lanURL == URL(string: "http://intersect.local:8080"))
             #expect(info.lanSecureURL == URL(string: "https://intersect.local:8443"))
-            try await app.testing().test(.GET, "setup/home-network", headers: headers) { res in
-                #expect(!res.body.string.contains("handoff="))
-                #expect(res.body.string.contains("http://intersect.local:8080"))
-            }
+            let network = try await Self.call(app, .GET, "home-network", cookie: cookie)
+            #expect(network["network"]["httpsHandoff"] == nil)
+            #expect(network["network"]["homeHTTPAddress"] as? String == "http://intersect.local:8080")
+            #expect(network["network"]["localName"] as? String == "intersect.local")
 
             // The two-factor key comes with a QR code and the key to copy.
-            try await app.testing().test(.GET, "setup/owner-account", headers: headers) { res in
-                #expect(res.body.string.contains("data:image/svg+xml;base64,"))
-                #expect(res.body.string.contains("data-copy="))
-            }
+            let ownerPage = try await Self.call(app, .GET, "owner-account", cookie: cookie)
+            #expect((ownerPage["owner"]["totpQR"] as? String)?.hasPrefix("data:image/svg+xml;base64,") == true)
+            #expect(ownerPage["owner"]["totpSecret"] is String)
+            #expect(ownerPage["owner"]["ownerExists"] as? Bool == false)
 
-            // The owner needs a working two-factor code.
+            // The owner needs a working two-factor code; a refusal doesn't send the password back.
             let secret = TOTP.makeSecret()
             let owner = ["displayName": "Alex Smith", "username": "alex", "password": "correct horse battery", "totpSecret": secret]
-            #expect(try await self.post(app, "owner-account", cookie: cookie, owner.merging(["code": "000000"]) { $1 }).0 == .badRequest)
+            let badCode = try await self.post(app, "owner-account", cookie: cookie, owner.merging(["code": "000000"]) { $1 })
+            #expect(badCode.0 == .badRequest)
+            #expect(!badCode.2.contains("correct horse battery"))
             let code = TOTP.code(secret: secret) ?? ""
             #expect(try await self.post(app, "owner-account", cookie: cookie, owner.merging(["code": code]) { $1 }).1 == "/setup/email")
             let alex = try await UserRecord.query(on: app.db).filter(\.$username == "alex").first()
             #expect(alex?.role == .owner)
             #expect(alex?.totpSecret != nil)
+            // Once there's an owner, the page has no new key to show.
+            let ownerDone = try await Self.call(app, .GET, "owner-account", cookie: cookie)
+            #expect(ownerDone["owner"]["ownerExists"] as? Bool == true)
+            #expect(ownerDone["owner"]["totpSecret"] == nil)
 
-            #expect(try await self.post(app, "email", cookie: cookie, ["skip": "1"]).1 == "/setup/features")
-            #expect(try await self.post(app, "features", cookie: cookie, ["links": "on", "linkDays": "14"]).1 == "/setup/invite")
+            // Email: a mail server without a from address is refused, and the password isn't sent back.
+            let badMail = try await self.post(app, "email", cookie: cookie, ["smtpHost": "smtp.example.com", "smtpPassword": "mail-secret-123", "smtpFrom": "nope"])
+            #expect(badMail.0 == .badRequest)
+            #expect(!badMail.2.contains("mail-secret-123"))
+            #expect(try await self.post(app, "email", cookie: cookie, ["smtpHost": "smtp.example.com", "smtpPassword": "mail-secret-123", "smtpFrom": "attic@example.com"]).1 == "/setup/features")
+            #expect(try await app.settings.current().smtp?.sealedPassword != "mail-secret-123")
+            #expect(try await self.post(app, "email", cookie: cookie, ["skip": true]).1 == "/setup/features")
+            #expect(try await app.settings.current().smtp == nil)
+            #expect(try await self.post(app, "features", cookie: cookie, ["links": true, "linkDays": 14]).1 == "/setup/invite")
             #expect(try await app.settings.current().mcpEnabled == false)
+            #expect(try await app.settings.current().publicLinksEnabled)
+            #expect(try await Self.call(app, .GET, "features", cookie: cookie)["features"]["linkDays"] as? Int == 14)
 
             let invited = try await self.post(app, "invite", cookie: cookie, ["people": "Jordan Smith, jordan\nRiley Smith, riley"])
             #expect(invited.1 == "/setup/invite")
-            try await app.testing().test(.GET, "setup/invite", headers: headers) { res in
-                #expect(res.body.string.contains("jordan"))
-                #expect(res.body.string.contains("attic://") || res.body.string.contains("invite"))
-            }
-            try await app.testing().test(.GET, "setup/complete", headers: headers) { res in
+            let invites = try await Self.call(app, .GET, "invite", cookie: cookie)["invite"]["invites"] as? [[String: Any]] ?? []
+            #expect(invites.map { $0["username"] as? String } == ["jordan", "riley"])
+            #expect((invites.first?["link"] as? String)?.isEmpty == false)
+
+            // Every step so far is ticked in the rail.
+            let complete = try await Self.call(app, .GET, "complete", cookie: cookie)
+            #expect(complete.status == .ok)
+            let endpoints = complete["complete"]["endpoints"] as? [[String: Any]] ?? []
+            #expect(endpoints.first?["value"] as? String == "http://intersect.local:8080")
+            let rail = complete.json["steps"] as? [[String: Any]] ?? []
+            #expect(rail.map { $0["state"] as? String } == ["done", "done", "done", "done", "done", "done", "done", "done", "current"])
+
+            // The settings backup is a file, with secrets still sealed.
+            var cookieHeaders = HTTPHeaders()
+            cookieHeaders.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)")
+            try await app.testing().test(.GET, "setup/settings.json", headers: cookieHeaders) { res in
                 #expect(res.status == .ok)
-                #expect(res.body.string.contains("http://intersect.local:8080"))
+                #expect(res.headers.first(name: .contentDisposition)?.contains("attic-settings.json") == true)
+                #expect(res.body.string.contains("Smith Family Attic"))
             }
-            #expect(try await self.post(app, "complete", cookie: cookie, [:]).1 == "/login?next=/server")
+
+            let done = try await Self.call(app, .POST, "complete", cookie: cookie)
+            #expect(done.next == "/login?next=/server")
+            #expect(done.cookie?.string == "")
             #expect(try await app.settings.current().setupComplete)
 
             // After setup, the wizard is gone.
-            try await app.testing().test(.GET, "setup/unlock") { res in
-                #expect(res.status == .seeOther)
-                #expect(res.headers.first(name: .location) == "/")
-            }
+            #expect(try await Self.call(app, .GET, "unlock").status == .gone)
+            #expect(try await Self.call(app, .GET, "storage", cookie: cookie).status == .gone)
+            #expect(try await Self.call(app, .POST, "unlock", body: ["token": token]).status == .gone)
+        }
+    }
+
+    @Test func unknownStepsAreNotFound() async throws {
+        try await withTestApp { app in
+            let cookie = try await Self.unlock(app)
+            #expect(try await Self.call(app, .GET, "nowhere", cookie: cookie).status == .notFound)
+            #expect(try await Self.call(app, .POST, "nowhere", cookie: cookie, body: [:]).status == .notFound)
         }
     }
 
     @Test func aDomainMovesTheWizardToItsHTTPSAddress() async throws {
         try await withTestApp { app in
-            let token = await app.setupToken.issue()
-            var cookie = ""
-            try await app.testing().test(.POST, "setup/unlock", beforeRequest: { req in
-                try req.content.encode(["token": token, "name": "Attic"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                cookie = res.headers.setCookie?[SetupController.cookieName]?.string ?? ""
-            })
+            let cookie = try await Self.unlock(app)
             // On plain HTTP the step stays put, to move the wizard to the domain's address.
-            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "domain", "hostname": "attic.example.com", "port": "8443", "remoteMode": "home"]).1 == "/setup/home-network")
+            #expect(try await self.post(app, "home-network", cookie: cookie, ["mode": "domain", "hostname": "attic.example.com", "port": 8443, "remoteMode": "home"]).1 == "/setup/home-network")
             #expect(try await app.settings.current().lanURL == "https://attic.example.com:8443")
             #expect(try await ServerInfoController.serverInfo(for: app).lanSecureURL == nil)
-            var headers = HTTPHeaders()
-            headers.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)")
-            var handoff = ""
-            try await app.testing().test(.GET, "setup/home-network", headers: headers) { res in
-                let page = res.body.string
-                #expect(page.contains("HTTPS is on"))
-                let marker = "https://attic.example.com:8443/setup/owner-account?handoff="
-                if let range = page.range(of: marker) {
-                    handoff = String(page[range.upperBound...].prefix { $0 != "\"" })
-                }
-            }
+            let page = try await Self.call(app, .GET, "home-network", cookie: cookie)
+            #expect(page["network"]["httpsAddress"] as? String == "https://attic.example.com:8443")
+            let link = page["network"]["httpsHandoff"] as? String ?? ""
+            let marker = "https://attic.example.com:8443/setup/owner-account?handoff="
+            #expect(link.hasPrefix(marker))
+            let handoff = String(link.dropFirst(marker.count))
             #expect(!handoff.isEmpty)
             // The HTTPS address is another origin: the handoff unlocks the wizard there, once.
             var https = HTTPHeaders()
             https.add(name: "X-Forwarded-Proto", value: "https")
-            try await app.testing().test(.GET, "setup/owner-account?handoff=\(handoff)", headers: https) { res in
-                #expect(res.headers.first(name: .location) == "/setup/owner-account")
-                let moved = res.headers.setCookie?[SetupController.cookieName]
-                #expect(moved?.string == cookie)
-                #expect(moved?.isSecure == true)
-            }
-            try await app.testing().test(.GET, "setup/owner-account?handoff=\(handoff)", headers: https) { res in
-                #expect(res.headers.first(name: .location) == "/setup/unlock")
-            }
+            let moved = try await Self.call(app, .POST, "handoff", body: ["ticket": handoff], headers: https)
+            #expect(moved.status == .noContent)
+            #expect(moved.cookie?.string == cookie)
+            #expect(moved.cookie?.isSecure == true)
+            #expect(try await Self.call(app, .GET, "owner-account", cookie: moved.cookie?.string, headers: https).status == .ok)
+            #expect(try await Self.call(app, .POST, "handoff", body: ["ticket": handoff], headers: https).status == .unauthorized)
+            #expect(try await Self.call(app, .POST, "handoff", body: ["ticket": "made-up"], headers: https).status == .unauthorized)
         }
     }
 
     @Test func theWizardUsesThePortTheBrowserOpenedItOn() async throws {
         try await withTestApp { app in
-            let token = await app.setupToken.issue()
-            var cookie = ""
-            try await app.testing().test(.POST, "setup/unlock", beforeRequest: { req in
-                try req.content.encode(["token": token, "name": "Attic"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                cookie = res.headers.setCookie?[SetupController.cookieName]?.string ?? ""
-            })
+            let cookie = try await Self.unlock(app)
             // Docker published 8080 as 18080.
             var headers = HTTPHeaders()
-            headers.add(name: .cookie, value: "\(SetupController.cookieName)=\(cookie)")
             headers.replaceOrAdd(name: .host, value: "192.168.1.20:18080")
-            try await app.testing().test(.POST, "setup/home-network", headers: headers, beforeRequest: { req in
-                try req.content.encode(["mode": "attic-local", "localName": "intersect.local", "port": "443", "remoteMode": "home"], as: .urlEncodedForm)
-            })
+            let saved = try await Self.call(app, .POST, "home-network", cookie: cookie,
+                                            body: ["mode": "attic-local", "localName": "intersect.local", "port": 443, "remoteMode": "home"], headers: headers)
+            #expect(saved.status == .ok)
             #expect(try await app.settings.current().lanURL == "http://intersect.local:18080")
             #expect(try await ServerInfoController.serverInfo(for: app).lanSecureURL == URL(string: "https://intersect.local"))
         }
@@ -251,6 +313,8 @@ struct SetupTests {
         #expect("/admin/storage".wholeMatch(of: regex) != nil)
         #expect("/servers".wholeMatch(of: regex) == nil)
         #expect("/setup/unlock".wholeMatch(of: regex) != nil)
+        #expect("/api/v1/web/setup/unlock".wholeMatch(of: regex) != nil)
+        #expect("/api/v1/web/session".wholeMatch(of: regex) == nil)
         #expect("/administrator".wholeMatch(of: regex) == nil)
         #expect("/files/abc".wholeMatch(of: regex) == nil)
         #expect(block.service == "http_status:404")

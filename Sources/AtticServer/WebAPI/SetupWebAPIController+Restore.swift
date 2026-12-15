@@ -1,41 +1,51 @@
 import Vapor
 
-/// `/setup/restore`: a fresh install becomes the server from the old NAS, from the move
+/// `web/setup/restore`: a fresh install becomes the server from the old NAS, from the move
 /// file Server › Move made there. Only during setup, from home, after the setup token.
-extension SetupController {
+extension SetupWebAPIController {
     struct RestoreView: Encodable {
         var bundles: [MoveRestore.Found]
         var selected: String?
         var dataFolder: String
         var moveFolder: String
         var localName: String
-        var showsLocalName: Bool
-        var check: AdminWebController.CheckView?
+        var check: Check?
+        /// Some files weren't found: the page asks before restoring anyway.
         var needsConfirm = false
+        /// Restored: Attic is restarting as the old server.
         var done = false
         var restoredName: String?
         var restoredCounts: MoveBundle.Manifest.Counts?
         var oldLocalName: String?
     }
 
+    /// What the file check found, as the restore page shows it.
+    struct Check: Encodable {
+        var checked: Int
+        var found: Int
+        var stamped: Int
+        var versionsChecked: Int
+        var versionsMissing: Int
+        var missingExamples: [String]
+        var missingSpaces: [String]
+
+        init(_ report: FileIdentityCheck.Report) {
+            self.checked = report.checked
+            self.found = report.found
+            self.stamped = report.stamped
+            self.versionsChecked = report.versionsChecked
+            self.versionsMissing = report.versionsMissing
+            self.missingExamples = report.missingExamples
+            self.missingSpaces = report.missingSpaces
+        }
+    }
+
     struct RestoreFields: Content {
         var bundle: String?
         var passphrase: String?
         var localName: String?
-        var stopped: String?
-        var acceptMissing: String?
-    }
-
-    func restoreContext(_ req: Request, view: RestoreView, error: String? = nil) async throws -> Context {
-        var context = try await self.context(req, step: "unlock", error: error)
-        context.step = "restore"
-        context.title = "Restore – Attic setup"
-        context.heading = view.done ? "Restoring \(view.restoredName ?? "Attic")" : "Restore from another NAS"
-        context.lede = view.done
-            ? "Attic is restarting as the server from your old NAS. This page reloads when it's back."
-            : "Make this NAS the Attic from your old one, with its people, devices, two-factor, share links and history."
-        context.restore = view
-        return context
+        var stopped: Bool?
+        var acceptMissing: Bool?
     }
 
     func restoreView(_ req: Request, selected: String? = nil) -> RestoreView {
@@ -47,49 +57,58 @@ extension SetupController {
             dataFolder: config.dataDisplayPath,
             moveFolder: config.displayPath(MoveExport.folder(config)),
             localName: SetupLifecycle.localName(),
-            showsLocalName: true,
         )
+    }
+
+    /// The restore page: the unlock step's rail, its own heading.
+    func restorePage(_ req: Request, view: RestoreView, reason: String? = nil) async throws -> StepPage {
+        var page = try await self.page(req, step: "unlock")
+        page.unlock = nil
+        page.step = "restore"
+        page.number = 0
+        page.name = "Restore"
+        page.heading = view.done ? "Restoring \(view.restoredName ?? "Attic")" : "Restore from another NAS"
+        page.lede = view.done
+            ? "Attic is restarting as the server from your old NAS. This page reloads when it's back."
+            : "Make this NAS the Attic from your old one, with its people, devices, two-factor, share links and history."
+        page.restore = view
+        page.reason = reason
+        return page
     }
 
     @Sendable
     func showRestore(req: Request) async throws -> Response {
-        try await self.guardAccess(req, step: "restore")
-        return try await self.renderRestore(req, view: self.restoreView(req))
+        try await SetupController.guardAccess(req)
+        return try Self.json(await self.restorePage(req, view: self.restoreView(req)))
     }
 
-    func renderRestore(_ req: Request, view: RestoreView, error: String? = nil, status: HTTPStatus = .ok) async throws -> Response {
-        let context = try await self.restoreContext(req, view: view, error: error)
-        let response: Response = try await req.view.render("setup", context).encodeResponse(status: status, for: req)
-        response.headers.replaceOrAdd(name: .cacheControl, value: "no-store")
-        return response
-    }
-
+    /// Answers the restore page again with what went wrong, as 400, so the page can show
+    /// the files check and ask before restoring anyway.
     @Sendable
     func submitRestore(req: Request) async throws -> Response {
-        try await self.guardAccess(req, step: "restore")
+        try await SetupController.guardAccess(req)
         let fields = try req.content.decode(RestoreFields.self)
         var view = self.restoreView(req, selected: fields.bundle)
         if let name = fields.localName?.trimmingCharacters(in: .whitespaces).lowercased(), !name.isEmpty { view.localName = name }
         func refuse(_ reason: String) async throws -> Response {
-            try await self.renderRestore(req, view: view, error: reason, status: .badRequest)
+            try Self.json(await self.restorePage(req, view: view, reason: reason), status: .badRequest)
         }
         // Only a file the page listed: never a path typed into the form.
         guard let bundle = view.bundles.first(where: { $0.path == fields.bundle && $0.problem == nil }) else {
             return try await refuse("Choose a move file.")
         }
-        guard fields.stopped != nil else {
+        guard fields.stopped == true else {
             return try await refuse("Stop Attic on the old NAS first (sudo docker stop attic), then tick the box.")
         }
-        let name = view.localName
-        guard name.hasSuffix(".local"), name.count > 6, name.dropLast(6).allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
+        guard SetupController.isLocalName(view.localName) else {
             return try await refuse("Enter this NAS's name on the network, ending in .local, like nas.local.")
         }
         let settings = try await req.settings.current()
-        let lanURL = ServerSettings.homeHTTPURL(host: name, port: Self.homeHTTPPort(req: req, settings: settings))
+        let lanURL = ServerSettings.homeHTTPURL(host: view.localName, port: SetupController.homeHTTPPort(req: req, settings: settings))
 
         let request = MoveRestore.Request(
             bundlePath: bundle.path, passphrase: fields.passphrase ?? "", lanURL: lanURL,
-            acceptMissing: fields.acceptMissing != nil,
+            acceptMissing: fields.acceptMissing == true,
         )
         let limiter = req.application.linkPasswordLimiter
         let key = "restore:\(req.clientIP)"
@@ -102,7 +121,7 @@ extension SetupController {
         } catch let failure as MoveRestore.Failure {
             switch failure {
             case let .filesMissing(manifest, report):
-                view.check = AdminWebController.CheckView(at: Date(), report: report)
+                view.check = Check(report)
                 view.needsConfirm = true
                 view.restoredName = manifest.serverName
                 view.oldLocalName = manifest.localName
@@ -116,8 +135,8 @@ extension SetupController {
         view.restoredName = outcome.manifest.serverName
         view.restoredCounts = outcome.manifest.counts
         view.oldLocalName = outcome.manifest.localName
-        view.check = AdminWebController.CheckView(at: Date(), report: outcome.report)
-        let response = try await self.renderRestore(req, view: view)
+        view.check = Check(outcome.report)
+        let response = try Self.json(await self.restorePage(req, view: view))
         // Docker starts Attic again (restart: unless-stopped), and the restore goes in first.
         if !req.attic.isTesting, !req.attic.isDevelopment {
             let app = req.application

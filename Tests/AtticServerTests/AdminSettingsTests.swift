@@ -143,20 +143,6 @@ struct AdminSettingsTests {
         #expect(AdminWebController.quotaText(1_500_000_000_000) == "1500 GB")
     }
 
-    @Test func returnOnTheUnlockStepContinuesRatherThanRestores() async throws {
-        try await withTestApp { app in
-            try await app.testing().test(.GET, "setup/unlock") { res in
-                let page = res.body.string
-                // Browsers submit with the first submit button in the form.
-                let actions = try #require(page.range(of: "<div class=\"setup-actions\">"))
-                let firstButton = try #require(page.range(of: "<button", range: actions.upperBound ..< page.endIndex))
-                let tag = page[firstButton.lowerBound...].prefix(while: { $0 != ">" })
-                #expect(tag.contains("class=\"primary\""))
-                #expect(!tag.contains("restore"))
-            }
-        }
-    }
-
     @Test func oldAdminAddressesRedirectToServer() async throws {
         try await withTestApp { app in
             for (old, new) in [("admin", "/server"), ("admin/settings", "/server/settings"),

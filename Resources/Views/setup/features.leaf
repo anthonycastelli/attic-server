@@ -1,4 +1,0 @@
-<label class="option"><input type="checkbox" name="links" #if(settings.publicLinksEnabled):checked#endif><span><strong>Share links</strong><small>Anyone with a link can open what it points to. Links expire after the default below.</small></span></label>
-<label class="field inline">Default link expiry (days)<input name="linkDays" type="number" min="1" value="#(settings.defaultLinkExpiryDays)"></label>
-<label class="option"><input type="checkbox" name="mcp" #if(settings.mcpEnabled):checked#endif><span><strong>AI assistants (MCP)</strong><small>People can connect Claude and other assistants to their own files. Each assistant asks for permission first and shows in their devices.</small></span></label>
-<div class="setup-actions"><a class="button" href="/setup/email">Back</a><button class="primary" type="submit">Continue</button></div>

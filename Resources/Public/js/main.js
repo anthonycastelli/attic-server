@@ -17,7 +17,6 @@ import { wireRewind } from "./files/rewind.js";
 import { wireCopyButtons } from "./lib/clipboard.js";
 import { wirePasskeys } from "./passkeys.js";
 import { wirePreview } from "./preview/preview.js";
-import { wireSetup } from "./setup.js";
 
 // Modules run once the page is parsed, so the elements are all there.
 wireAppearance();
@@ -29,7 +28,6 @@ wireItemActions();
 wireRewind();
 wirePreview();
 wireAdmin();
-wireSetup();
 wirePasskeys();
 
 // A file the server can't draw answers its thumbnail with 404: drop the picture and the
