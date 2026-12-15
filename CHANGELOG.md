@@ -9,16 +9,23 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-15
+
+### Added
+
+- Files and folders have a Move button in the file browser, with a folder picker.
+
 ### Changed
 
 - The web pages are a new app that runs in the browser, built with React. They look the
   same and keep every address, but moving between pages no longer reloads the whole page.
   Adding a person and inviting someone open as sheets over the People list, and so do
   setting a password, a new sign-in link and deleting someone.
-- Files and folders now have a Move button in the file browser, with a folder picker.
 - A setup that was in progress when you upgrade asks for the setup token again.
 - Assistants connecting over MCP now show their consent screen at `/oauth/consent`;
   `/oauth/authorize` sends them there.
+- A share link's download that has no downloads left answers with a plain "gone" error
+  instead of a page.
 
 ### Removed
 
@@ -235,7 +242,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/anthonycastelli/attic-server/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/anthonycastelli/attic-server/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/anthonycastelli/attic-server/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/anthonycastelli/attic-server/compare/v0.2.1...v0.2.2
