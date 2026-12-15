@@ -66,15 +66,13 @@ import VaporTesting
         try await withTestApp { app in
             let client = try await TestClient.owner(app)
             let notes = try await client.upload(Data("# Packing\n\n- Sunscreen <b>\n".utf8), name: "Trip.md")
-            let web = WebTests()
-            let cookie = try await web.signIn(app)
-            try await app.testing().test(.GET, "item/\(notes.id.uuidString)", headers: web.cookieHeaders(cookie)) { res in
-                let body = res.body.string
-                #expect(body.contains("stage-markdown"))
-                #expect(body.contains("<h1>Packing</h1>"))
-                #expect(body.contains("<li>Sunscreen <code>&lt;b&gt;</code></li>"))
-                #expect(body.contains("<pre class=\"md-source\"># Packing"))
-            }
+            let cookie = try await WebTests().signIn(app)
+            let preview = try await FilesWebTests.preview(app, notes.id, cookie: cookie)
+            #expect(preview["kind"] as? String == "markdown")
+            let html = preview["html"] as? String ?? ""
+            #expect(html.contains("<h1>Packing</h1>"))
+            #expect(html.contains("<li>Sunscreen <code>&lt;b&gt;</code></li>"))
+            #expect((preview["text"] as? String)?.hasPrefix("# Packing") == true)
         }
     }
 }

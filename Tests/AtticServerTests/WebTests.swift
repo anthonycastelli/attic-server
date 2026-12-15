@@ -26,18 +26,18 @@ struct WebTests {
             _ = try await client.folder("Documents")
             let cookie = try await self.signIn(app)
             #expect(!cookie.isEmpty)
+            let page = try await FilesWebTests.json(app, "web/browse", cookie: cookie)
+            #expect(page.status == .ok)
+            #expect(page.object["title"] as? String == "My Attic")
+            let folder = try #require(page.object["folder"] as? [String: Any])
+            #expect((folder["items"] as? [[String: Any]])?.contains { $0["name"] as? String == "Documents" } == true)
+            // The page itself is the web app's.
             try await app.testing().test(.GET, "browse", headers: self.cookieHeaders(cookie)) { res in
                 #expect(res.status == .ok)
-                #expect(res.body.string.contains("Documents"))
-                #expect(res.body.string.contains("My Attic"))
-                // The sidebar shows the running version.
-                #expect(res.body.string.contains("<p class=\"sidebar-version\">Attic \(app.attic.version)</p>"))
+                #expect(res.body.string.contains("<div id=\"root\">"))
             }
-            // Signed out, it asks to sign in.
-            try await app.testing().test(.GET, "browse") { res in
-                #expect(res.status == .seeOther)
-                #expect(res.headers.first(name: .location)?.hasPrefix("/login") == true)
-            }
+            // Signed out, its data isn't there.
+            #expect(try await FilesWebTests.json(app, "web/browse", cookie: nil).status == .unauthorized)
         }
     }
 

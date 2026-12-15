@@ -14,15 +14,17 @@ struct PreviewTests {
             let client = try await TestClient.owner(app)
             let notes = try await client.upload(Data("# Packing\n- Sunscreen <b>\n- Kayaks\n".utf8), name: "Trip Notes.md")
             let cookie = try await self.web.signIn(app)
-            try await app.testing().test(.GET, "item/\(notes.id.uuidString)", headers: self.web.cookieHeaders(cookie)) { res in
-                let body = res.body.string
-                #expect(res.status == .ok)
-                #expect(body.contains("stage-markdown"))
-                #expect(body.contains("Sunscreen &lt;b&gt;"))
-                #expect(body.contains("<dt>Lines</dt><dd >4</dd>") || body.contains("<dt>Lines</dt><dd>4</dd>"))
-                #expect(body.contains("Markdown document"))
-                #expect(body.contains("href=\"/download/\(notes.id.uuidString)\""))
-            }
+            let page = try await FilesWebTests.json(app, "web/browse/\(notes.id.uuidString)", cookie: cookie)
+            #expect(page.status == .ok)
+            #expect(page.object["kind"] as? String == "file")
+            let preview = try await FilesWebTests.preview(app, notes.id, cookie: cookie)
+            #expect(preview["kind"] as? String == "markdown")
+            #expect((preview["text"] as? String)?.contains("Sunscreen <b>") == true)
+            #expect((preview["html"] as? String)?.contains("&lt;b&gt;") == true)
+            let details = preview["details"] as? [[String: Any]] ?? []
+            #expect(details.contains { $0["label"] as? String == "Lines" && $0["value"] as? String == "4" })
+            #expect(details.contains { $0["value"] as? String == "Markdown document" })
+            #expect(preview["downloadHref"] as? String == "/download/\(notes.id.uuidString)")
         }
     }
 
@@ -35,16 +37,13 @@ struct PreviewTests {
             let unknownText = try await client.upload(Data("plain words".utf8), name: "README")
             let cookie = try await self.web.signIn(app)
             for item in [archive, binary] {
-                try await app.testing().test(.GET, "item/\(item.id.uuidString)", headers: self.web.cookieHeaders(cookie)) { res in
-                    #expect(res.body.string.contains("stage-none"))
-                    #expect(res.body.string.contains("can’t be shown in the browser"))
-                    #expect(!res.body.string.contains("data-placeholder hidden"))
-                }
+                let preview = try await FilesWebTests.preview(app, item.id, cookie: cookie)
+                #expect(preview["kind"] as? String == "none")
+                #expect(preview["inlineHref"] == nil)
             }
-            try await app.testing().test(.GET, "item/\(unknownText.id.uuidString)", headers: self.web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("stage-text"))
-                #expect(res.body.string.contains("plain words"))
-            }
+            let preview = try await FilesWebTests.preview(app, unknownText.id, cookie: cookie)
+            #expect(preview["kind"] as? String == "text")
+            #expect(preview["text"] as? String == "plain words")
         }
     }
 
@@ -55,14 +54,14 @@ struct PreviewTests {
             let song = try await client.upload(Data(repeating: 3, count: 512), name: "Banjo.m4a")
             let pdf = try await client.upload(Data("%PDF-1.4".utf8), name: "Itinerary.pdf")
             let cookie = try await self.web.signIn(app)
-            try await app.testing().test(.GET, "item/\(video.id.uuidString)", headers: self.web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("data-player=\"video\""))
-                #expect(res.body.string.contains("src=\"/view/\(video.id.uuidString)\""))
-                #expect(res.body.string.contains("data-probe=\"duration\""))
-            }
-            try await app.testing().test(.GET, "item/\(song.id.uuidString)", headers: self.web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("data-player=\"audio\""))
-            }
+            let moving = try await FilesWebTests.preview(app, video.id, cookie: cookie)
+            #expect(moving["kind"] as? String == "video")
+            #expect(moving["inlineHref"] as? String == "/view/\(video.id.uuidString)")
+            #expect((moving["details"] as? [[String: Any]])?.contains { $0["probe"] as? String == "duration" } == true)
+            let audio = try await FilesWebTests.preview(app, song.id, cookie: cookie)
+            #expect(audio["kind"] as? String == "audio")
+            #expect(audio["peaksHref"] as? String == "/peaks/\(song.id.uuidString)")
+            #expect(audio["bytes"] as? Int == 512)
             var range = self.web.cookieHeaders(cookie)
             range.add(name: .range, value: "bytes=0-99")
             try await app.testing().test(.GET, "view/\(video.id.uuidString)", headers: range) { res in
