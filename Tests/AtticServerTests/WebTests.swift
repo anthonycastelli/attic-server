@@ -207,19 +207,23 @@ struct WebTests {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             _ = try await TestClient.member(app, username: "riley")
-            let cookie = try await self.signIn(app)
             // Test requests come from no address at all, so they don't count as home.
-            try await app.testing().test(.GET, "server", headers: self.cookieHeaders(cookie)) { res in
-                #expect(res.status == .notFound)
-            }
+            let admin = try await AdminWeb.signIn(app, allowRemote: false)
+            #expect(try await admin.get("people").status == .notFound)
             try await app.settings.update { $0.remoteAdminAllowed = true }
-            try await app.testing().test(.GET, "server", headers: self.cookieHeaders(cookie)) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("riley"))
+            let people = try await admin.get("people")
+            #expect(people.status == .ok)
+            #expect(people.list("people").contains { $0["username"] as? String == "riley" })
+            for page in ["storage", "links", "health"] {
+                let answer = try await admin.get(page)
+                #expect(answer.status == .ok, "\(page)")
+                #expect(answer["heading"] != nil, "\(page)")
             }
-            for page in ["server/storage", "server/links", "server/health"] {
-                try await app.testing().test(.GET, page, headers: self.cookieHeaders(cookie)) { res in
+            // The pages themselves are the web app's.
+            for page in ["server", "server/people", "server/settings", "server/people/new"] {
+                try await app.testing().test(.GET, page, headers: self.cookieHeaders(admin.cookie)) { res in
                     #expect(res.status == .ok, "\(page)")
+                    #expect(res.body.string.contains("<div id=\"root\">"), "\(page)")
                 }
             }
         }
@@ -241,23 +245,22 @@ struct WebTests {
                 $0.remoteAdminAllowed = true
                 $0.remoteURL = "https://files.example.com"
             }
-            try await app.testing().test(.GET, "server/sign-in", headers: self.cookieHeaders(cookie)) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("https://files.example.com/auth/google/callback"))
-            }
-            var headers = self.cookieHeaders(cookie)
-            headers.add(name: "Sec-Fetch-Site", value: "same-origin")
-            try await app.testing().test(.POST, "server/sign-in", headers: headers, beforeRequest: { req in
-                try req.content.encode([
-                    "appleInApps": "on", "appleServicesID": "com.example.attic.web",
-                    "googleClientID": "client.apps.googleusercontent.com", "googleClientSecret": "shh",
-                ], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .seeOther)
-            })
+            let admin = AdminWeb(app: app, cookie: cookie)
+            let page = try await admin.get("sign-in")
+            #expect(page.status == .ok)
+            #expect(page["googleRedirect"] as? String == "https://files.example.com/auth/google/callback")
+            #expect(page["hasGoogleSecret"] as? Bool == false)
+            let put = try await admin.send(.PUT, "sign-in", [
+                "appleInApps": true, "appleServicesID": "com.example.attic.web",
+                "googleClientID": "client.apps.googleusercontent.com", "googleClientSecret": "shh-google-secret",
+            ])
+            #expect(put.status == .ok)
+            #expect(put["hasGoogleSecret"] as? Bool == true)
+            #expect(!put.text.contains("shh-google-secret"))
+            #expect(!(try await admin.get("sign-in").text.contains("shh-google-secret")))
             let saved = try await app.settings.current().signIn
             #expect(saved?.googleClientID == "client.apps.googleusercontent.com")
-            #expect(try saved?.sealedGoogleClientSecret.map { try app.identity.open($0) } == "shh")
+            #expect(try saved?.sealedGoogleClientSecret.map { try app.identity.open($0) } == "shh-google-secret")
             try await app.testing().test(.GET, "login") { res in
                 #expect(res.body.string.contains("Sign in with Google"))
                 #expect(res.body.string.contains("Sign in with Apple"))
@@ -270,34 +273,25 @@ struct WebTests {
 
     @Test func theAdminConsoleSetsAPassword() async throws {
         try await withTestApp { app in
-            _ = try await TestClient.owner(app)
+            let owner = try await TestClient.owner(app)
             let member = try await TestClient.member(app, username: "riley")
-            let cookie = try await self.signIn(app)
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            let page = "server/users/\(member.tokens.user.id)/password"
-            try await app.testing().test(.GET, page, headers: self.cookieHeaders(cookie)) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("Sign out their device"))
-            }
-            var headers = self.cookieHeaders(cookie)
-            headers.add(name: "Sec-Fetch-Site", value: "same-origin")
-            try await app.testing().test(.POST, page, headers: headers, beforeRequest: { req in
-                try req.content.encode(["password": "a brand new password", "confirm": "something else"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .badRequest)
-                #expect(res.body.string.contains("don&#39;t match") || res.body.string.contains("don't match"))
-            })
-            try await app.testing().test(.POST, page, headers: headers, beforeRequest: { req in
-                try req.content.encode(["password": "a brand new password", "confirm": "a brand new password", "signOutDevices": "on"],
-                                       as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .seeOther)
-            })
+            let admin = try await AdminWeb.signIn(app)
+            let id = member.tokens.user.id
+            #expect(try await admin.get("people/\(id)").object("can")["setPassword"] as? Bool == true)
+            let mismatch = try await admin.send(.POST, "people/\(id)/password", ["password": "a brand new password", "confirm": "something else"])
+            #expect(mismatch.status == .badRequest)
+            #expect(mismatch.reason.contains("don't match"))
+            #expect(try await admin.send(.POST, "people/\(id)/password", ["password": "short", "confirm": "short"]).status == .badRequest)
+            let set = try await admin.send(.POST, "people/\(id)/password",
+                                           ["password": "a brand new password", "confirm": "a brand new password", "signOutDevices": true])
+            #expect(set.status == .noContent)
+            #expect(try await member.status(.GET, Endpoint.me) == .unauthorized)
             _ = try await TestClient.login(app, username: "riley", password: "a brand new password")
-            try await app.testing().test(.GET, "server/people/\(member.tokens.user.id)?saved=password", headers: self.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("password is set"))
-                #expect(res.body.string.contains("Set Password"))
-            }
+            let page = try await admin.get("people/\(id)")
+            #expect(page.list("activity").contains { ($0["what"] as? String)?.hasPrefix("Password set by an admin") == true })
+            // Your own password is changed from Account.
+            #expect(try await admin.send(.POST, "people/\(owner.tokens.user.id)/password",
+                                         ["password": "a brand new password", "confirm": "a brand new password"]).status == .forbidden)
         }
     }
 

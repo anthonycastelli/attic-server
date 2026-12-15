@@ -2,20 +2,15 @@ import AtticAPI
 import Vapor
 
 /// Server › Network: the wizard's away-from-home choices after setup, through the same
-/// `RemoteAccess.apply`. Secrets go in and are sealed; the page never shows them again.
-extension AdminWebController {
+/// `RemoteAccess.apply`. Secrets go in and are sealed; the page never gets them back.
+extension AdminWebAPIController {
     struct NetworkStatus: Encodable {
         var title: String
         var detail: String
         var ok: Bool
-        var icon: String
     }
 
-    struct NetworkContext: Encodable {
-        var title = "Network – Attic server"
-        var section = "admin"
-        var tab = "network"
-        var user: Web.ShellUser
+    struct NetworkPage: Encodable {
         var mode: String
         var status: NetworkStatus
         var canCheck: Bool
@@ -26,47 +21,45 @@ extension AdminWebController {
         var tailnetName: String
         var hasTailscaleKey: Bool
         var proxyURL: String
+        /// What the last change did, step by step.
         var events: [RemoteAccess.Event]
         var helperName: String
         var helperLog: [String]
-        var saved: Bool
+        /// A change is still running.
         var busy: Bool
-        var error: String?
     }
 
     static func networkStatus(settings: ServerSettings, helpers: [String: HelperState]) -> NetworkStatus {
-        func status(_ title: String, _ detail: String, ok: Bool) -> NetworkStatus {
-            NetworkStatus(title: title, detail: detail, ok: ok, icon: ok ? "/icons.svg#check" : "/icons.svg#alert")
-        }
         let remote = settings.remoteURL ?? ""
         switch RemoteAccess.mode(of: settings) {
         case .home:
-            return status("Home only", "Attic isn't reachable away from home.", ok: true)
+            return NetworkStatus(title: "Home only", detail: "Attic isn't reachable away from home.", ok: true)
         case .ownProxy:
-            return status("Through your proxy", "Away from home, apps reach Attic at \(remote).", ok: true)
+            return NetworkStatus(title: "Through your proxy", detail: "Away from home, apps reach Attic at \(remote).", ok: true)
         case .cloudflare:
             if let problem = settings.cloudflare?.lastCheckProblem {
-                return status("Cloudflare Tunnel has a problem", problem, ok: false)
+                return NetworkStatus(title: "Cloudflare Tunnel has a problem", detail: problem, ok: false)
             }
             let state = helpers["cloudflared"] ?? .off
             return state == .running
-                ? status("Connected through Cloudflare", "Away from home, apps reach Attic at \(remote).", ok: true)
-                : status("Cloudflare Tunnel isn't connected", "The tunnel connector is \(state.rawValue). Away from home, apps can't reach \(remote).", ok: false)
+                ? NetworkStatus(title: "Connected through Cloudflare", detail: "Away from home, apps reach Attic at \(remote).", ok: true)
+                : NetworkStatus(title: "Cloudflare Tunnel isn't connected",
+                                detail: "The tunnel connector is \(state.rawValue). Away from home, apps can't reach \(remote).", ok: false)
         case .tailscale:
             let state = helpers["tailscaled"] ?? .off
             return state == .running
-                ? status("On your tailnet", "Devices on your tailnet reach Attic at \(remote).", ok: true)
-                : status("Tailscale isn't running", "Tailscale is \(state.rawValue). Devices on your tailnet can't reach \(remote).", ok: false)
+                ? NetworkStatus(title: "On your tailnet", detail: "Devices on your tailnet reach Attic at \(remote).", ok: true)
+                : NetworkStatus(title: "Tailscale isn't running",
+                                detail: "Tailscale is \(state.rawValue). Devices on your tailnet can't reach \(remote).", ok: false)
         }
     }
 
-    func networkContext(_ req: Request, saved: Bool = false, error: String? = nil) async throws -> NetworkContext {
-        let (_, me, settings) = try await self.requireAdmin(req)
+    static func networkPage(_ req: Request) async throws -> NetworkPage {
+        let settings = try await req.settings.current()
         let mode = RemoteAccess.mode(of: settings)
         let helper = mode == .cloudflare ? "cloudflared" : mode == .tailscale ? "tailscaled" : ""
         let log = req.application.remoteAccessLog
-        return await NetworkContext(
-            user: Web.shellUser(me),
+        return await NetworkPage(
             mode: mode.rawValue,
             status: Self.networkStatus(settings: settings, helpers: req.application.helpers.states()),
             canCheck: mode == .cloudflare || mode == .tailscale,
@@ -80,21 +73,22 @@ extension AdminWebController {
             events: log.events,
             helperName: helper,
             helperLog: helper.isEmpty ? [] : RemoteAccess.helperLog(helper, app: req.application),
-            saved: saved,
             busy: log.isBusy,
-            error: error,
         )
     }
 
     @Sendable
-    func network(req: Request) async throws -> View {
-        try await req.view.render("admin-network", self.networkContext(req, saved: req.query[String.self, at: "saved"] != nil))
+    func network(req: Request) async throws -> Response {
+        _ = try await Self.requireAdmin(req)
+        return try await Self.json(Self.networkPage(req))
     }
 
-    struct NetworkForm: Content {
+    struct NetworkBody: Content {
         var remoteMode: String?
+        /// Blank keeps the saved token.
         var apiToken: String?
         var publicHostname: String?
+        /// Blank keeps the saved key.
         var authKey: String?
         var tailnetName: String?
         var remoteProxyURL: String?
@@ -102,13 +96,14 @@ extension AdminWebController {
 
     @Sendable
     func saveNetwork(req: Request) async throws -> Response {
-        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
-        let (context, _, _) = try await self.requireAdmin(req)
-        let form = try req.content.decode(NetworkForm.self)
-        guard let mode = RemoteAccess.Mode(rawValue: form.remoteMode ?? "") else { throw Abort(.badRequest) }
+        let (context, _) = try await Self.requireAdmin(req)
+        let body = try req.content.decode(NetworkBody.self)
+        guard let mode = RemoteAccess.Mode(rawValue: body.remoteMode ?? "") else {
+            throw AtticError(.badRequest, "Choose how Attic is reached away from home.")
+        }
         let choice = RemoteAccess.Choice(
-            mode: mode, apiToken: form.apiToken, publicHostname: form.publicHostname,
-            authKey: form.authKey, tailnetName: form.tailnetName, proxyURL: form.remoteProxyURL,
+            mode: mode, apiToken: body.apiToken, publicHostname: body.publicHostname,
+            authKey: body.authKey, tailnetName: body.tailnetName, proxyURL: body.remoteProxyURL,
         )
         return try await self.runNetworkChange(req, context: context, action: "remote_access_changed", detail: mode.rawValue) { log in
             try await RemoteAccess.apply(choice, app: req.application, client: req.client, record: { await log.add($0) })
@@ -118,8 +113,7 @@ extension AdminWebController {
     /// Tests the current tunnel or tailnet again.
     @Sendable
     func checkNetwork(req: Request) async throws -> Response {
-        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
-        let (context, _, settings) = try await self.requireAdmin(req)
+        let (context, settings) = try await Self.requireAdmin(req)
         return try await self.runNetworkChange(req, context: context, action: nil, detail: "") { log in
             switch RemoteAccess.mode(of: settings) {
             case .cloudflare:
@@ -134,15 +128,15 @@ extension AdminWebController {
         }
     }
 
-    /// Runs one change at a time, and shows what it did on the page afterwards.
+    /// Runs one change at a time. Answers with the page, whose log shows what the change did;
+    /// a failure answers with the reason, and the page (loaded again) shows how far it got.
     func runNetworkChange(
         _ req: Request, context: AuthContext, action: String?, detail: String,
         _ body: (RemoteAccessLog) async throws -> Void,
     ) async throws -> Response {
         let log = req.application.remoteAccessLog
         guard await log.begin() else {
-            return try await req.view.render("admin-network", self.networkContext(req, error: "Another network change is still running."))
-                .encodeResponse(status: .conflict, for: req)
+            throw AtticError(.versionConflict, "Another network change is still running.")
         }
         do {
             try await body(log)
@@ -155,12 +149,11 @@ extension AdminWebController {
             // Anything else could carry a command line or a token: say less.
             default: "That didn't work. The log below shows how far it got."
             }
-            return try await req.view.render("admin-network", self.networkContext(req, error: reason))
-                .encodeResponse(status: .badRequest, for: req)
+            throw AtticError(.badRequest, reason)
         }
         if let action {
             await req.accounts.audit(user: context.user, action: action, detail: detail, ip: req.clientIP)
         }
-        return req.redirect(to: "/server/network?saved=1")
+        return try await Self.json(Self.networkPage(req))
     }
 }

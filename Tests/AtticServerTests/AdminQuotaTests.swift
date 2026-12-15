@@ -12,17 +12,18 @@ struct AdminQuotaTests {
             _ = try await TestClient.owner(app)
             let riley = try await TestClient.member(app, username: "riley", quota: 1000)
             _ = try await riley.upload(Data(repeating: 1, count: 850), name: "big.bin")
-            let web = WebTests()
-            let cookie = try await web.signIn(app)
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            try await app.testing().test(.GET, "server", headers: web.cookieHeaders(cookie)) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("class=\"quota-bar warning\""))
-                #expect(res.body.string.contains("aria-valuenow=\"85\""))
-            }
-            try await app.testing().test(.GET, "server/storage", headers: web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("quota-bar warning"))
-            }
+            let admin = try await AdminWeb.signIn(app)
+            let people = try await admin.get("people")
+            #expect(people.status == .ok)
+            let row = try #require(people.list("people").first { $0["username"] as? String == "riley" })
+            let meter = row["meter"] as? [String: Any]
+            #expect(meter?["level"] as? String == "warning")
+            #expect(meter?["percent"] as? Int == 85)
+            #expect((people["notice"] as? String)?.contains("85%") == true)
+            let storage = try await admin.get("storage")
+            let rileyRow = try #require(storage.list("rows").first { ($0["cells"] as? [String])?.first == "riley" })
+            #expect((rileyRow["meter"] as? [String: Any])?["level"] as? String == "warning")
+            #expect(rileyRow["meterColumn"] as? Int == 1)
         }
     }
 
@@ -31,5 +32,7 @@ struct AdminQuotaTests {
         #expect(WebController.Meter.quota(used: 10, of: 100, column: 2)?.level == "normal")
         #expect(WebController.Meter.quota(used: 96, of: 100, column: 2)?.level == "critical")
         #expect(WebController.Meter.quota(used: 150, of: 100, column: 2)?.percent == 100)
+        #expect(AdminWebAPIController.Meter.quota(used: 96, of: 100)?.level == "critical")
+        #expect(AdminWebAPIController.Meter.quota(used: 10, of: nil) == nil)
     }
 }

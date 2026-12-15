@@ -11,11 +11,11 @@ import VaporTesting
 struct AdminSettingsTests {
     let web = WebTests()
 
-    func form(_ fields: [String: String]) -> [String: String] {
-        var all = [
-            "name": "Attic", "timeZone": "UTC", "quota": "200 GB", "versions": "10", "trashDays": "30",
-            "links": "on", "linkDays": "30", "maxLinkDays": "365", "mcp": "on",
-            "smtpHost": "", "smtpPort": "587", "smtpUser": "", "smtpPassword": "", "smtpFrom": "",
+    func form(_ fields: [String: Any]) -> [String: Any] {
+        var all: [String: Any] = [
+            "name": "Attic", "timeZone": "UTC", "quota": "200 GB", "versions": 10, "trashDays": 30,
+            "links": true, "linkDays": 30, "maxLinkDays": 365, "mcp": true,
+            "smtpHost": "", "smtpPort": 587, "smtpUser": "", "smtpPassword": "", "smtpFrom": "",
         ]
         all.merge(fields) { $1 }
         return all
@@ -26,21 +26,19 @@ struct AdminSettingsTests {
             _ = try await TestClient.owner(app)
             _ = try await TestClient.member(app, username: "riley", quota: 200_000_000_000)
             _ = try await TestClient.member(app, username: "june", quota: 50_000_000_000)
-            let cookie = try await self.web.signIn(app)
-            try await app.settings.update { $0.remoteAdminAllowed = true }
+            let admin = try await AdminWeb.signIn(app)
 
-            try await app.testing().test(.GET, "server/settings", headers: self.web.cookieHeaders(cookie)) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("value=\"200 GB\""))
-                #expect(res.body.string.contains("move the person on the current default (200 GB)"))
-                #expect(res.body.string.contains("chip current\" href=\"/server/settings\""))
-            }
-            try await app.testing().test(.POST, "server/settings", headers: self.web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(self.form(["quota": "1 TB", "moveOnDefault": "on", "name": "Home Attic", "versions": "5"]), as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .seeOther)
-                #expect(res.headers.first(name: .location) == "/server/settings?saved=1")
-            })
+            let page = try await admin.get("settings")
+            #expect(page.status == .ok)
+            #expect(page.object("values")["quota"] as? String == "200 GB")
+            #expect(page["onDefault"] as? Int == 1)
+            #expect(page["currentDefault"] as? String == "200 GB")
+            #expect((page["timeZones"] as? [String])?.contains("UTC") == true)
+
+            let saved = try await admin.send(.PUT, "settings", self.form(["quota": "1 TB", "moveOnDefault": true, "name": "Home Attic", "versions": 5]))
+            #expect(saved.status == .ok)
+            #expect(saved.object("values")["quota"] as? String == "1 TB")
+            #expect(saved.object("values")["name"] as? String == "Home Attic")
             let settings = try await app.settings.current()
             #expect(settings.defaultQuotaBytes == 1_000_000_000_000)
             #expect(settings.name == "Home Attic")
@@ -56,33 +54,22 @@ struct AdminSettingsTests {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             _ = try await TestClient.member(app, username: "riley", quota: 200_000_000_000)
-            let cookie = try await self.web.signIn(app)
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            try await app.testing().test(.POST, "server/settings", headers: self.web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(self.form(["quota": ""]), as: .urlEncodedForm)
-            })
+            let admin = try await AdminWeb.signIn(app)
+            #expect(try await admin.send(.PUT, "settings", self.form(["quota": "", "moveOnDefault": false])).status == .ok)
             #expect(try await app.settings.current().defaultQuotaBytes == nil)
             #expect(try await UserRecord.query(on: app.db).filter(\.$username == "riley").first()?.quotaBytes == 200_000_000_000)
         }
     }
 
-    @Test func badValuesShowAnErrorAndKeepWhatWasTyped() async throws {
+    @Test func badValuesSayWhyAndChangeNothing() async throws {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
-            let cookie = try await self.web.signIn(app)
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            try await app.testing().test(.POST, "server/settings", headers: self.web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(self.form(["quota": "lots", "name": "Typed Name"]), as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .badRequest)
-                #expect(res.body.string.contains("200 GB or 1 TB"))
-                #expect(res.body.string.contains("value=\"Typed Name\""))
-            })
-            try await app.testing().test(.POST, "server/settings", headers: self.web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(self.form(["linkDays": "400", "maxLinkDays": "365"]), as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .badRequest)
-            })
+            let admin = try await AdminWeb.signIn(app)
+            let bad = try await admin.send(.PUT, "settings", self.form(["quota": "lots", "name": "Typed Name"]))
+            #expect(bad.status == .badRequest)
+            #expect(bad.reason.contains("200 GB or 1 TB"))
+            #expect(try await admin.send(.PUT, "settings", self.form(["linkDays": 400, "maxLinkDays": 365])).status == .badRequest)
+            #expect(try await admin.send(.PUT, "settings", self.form(["smtpHost": "smtp.example.com", "smtpFrom": "nobody"])).status == .badRequest)
             #expect(try await app.settings.current().name == "Attic")
         }
     }
@@ -90,23 +77,23 @@ struct AdminSettingsTests {
     @Test func aBlankPasswordKeepsTheSavedOne() async throws {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
-            let cookie = try await self.web.signIn(app)
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            let mail = ["smtpHost": "smtp.example.com", "smtpUser": "attic", "smtpFrom": "attic@example.com"]
-            try await app.testing().test(.POST, "server/settings", headers: self.web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(self.form(mail.merging(["smtpPassword": "secret"]) { $1 }), as: .urlEncodedForm)
-            })
-            let sealed = try await app.settings.current().smtp?.sealedPassword
-            #expect(sealed != nil)
-            try await app.testing().test(.POST, "server/settings", headers: self.web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(self.form(mail.merging(["smtpPort": "465"]) { $1 }), as: .urlEncodedForm)
-            })
+            let admin = try await AdminWeb.signIn(app)
+            let mail: [String: Any] = ["smtpHost": "smtp.example.com", "smtpUser": "attic", "smtpFrom": "attic@example.com"]
+            let first = try await admin.send(.PUT, "settings", self.form(mail.merging(["smtpPassword": "secret-mail-password"]) { $1 }))
+            #expect(first["hasSMTPPassword"] as? Bool == true)
+            #expect(!first.text.contains("secret-mail-password"))
+            let sealed = try #require(try await app.settings.current().smtp?.sealedPassword)
+            // Neither the password nor its sealed form ever comes back.
+            let page = try await admin.get("settings")
+            #expect(!page.text.contains("secret-mail-password"))
+            #expect(!page.text.contains(sealed))
+            _ = try await admin.send(.PUT, "settings", self.form(mail.merging(["smtpPort": 465]) { $1 }))
             let smtp = try await app.settings.current().smtp
             #expect(smtp?.sealedPassword == sealed)
             #expect(smtp?.port == 465)
-            try await app.testing().test(.POST, "server/settings", headers: self.web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(self.form([:]), as: .urlEncodedForm)
-            })
+            _ = try await admin.send(.PUT, "settings", self.form(mail.merging(["removeSMTPPassword": true]) { $1 }))
+            #expect(try await app.settings.current().smtp?.sealedPassword == nil)
+            _ = try await admin.send(.PUT, "settings", self.form([:]))
             #expect(try await app.settings.current().smtp == nil)
         }
     }
@@ -115,32 +102,25 @@ struct AdminSettingsTests {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             _ = try await TestClient.member(app, username: "riley")
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            let cookie = try await WebSession.cookie(app, username: "riley", password: "another good password")
-            #expect(!cookie.isEmpty)
-            try await app.testing().test(.GET, "server/settings", headers: self.web.cookieHeaders(cookie)) { res in
-                #expect(res.status == .forbidden)
-            }
-            try await app.testing().test(.POST, "server/settings", headers: self.web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(self.form(["quota": "1 TB"]), as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .forbidden)
-            })
+            let member = try await AdminWeb.signIn(app, username: "riley", password: "another good password")
+            #expect(!member.cookie.isEmpty)
+            #expect(try await member.get("settings").status == .forbidden)
+            #expect(try await member.send(.PUT, "settings", self.form(["quota": "1 TB"])).status == .forbidden)
             #expect(try await app.settings.current().defaultQuotaBytes == 200_000_000_000)
         }
     }
 
     @Test func quotasReadInGigabytesOrTerabytes() {
-        #expect(AdminWebController.parseQuota("200") == .some(200_000_000_000))
-        #expect(AdminWebController.parseQuota("200 GB") == .some(200_000_000_000))
-        #expect(AdminWebController.parseQuota("1tb") == .some(1_000_000_000_000))
-        #expect(AdminWebController.parseQuota("1,5 TB") == .some(1_500_000_000_000))
-        #expect(AdminWebController.parseQuota("  ") == .some(nil))
-        #expect(AdminWebController.parseQuota("-5") == nil)
-        #expect(AdminWebController.parseQuota("lots") == nil)
-        #expect(AdminWebController.quotaText(1_000_000_000_000) == "1 TB")
-        #expect(AdminWebController.quotaText(200_000_000_000) == "200 GB")
-        #expect(AdminWebController.quotaText(1_500_000_000_000) == "1500 GB")
+        #expect(AdminWebAPIController.parseQuota("200") == .some(200_000_000_000))
+        #expect(AdminWebAPIController.parseQuota("200 GB") == .some(200_000_000_000))
+        #expect(AdminWebAPIController.parseQuota("1tb") == .some(1_000_000_000_000))
+        #expect(AdminWebAPIController.parseQuota("1,5 TB") == .some(1_500_000_000_000))
+        #expect(AdminWebAPIController.parseQuota("  ") == .some(nil))
+        #expect(AdminWebAPIController.parseQuota("-5") == nil)
+        #expect(AdminWebAPIController.parseQuota("lots") == nil)
+        #expect(AdminWebAPIController.quotaText(1_000_000_000_000) == "1 TB")
+        #expect(AdminWebAPIController.quotaText(200_000_000_000) == "200 GB")
+        #expect(AdminWebAPIController.quotaText(1_500_000_000_000) == "1500 GB")
     }
 
     @Test func oldAdminAddressesRedirectToServer() async throws {

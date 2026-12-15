@@ -231,35 +231,53 @@ struct MoveTests {
         try await withTestApp { app in
             _ = try await self.seed(app)
             try await app.settings.update {
-                $0.remoteAdminAllowed = true
                 $0.lanURL = "http://intersect.local:8080"
                 $0.setupComplete = true
             }
-            let web = AdminNetworkTests()
-            let cookie = try await web.signIn(app, username: "anthony", password: "correct horse battery")
-            var body = ""
-            try await app.testing().test(.GET, "server/move", headers: WebTests().cookieHeaders(cookie)) { res in
-                #expect(res.status == .ok)
-                body = res.body.string
-            }
-            #expect(body.contains("Make Move File"))
-            #expect(body.contains("intersect.local"))
+            let admin = try await AdminWeb.signIn(app)
+            var page = try await admin.get("move")
+            #expect(page.status == .ok)
+            #expect(page["isMoving"] as? Bool == false)
+            #expect((page["homeAddress"] as? String)?.contains("intersect.local") == true)
+            #expect(page["minimumLength"] as? Int == MoveBundle.minimumPassphraseLength)
 
-            #expect(try await web.post(app, "server/move", cookie: cookie, ["passphrase": "short", "confirm": "short"]).0 == .badRequest)
-            #expect(try await web.post(app, "server/move", cookie: cookie, ["passphrase": Self.passphrase, "confirm": Self.passphrase + "!"]).0 == .badRequest)
+            #expect(try await admin.send(.POST, "move", ["passphrase": "short", "confirm": "short"]).status == .badRequest)
+            #expect(try await admin.send(.POST, "move", ["passphrase": Self.passphrase, "confirm": Self.passphrase + "!"]).status == .badRequest)
             #expect(!app.moveMode.isMoving)
 
-            let made = try await web.post(app, "server/move", cookie: cookie, ["passphrase": Self.passphrase, "confirm": Self.passphrase])
-            #expect(made.1 == "/server/move?ready=1")
+            page = try await admin.send(.POST, "move", ["passphrase": Self.passphrase, "confirm": Self.passphrase])
+            #expect(page.status == .ok)
+            #expect(page["isMoving"] as? Bool == true)
+            #expect(page["bundleName"] != nil)
+            #expect(!page.text.contains(Self.passphrase))
             #expect(app.moveMode.isMoving)
-            try await app.testing().test(.GET, "server/move", headers: WebTests().cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("Cancel the Move"))
-            }
-            try await app.testing().test(.GET, "server/move/file", headers: WebTests().cookieHeaders(cookie)) { res in
+            // The file itself downloads from the server, not through the app's JSON.
+            try await app.testing().test(.GET, "server/move/file", headers: WebTests().cookieHeaders(admin.cookie)) { res in
                 #expect(res.status == .ok)
+                #expect(res.headers.first(name: .contentDisposition)?.hasPrefix("attachment") == true)
                 #expect(res.body.readableBytes > 1000)
             }
-            #expect(try await web.post(app, "server/move/cancel", cookie: cookie, [:]).1 == "/server/move?cancelled=1")
+            // Checking files mid-move only looks.
+            let checked = try await admin.send(.POST, "move/check")
+            #expect(checked.status == .ok)
+            #expect(checked.object("check")["checked"] != nil)
+
+            page = try await admin.send(.POST, "move/cancel")
+            #expect(page["isMoving"] as? Bool == false)
+            #expect(!app.moveMode.isMoving)
+            try await app.testing().test(.GET, "server/move/file", headers: WebTests().cookieHeaders(admin.cookie)) { res in
+                #expect(res.status == .notFound)
+            }
+        }
+    }
+
+    @Test func onlyAdminsMoveTheServer() async throws {
+        try await withTestApp { app in
+            _ = try await self.seed(app)
+            _ = try await TestClient.member(app, username: "riley")
+            let member = try await AdminWeb.signIn(app, username: "riley", password: "another good password")
+            #expect(try await member.get("move").status == .forbidden)
+            #expect(try await member.send(.POST, "move", ["passphrase": Self.passphrase, "confirm": Self.passphrase]).status == .forbidden)
             #expect(!app.moveMode.isMoving)
         }
     }

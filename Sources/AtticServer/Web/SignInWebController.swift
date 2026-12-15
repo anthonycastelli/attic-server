@@ -18,8 +18,6 @@ struct SignInWebController: RouteCollection {
         auth.get("google", "callback", use: self.googleCallback)
         auth.post("apple", "callback", use: self.appleCallback)
 
-        routes.get("server", "sign-in", use: self.adminPage)
-        routes.post("server", "sign-in", use: self.saveAdmin)
     }
 
     // MARK: Starting
@@ -257,86 +255,4 @@ struct SignInWebController: RouteCollection {
         return WebController.uncached(req.redirect(to: "/login?" + query))
     }
 
-    // MARK: Server › Sign-in
-
-    struct AdminContext: Encodable {
-        var title = "Sign-in – Attic server"
-        var section = "admin"
-        var tab = "sign-in"
-        var user: Web.ShellUser
-        var appleInApps: Bool
-        var appleServicesID: String
-        var googleClientID: String
-        var hasGoogleSecret: Bool
-        var baseURL: String?
-        var googleRedirect: String?
-        var appleRedirect: String?
-        var appleDomain: String?
-        var saved: Bool
-        var error: String?
-    }
-
-    func requireAdmin(_ req: Request) async throws -> (AuthContext, ServerSettings) {
-        let context = try Web.requireUser(req)
-        guard context.user.role.isAdmin else { throw Abort(.forbidden) }
-        let settings = try await req.settings.current()
-        guard Web.isLocal(req) || settings.remoteAdminAllowed else { throw Abort(.notFound) }
-        return (context, settings)
-    }
-
-    @Sendable
-    func adminPage(req: Request) async throws -> View {
-        let (context, settings) = try await self.requireAdmin(req)
-        return try await self.renderAdmin(req, context: context, settings: settings, saved: req.query[String.self, at: "saved"] != nil, error: nil)
-    }
-
-    func renderAdmin(_ req: Request, context: AuthContext, settings: ServerSettings, saved: Bool, error: String?) async throws -> View {
-        let signIn = settings.signIn ?? ServerSettings.SignInSettings()
-        let base = settings.signInBaseURL
-        return try await req.view.render("admin-sign-in", AdminContext(
-            user: Web.shellUser(req.accounts.userDTO(context.user)),
-            appleInApps: signIn.appleInApps,
-            appleServicesID: signIn.appleServicesID ?? "",
-            googleClientID: signIn.googleClientID ?? "",
-            hasGoogleSecret: signIn.sealedGoogleClientSecret != nil,
-            baseURL: base?.absoluteString,
-            googleRedirect: base?.appending(path: "auth/google/callback").absoluteString,
-            appleRedirect: base?.appending(path: "auth/apple/callback").absoluteString,
-            appleDomain: base?.host(),
-            saved: saved,
-            error: error,
-        ))
-    }
-
-    struct AdminForm: Content {
-        var appleInApps: String?
-        var appleServicesID: String?
-        var googleClientID: String?
-        var googleClientSecret: String?
-        var removeGoogleSecret: String?
-    }
-
-    @Sendable
-    func saveAdmin(req: Request) async throws -> Response {
-        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
-        let (context, _) = try await self.requireAdmin(req)
-        let form = try req.content.decode(AdminForm.self)
-        let trimmed = { (value: String?) -> String? in
-            let text = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return text.isEmpty ? nil : text
-        }
-        let secret = trimmed(form.googleClientSecret)
-        let sealed = try secret.map { try req.application.identity.seal($0) }
-        try await req.settings.update { settings in
-            var signIn = settings.signIn ?? ServerSettings.SignInSettings()
-            signIn.appleInApps = form.appleInApps == "on"
-            signIn.appleServicesID = trimmed(form.appleServicesID)
-            signIn.googleClientID = trimmed(form.googleClientID)
-            if let sealed { signIn.sealedGoogleClientSecret = sealed }
-            if form.removeGoogleSecret == "on" || signIn.googleClientID == nil { signIn.sealedGoogleClientSecret = nil }
-            settings.signIn = signIn
-        }
-        await req.accounts.audit(user: context.user, action: "sign_in_settings_changed", detail: "", ip: req.clientIP)
-        return req.redirect(to: "/server/sign-in?saved=1")
-    }
 }

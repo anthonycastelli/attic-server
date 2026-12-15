@@ -4,29 +4,16 @@ import Foundation
 import Testing
 import VaporTesting
 
-/// Admin › Network: every away-from-home choice from setup can be made, changed or
-/// removed afterwards, and nothing secret comes back on the page.
+/// Server › Network: every away-from-home choice from setup can be made, changed or
+/// removed afterwards, and nothing secret comes back to the page.
 struct AdminNetworkTests {
     func signIn(_ app: Application, username: String, password: String) async throws -> String {
         try await WebSession.signIn(app, username: username, password: password).session?.string ?? ""
     }
 
-    /// Posts the form and returns the status, the redirect and the page.
-    func post(_ app: Application, _ path: String, cookie: String, _ form: [String: String]) async throws -> (HTTPStatus, String?, String) {
-        var result: (HTTPStatus, String?, String) = (.ok, nil, "")
-        try await app.testing().test(.POST, path, headers: WebTests().cookieHeaders(cookie), beforeRequest: { req in
-            try req.content.encode(form, as: .urlEncodedForm)
-        }) { res in result = (res.status, res.headers.first(name: .location), res.body.string) }
-        return result
-    }
-
-    func page(_ app: Application, cookie: String) async throws -> String {
-        var body = ""
-        try await app.testing().test(.GET, "server/network", headers: WebTests().cookieHeaders(cookie)) { res in
-            #expect(res.status == .ok)
-            body = res.body.string
-        }
-        return body
+    /// Saves a network choice; answers with the page after it (or the reason it failed).
+    func save(_ admin: AdminWeb, _ form: [String: Any]) async throws -> AdminWeb.Answer {
+        try await admin.send(.PUT, "network", form)
     }
 
     func serverInfo(_ app: Application) async throws -> ServerInfo {
@@ -40,24 +27,28 @@ struct AdminNetworkTests {
             let fake = SetupTests.FakeCloudflare(eventLoop: app.eventLoopGroup.any())
             app.clients.use { _ in fake }
             _ = try await TestClient.owner(app)
-            let cookie = try await self.signIn(app, username: "anthony", password: "correct horse battery")
             try await app.settings.update {
-                $0.remoteAdminAllowed = true
                 $0.lanURL = "http://intersect.local:8080"
                 $0.setupComplete = true
             }
-            var body = try await self.page(app, cookie: cookie)
-            #expect(body.contains("Home only"))
-            #expect(body.contains("http://intersect.local:8080"))
+            let admin = try await AdminWeb.signIn(app)
+            var page = try await admin.get("network")
+            #expect(page.status == .ok)
+            #expect(page["mode"] as? String == "home")
+            #expect(page.object("status")["title"] as? String == "Home only")
+            #expect(page["homeAddress"] as? String == "http://intersect.local:8080")
 
             // Own proxy: only an HTTPS address.
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "own-proxy", "remoteProxyURL": "http://files.example.com"]).0 == .badRequest)
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "own-proxy", "remoteProxyURL": "https://files.example.com"]).1 == "/server/network?saved=1")
+            #expect(try await self.save(admin, ["remoteMode": "own-proxy", "remoteProxyURL": "http://files.example.com"]).status == .badRequest)
+            page = try await self.save(admin, ["remoteMode": "own-proxy", "remoteProxyURL": "https://files.example.com"])
+            #expect(page.status == .ok)
+            #expect(page["proxyURL"] as? String == "https://files.example.com")
             #expect(try await app.settings.current().publicBaseURL?.host() == "files.example.com")
             #expect(try await self.serverInfo(app).remoteURL?.absoluteString == "https://files.example.com")
 
             // Cloudflare: a tunnel and a record, with the token sealed and never shown.
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "cloudflare", "apiToken": "cf-token", "publicHostname": "Attic.Example.com"]).1 == "/server/network?saved=1")
+            page = try await self.save(admin, ["remoteMode": "cloudflare", "apiToken": "cf-token", "publicHostname": "Attic.Example.com"])
+            #expect(page.status == .ok)
             var settings = try await app.settings.current()
             let cloudflare = try #require(settings.cloudflare)
             #expect(settings.remoteURL == "https://attic.example.com")
@@ -65,20 +56,21 @@ struct AdminNetworkTests {
             #expect(try app.identity.open(cloudflare.sealedToken) == "cf-token")
             #expect(fake.calls.filter { $0 == "POST /accounts/a1/cfd_tunnel" }.count == 1)
             #expect(try await self.serverInfo(app).remoteURL?.absoluteString == "https://attic.example.com")
-            body = try await self.page(app, cookie: cookie)
-            #expect(body.contains("attic.example.com"))
-            #expect(body.contains("Saved. Leave blank to keep it."))
-            #expect(!body.contains("cf-token"))
-            #expect(!body.contains("connector-token"))
-            #expect(body.contains("tunnel"))
+            page = try await admin.get("network")
+            #expect(page["cloudflareHost"] as? String == "attic.example.com")
+            #expect(page["hasCloudflareToken"] as? Bool == true)
+            #expect(!page.text.contains("cf-token"))
+            #expect(!page.text.contains(cloudflare.sealedToken))
+            #expect(!page.text.contains("connector-token"))
+            #expect(page.text.contains("tunnel"))
 
             // The same address with a new token keeps the tunnel and replaces the token.
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "cloudflare", "apiToken": "cf-token-2", "publicHostname": "attic.example.com"]).1 == "/server/network?saved=1")
+            #expect(try await self.save(admin, ["remoteMode": "cloudflare", "apiToken": "cf-token-2", "publicHostname": "attic.example.com"]).status == .ok)
             settings = try await app.settings.current()
             #expect(try app.identity.open(settings.cloudflare?.sealedToken ?? "") == "cf-token-2")
             #expect(settings.cloudflare?.tunnelID == cloudflare.tunnelID)
             // Blank keeps it too.
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "cloudflare", "publicHostname": "attic.example.com"]).1 == "/server/network?saved=1")
+            #expect(try await self.save(admin, ["remoteMode": "cloudflare", "publicHostname": "attic.example.com"]).status == .ok)
             #expect(try app.identity.open(try await app.settings.current().cloudflare?.sealedToken ?? "") == "cf-token-2")
             #expect(fake.calls.filter { $0 == "POST /accounts/a1/cfd_tunnel" }.count == 1)
             #expect(!fake.calls.contains("DELETE /accounts/a1/cfd_tunnel/t1234567"))
@@ -89,9 +81,10 @@ struct AdminNetworkTests {
             }
 
             // Switching to Tailscale removes the tunnel and its records first.
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "tailscale", "authKey": "nope", "tailnetName": "attic.tail1234.ts.net"]).0 == .badRequest)
+            #expect(try await self.save(admin, ["remoteMode": "tailscale", "authKey": "nope", "tailnetName": "attic.tail1234.ts.net"]).status == .badRequest)
             #expect(try await app.settings.current().cloudflare != nil)
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "tailscale", "authKey": "tskey-auth-secret", "tailnetName": "attic.tail1234.ts.net"]).1 == "/server/network?saved=1")
+            page = try await self.save(admin, ["remoteMode": "tailscale", "authKey": "tskey-auth-secret", "tailnetName": "attic.tail1234.ts.net"])
+            #expect(page.status == .ok)
             settings = try await app.settings.current()
             #expect(settings.cloudflare == nil)
             #expect(settings.remoteURL == "https://attic.tail1234.ts.net")
@@ -102,20 +95,22 @@ struct AdminNetworkTests {
             #expect(fake.calls.contains("DELETE /zones/z1/dns_records/r1"))
             #expect(fake.calls.contains("DELETE /zones/z1/dns_records/r2"))
             #expect(fake.calls.contains("DELETE /accounts/a1/cfd_tunnel/t1234567"))
-            body = try await self.page(app, cookie: cookie)
-            #expect(body.contains("attic.tail1234.ts.net"))
-            #expect(!body.contains("tskey-auth-secret"))
-            #expect(body.contains("removed attic.example.com"))
+            #expect(page["tailnetName"] as? String == "attic.tail1234.ts.net")
+            #expect(page["hasTailscaleKey"] as? Bool == true)
+            #expect(!page.text.contains("tskey-auth-secret"))
+            #expect(page.list("events").contains { ($0["text"] as? String)?.contains("removed attic.example.com") == true })
+            #expect(try await admin.get("network").text.contains("removed attic.example.com"))
 
             // Home only turns it all off, and links go back to the home address.
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "home"]).1 == "/server/network?saved=1")
+            #expect(try await self.save(admin, ["remoteMode": "home"]).status == .ok)
             settings = try await app.settings.current()
             #expect(settings.remoteURL == nil)
             #expect(settings.tailscale == nil)
             #expect(settings.cloudflare == nil)
             #expect(settings.publicBaseURL == settings.lanBaseURL)
             #expect(try await self.serverInfo(app).remoteURL == nil)
-            #expect(try await self.page(app, cookie: cookie).contains("Home only"))
+            #expect(try await admin.get("network").object("status")["title"] as? String == "Home only")
+            #expect(try await self.save(admin, ["remoteMode": "nowhere"]).status == .badRequest)
         }
     }
 
@@ -145,13 +140,16 @@ struct AdminNetworkTests {
             fake.failOn = "POST /zones/z1/dns_records"
             app.clients.use { _ in fake }
             _ = try await TestClient.owner(app)
-            let cookie = try await self.signIn(app, username: "anthony", password: "correct horse battery")
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            let (status, _, body) = try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "cloudflare", "apiToken": "cf-token", "publicHostname": "attic.example.com"])
-            #expect(status == .badRequest)
-            #expect(body.contains("Cloudflare: nope"))
-            #expect(body.contains("rollback"))
-            #expect(!body.contains("cf-token"))
+            let admin = try await AdminWeb.signIn(app)
+            let failed = try await self.save(admin, ["remoteMode": "cloudflare", "apiToken": "cf-token", "publicHostname": "attic.example.com"])
+            #expect(failed.status == .badRequest)
+            #expect(failed.reason.contains("Cloudflare: nope"))
+            #expect(!failed.text.contains("cf-token"))
+            // The page, loaded again, shows how far it got.
+            let page = try await admin.get("network")
+            #expect(page.text.contains("rollback"))
+            #expect(!page.text.contains("cf-token"))
+            #expect(page["busy"] as? Bool == false)
             #expect(try await app.settings.current().remoteURL == nil)
             #expect(try await app.settings.current().cloudflare == nil)
         }
@@ -161,30 +159,27 @@ struct AdminNetworkTests {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             _ = try await TestClient.member(app, username: "riley")
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            let cookie = try await self.signIn(app, username: "riley", password: "another good password")
-            try await app.testing().test(.GET, "server/network", headers: WebTests().cookieHeaders(cookie)) { res in
-                #expect(res.status == .forbidden)
-            }
-            #expect(try await self.post(app, "server/network", cookie: cookie, ["remoteMode": "own-proxy", "remoteProxyURL": "https://files.example.com"]).0 == .forbidden)
+            let member = try await AdminWeb.signIn(app, username: "riley", password: "another good password")
+            #expect(try await member.get("network").status == .forbidden)
+            #expect(try await self.save(member, ["remoteMode": "own-proxy", "remoteProxyURL": "https://files.example.com"]).status == .forbidden)
+            #expect(try await member.send(.POST, "network/check").status == .forbidden)
             #expect(try await app.settings.current().remoteURL == nil)
 
             // Away from home, the console stays closed unless the owner allows it.
+            let owner = try await AdminWeb.signIn(app, allowRemote: false)
             try await app.settings.update { $0.remoteAdminAllowed = false }
-            let owner = try await self.signIn(app, username: "anthony", password: "correct horse battery")
-            try await app.testing().test(.GET, "server/network", headers: WebTests().cookieHeaders(owner)) { res in
-                #expect(res.status == .notFound)
-            }
+            #expect(try await owner.get("network").status == .notFound)
+            #expect(try await self.save(owner, ["remoteMode": "own-proxy", "remoteProxyURL": "https://files.example.com"]).status == .notFound)
         }
     }
 
     @Test func theStatusSaysWhetherTheHelperIsUp() {
         var settings = ServerSettings()
-        #expect(AdminWebController.networkStatus(settings: settings, helpers: [:]).title == "Home only")
+        #expect(AdminWebAPIController.networkStatus(settings: settings, helpers: [:]).title == "Home only")
         settings.remoteURL = "https://attic.tail1234.ts.net"
         settings.tailscale = .init(sealedAuthKey: "sealed", hostname: "attic", tailnetName: "tail1234.ts.net")
-        #expect(AdminWebController.networkStatus(settings: settings, helpers: ["tailscaled": .running]).ok)
-        let down = AdminWebController.networkStatus(settings: settings, helpers: ["tailscaled": .failed])
+        #expect(AdminWebAPIController.networkStatus(settings: settings, helpers: ["tailscaled": .running]).ok)
+        let down = AdminWebAPIController.networkStatus(settings: settings, helpers: ["tailscaled": .failed])
         #expect(!down.ok)
         #expect(down.detail.contains("failed"))
     }

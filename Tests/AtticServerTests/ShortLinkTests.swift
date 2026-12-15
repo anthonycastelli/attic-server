@@ -168,34 +168,28 @@ struct ShortLinkTests {
     @Test func adminsAddRemoveAndReorderDomains() async throws {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
-            let web = WebTests()
-            let cookie = try await web.signIn(app)
-            try await app.settings.update { $0.remoteAdminAllowed = true }
-            try await app.testing().test(.GET, "server/links", headers: web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("Set up remote access first"))
-            }
+            let admin = try await AdminWeb.signIn(app)
+            #expect(try await admin.get("links").object("shortLinks")["hasRemote"] as? Bool == false)
             try await app.settings.update { $0.remoteURL = "https://attic.smithfamily.net" }
-            func post(_ form: [String: String]) async throws -> String? {
-                var location: String?
-                try await app.testing().test(.POST, "server/short-links", headers: web.cookieHeaders(cookie), beforeRequest: { req in
-                    try req.content.encode(form, as: .urlEncodedForm)
-                }) { res in location = res.headers.first(name: .location) }
-                return location
+            func post(_ body: [String: Any]) async throws -> AdminWeb.Answer {
+                try await admin.send(.POST, "short-links", body)
             }
-            #expect(try await post(["action": "add", "host": "https://Go.SmithFamily.net/"]) == "/server/links?saved=1")
-            #expect(try await post(["action": "add", "host": "anth.io"]) == "/server/links?saved=1")
-            #expect(try await post(["action": "add", "host": "anth.io"])?.contains("error=") == true)
-            #expect(try await post(["action": "add", "host": "attic.smithfamily.net"])?.contains("error=") == true)
+            #expect(try await post(["action": "add", "host": "https://Go.SmithFamily.net/"]).status == .ok)
+            #expect(try await post(["action": "add", "host": "anth.io"]).status == .ok)
+            #expect(try await post(["action": "add", "host": "anth.io"]).status == .badRequest)
+            #expect(try await post(["action": "add", "host": "attic.smithfamily.net"]).status == .badRequest)
             #expect(try await app.settings.current().shortLinkDomains.map(\.host) == ["go.smithfamily.net", "anth.io"])
-            try await app.testing().test(.GET, "server/links", headers: web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("https://anth.io/abc123"))
-                #expect(res.body.string.contains("Make Default"))
-            }
+            let panel = try await admin.get("links").object("shortLinks")
+            let domains = panel["domains"] as? [[String: Any]] ?? []
+            #expect(domains.map { $0["example"] as? String } == ["https://go.smithfamily.net/abc123", "https://anth.io/abc123"])
+            #expect(domains.map { $0["isDefault"] as? Bool } == [true, false])
 
-            _ = try await post(["action": "default", "host": "anth.io"])
+            let moved = try await post(["action": "default", "host": "anth.io"])
+            #expect((moved["domains"] as? [[String: Any]])?.first?["host"] as? String == "anth.io")
             #expect(try await app.settings.current().shortLinkDomains.map(\.host) == ["anth.io", "go.smithfamily.net"])
             _ = try await post(["action": "remove", "host": "anth.io"])
             #expect(try await app.settings.current().shortLinkDomains.map(\.host) == ["go.smithfamily.net"])
+            #expect(try await post(["action": "remove", "host": "anth.io"]).status == .badRequest)
         }
     }
 
