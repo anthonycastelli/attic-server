@@ -112,15 +112,17 @@ struct ConcurrencyTests {
             let port = Int.random(in: 20000..<40000)
             try await app.server.start(address: .hostname("127.0.0.1", port: port))
             let base = URL(string: "http://127.0.0.1:\(port)")!
+            // Held long enough that a busy CI machine finishes the reads well inside it;
+            // the check is the order, not a time limit.
             let writer = Task {
                 try await app.store.exclusive {
                     try await app.store.backgroundDatabase.writeTransaction { _ in
-                        try await Task.sleep(for: .seconds(3))
+                        try await Task.sleep(for: .seconds(8))
+                        return Date()
                     }
                 }
             }
             try await Task.sleep(for: .milliseconds(300))
-            let start = Date()
             var failure: (any Error)?
             do {
                 for _ in 0..<10 {
@@ -130,12 +132,12 @@ struct ConcurrencyTests {
             } catch {
                 failure = error
             }
-            let elapsed = Date().timeIntervalSince(start)
+            let readsDone = Date()
             let written = await writer.result
             await app.server.shutdown()
             #expect(failure == nil, "\(String(describing: failure))")
-            #expect((try? written.get()) != nil, "\(written)")
-            #expect(elapsed < 1.5, "Reads waited \(elapsed) s behind a write")
+            let writeDone = try written.get()
+            #expect(readsDone < writeDone, "Reads waited for the write to finish")
         }
     }
 
