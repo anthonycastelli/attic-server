@@ -9,6 +9,8 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-15
+
 ### Fixed
 
 - Devices stay signed in when the reply to a sign-in renewal never reaches them (the Mac
@@ -195,7 +197,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/anthonycastelli/attic-server/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/anthonycastelli/attic-server/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/anthonycastelli/attic-server/compare/v0.1.7...v0.2.0
 [0.1.7]: https://github.com/anthonycastelli/attic-server/compare/v0.1.6...v0.1.7
