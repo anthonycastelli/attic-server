@@ -1,8 +1,0 @@
-<tr>
-  <td class="name"><a href="#(file.href)">
-    <span class="thumb #(file.icon)">#if(file.thumb):<img src="#(file.thumb)" alt="" loading="lazy">#else:<svg class="i"><use href="/icons.svg\##(file.icon)"/></svg>#endif</span>
-    <span class="item-name"><span>#(file.name)</span><span class="meta">#(file.size) · #(file.modified)</span></span>
-  </a></td>
-  <td class="hide-narrow muted">#if(file.folderHref):<a class="quiet" href="#(file.folderHref)">#(file.folder)</a>#else:#(file.folder)#endif</td>
-  <td class="actions"><button class="ghost small" type="button" data-item-action="delete" data-id="#(file.id)" data-name="#(file.name)">Move to Trash</button></td>
-</tr>

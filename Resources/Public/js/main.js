@@ -3,17 +3,13 @@
 // edit a file and reload.
 //
 //   lib/       shared helpers: the API, dialogs, toasts, copying, building elements
-//   files/     folders and files: uploads, item actions, sharing, links
-//   preview/   a file's own page: image, audio, video and Markdown previews
+//   files/     the public file-request page (folders and files are the React app's now)
+//   preview/   share pages: image, audio, video and Markdown previews
 //   admin/     admin pages, and joining from an invite
 //   passkeys   signing in with a passkey, and adding one from Account
 import { wireAdmin } from "./admin/admin.js";
 import { wireAppearance } from "./appearance.js";
-import { wireComments } from "./files/comments.js";
 import { wireFileRequest } from "./files/file-request.js";
-import { wireFolderPage } from "./files/folder-page.js";
-import { wireItemActions } from "./files/item-actions.js";
-import { wireRewind } from "./files/rewind.js";
 import { wireCopyButtons } from "./lib/clipboard.js";
 import { wirePasskeys } from "./passkeys.js";
 import { wirePreview } from "./preview/preview.js";
@@ -21,11 +17,7 @@ import { wirePreview } from "./preview/preview.js";
 // Modules run once the page is parsed, so the elements are all there.
 wireAppearance();
 wireCopyButtons();
-wireFolderPage();
 wireFileRequest();
-wireComments();
-wireItemActions();
-wireRewind();
 wirePreview();
 wireAdmin();
 wirePasskeys();
