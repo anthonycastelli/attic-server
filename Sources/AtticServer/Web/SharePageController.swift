@@ -3,14 +3,13 @@ import Crypto
 import Fluent
 import Vapor
 
-/// The page a share link opens: `/files/<token>`. Anyone with the link can view; a
-/// private link asks for its password first, and can require an Attic sign-in.
+/// A share link's bytes: `/files/<token>/download`, `view`, `thumb`, `peaks`, `zip` and the
+/// link-preview picture, plus a file request's uploads. The page itself (`/files/<token>`
+/// and `/files/<token>/i/<item>`) is the web app's, fed by `ShareLinkAPI`. Anyone with the
+/// link can use these; a private link needs its password first, and can require a sign-in.
 struct SharePageController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let files = routes.grouped("files", ":token")
-        files.get(use: self.page)
-        files.post(use: self.unlock)
-        files.get("i", ":itemID", use: self.page)
         files.get("preview.jpg", use: self.previewImage)
         files.get("i", ":itemID", "preview.jpg", use: self.previewImage)
         files.get("download", use: self.download)
@@ -32,55 +31,73 @@ struct SharePageController: RouteCollection {
         var settings: ServerSettings
     }
 
-    /// A usable link, or the page to answer with instead.
-    enum Resolution {
-        case success(Resolved)
-        case failure(Response)
+    /// Why a link can't be used right now. The web app shows `heading` and `message`; the
+    /// byte routes answer with `status`.
+    enum Problem: String, Error {
+        case notFound, linksOff, expired, revoked, needsSignIn, needsPassword, notInLink, noDownloadsLeft
+
+        var status: HTTPStatus {
+            switch self {
+            case .notFound, .notInLink: .notFound
+            case .linksOff: .forbidden
+            case .expired, .revoked, .noDownloadsLeft: .gone
+            case .needsSignIn, .needsPassword: .unauthorized
+            }
+        }
+
+        var heading: String {
+            switch self {
+            case .notFound: "Link not found"
+            case .linksOff: "Links are off"
+            case .expired: "This link has expired"
+            case .revoked: "This link was turned off"
+            case .needsSignIn: "Sign in to open this link"
+            case .needsPassword: "A private link – shared from Attic"
+            case .notInLink: "Not found"
+            case .noDownloadsLeft: "No downloads left"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .notFound: "This link doesn't exist, or what it shared was deleted."
+            case .linksOff: "The person who runs this Attic has turned share links off."
+            case .expired, .revoked: "Ask the person who sent it for a new one."
+            case .needsSignIn: "This link is only for people with an account on this Attic."
+            case .needsPassword: "This link needs a password. Ask the person who sent it."
+            case .notInLink: "That isn't part of this link."
+            case .noDownloadsLeft: "This link has been downloaded as many times as its owner allowed."
+            }
+        }
     }
 
-    struct Message: Encodable {
-        var title: String
-        var serverName: String
-        var heading: String
-        var message: String
-        var actionHref: String?
-        var actionTitle: String?
-    }
-
-    static func message(_ req: Request, status: HTTPStatus, heading: String, message: String) async throws -> Response {
+    /// Finds an active link the request may use, or says why not. Doesn't check the password.
+    static func resolve(_ req: Request, token: String?) async throws -> Result<Resolved, Problem> {
         let settings = try await req.settings.current()
-        return try await req.view.render("message", Message(
-            title: "\(heading) – Attic",
-            serverName: settings.name,
-            heading: heading,
-            message: message,
-        )).encodeResponse(status: status, for: req)
-    }
-
-    /// Finds an active link, or answers with the page explaining why it doesn't work.
-    func resolve(_ req: Request) async throws -> Resolution {
-        let settings = try await req.settings.current()
-        guard let token = req.parameters.get("token"),
+        guard let token,
               let link = try await ShareLinkRecord.query(on: req.db).filter(\.$token == token).first(),
               let root = try await ItemRecord.find(link.itemID, on: req.db), !root.isDeleted
-        else {
-            return try await .failure(Self.message(req, status: .notFound, heading: "Link not found",
-                                                   message: "This link doesn't exist, or what it shared was deleted."))
-        }
-        guard settings.publicLinksEnabled else {
-            return try await .failure(Self.message(req, status: .forbidden, heading: "Links are off",
-                                                   message: "The person who runs this Attic has turned share links off."))
-        }
-        guard link.isActive() else {
-            let expired = link.revokedAt == nil
-            return try await .failure(Self.message(req, status: .gone, heading: expired ? "This link has expired" : "This link was turned off",
-                                                   message: "Ask the person who sent it for a new one."))
-        }
-        if link.requireSignIn, req.authContext == nil {
-            let response = req.redirect(to: "/login?next=\(req.url.path)")
-            return .failure(response)
-        }
+        else { return .failure(.notFound) }
+        guard settings.publicLinksEnabled else { return .failure(.linksOff) }
+        guard link.isActive() else { return .failure(link.revokedAt == nil ? .expired : .revoked) }
+        if link.requireSignIn, req.authContext == nil { return .failure(.needsSignIn) }
         return .success(Resolved(link: link, root: root, settings: settings))
+    }
+
+    /// The link behind a byte route, unlocked: a sign-in link sends people to sign in, a
+    /// locked one back to its page for the password, and anything else that's wrong is an error.
+    func unlocked(_ req: Request) async throws -> Resolved {
+        let token = req.parameters.get("token")
+        switch try await Self.resolve(req, token: token) {
+        case let .failure(problem):
+            if problem == .needsSignIn {
+                throw Abort.redirect(to: "/login?next=" + (("/files/" + (token ?? "")).addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "%2F"))
+            }
+            throw Abort(problem.status, reason: problem.message)
+        case let .success(resolved):
+            guard Self.isUnlocked(resolved.link, req: req) else { throw Abort.redirect(to: "/files/\(resolved.link.token)") }
+            return resolved
+        }
     }
 
     // MARK: Password
@@ -100,221 +117,20 @@ struct SharePageController: RouteCollection {
         return proof == self.unlockProof(link, key: req.application.identity.signingKeyData)
     }
 
-    struct PasswordContext: Encodable {
-        var title: String
-        var serverName: String
-        var error: String?
-        var og: LinkPreview.OpenGraph?
-    }
-
-    struct PasswordForm: Content {
-        var password: String
-    }
-
-    func passwordPage(_ resolved: Resolved, error: String?, status: HTTPStatus = .ok, req: Request) async throws -> Response {
-        // The page says nothing about what the link shares until the password is in.
-        try await req.view.render("share-password", PasswordContext(
-            title: "A private link – shared from Attic",
-            serverName: resolved.settings.name,
-            error: error,
-            og: LinkPreview.privateTags(token: resolved.link.token, base: LinkPreview.baseURL(resolved.settings, req: req), needsSignIn: false),
-        )).encodeResponse(status: status, for: req)
-    }
-
-    @Sendable
-    func unlock(req: Request) async throws -> Response {
-        let resolved: Resolved
-        switch try await self.resolve(req) {
-        case let .failure(response): return response
-        case let .success(value): resolved = value
-        }
-        guard let hash = resolved.link.passwordHash else { return req.redirect(to: "/files/\(resolved.link.token)") }
-        let limiter = req.application.linkPasswordLimiter
-        let key = "link:\(resolved.link.token):\(req.clientIP)"
-        do {
-            try await limiter.check(key)
-        } catch {
-            return try await self.passwordPage(resolved, error: "Too many tries. Wait a few minutes and try again.", status: .tooManyRequests, req: req)
-        }
-        let form = try req.content.decode(PasswordForm.self)
-        guard try await req.password.async.verify(form.password, created: hash) else {
-            await limiter.recordFailure(key)
-            return try await self.passwordPage(resolved, error: "That password isn't right.", status: .unauthorized, req: req)
-        }
-        await limiter.reset(key)
-        let response = req.redirect(to: "/files/\(resolved.link.token)")
-        response.cookies[Self.cookieName(resolved.link.token)] = HTTPCookies.Value(
-            string: Self.unlockProof(resolved.link, key: req.application.identity.signingKeyData),
-            maxAge: 12 * 3600,
-            path: "/files/\(resolved.link.token)",
-            isSecure: Web.isHTTPS(req),
-            isHTTPOnly: true,
-            sameSite: .lax,
-        )
-        return response
-    }
-
-    // MARK: Pages
-
-    struct Row: Encodable {
-        var name: String
-        var href: String
-        var icon: String
-        var thumb: String?
-        /// A bigger picture, for the gallery.
-        var cover: String?
-        var isVideo: Bool
-        var meta: String
-        var modified: String
-        var size: String
-        var downloadHref: String?
-    }
-
-    struct PageContext: Encodable {
-        var title: String
-        var name: String
-        var serverName: String
-        var crumbs: [Web.Crumb]
-        var expires: String?
-        var downloadHref: String?
-        var isFolder: Bool
-        var summary: String
-        var items: [Row]
-        var preview: FilePreview?
-        var icon: String
-        var sharedBy: String
-        var sharerInitials: String
-        var sharedAt: String
-        var kind: String
-        var size: String
-        var modified: String
-        var access: String
-        var og: LinkPreview.OpenGraph?
-        /// Everything in the folder as one zip.
-        var zipHref: String?
-        /// Mostly photos and videos: shown as tiles rather than a list.
-        var isGallery = false
-    }
-
     /// An item inside the link: the link's own item or something below it.
-    func target(_ resolved: Resolved, req: Request) async throws -> ItemRecord? {
+    static func target(_ resolved: Resolved, itemID: String?, req: Request) async throws -> ItemRecord? {
         // A file request shows none of what's in its folder.
         if resolved.link.allowUpload { return nil }
-        guard let id = req.parameters.get("itemID", as: UUID.self) else { return resolved.root }
+        guard let itemID else { return resolved.root }
+        guard let id = UUID(uuidString: itemID) else { return nil }
         guard let item = try await ItemRecord.find(id, on: req.db), !item.isDeleted else { return nil }
         if try id == resolved.root.requireID() { return item }
         return try await req.store.isDescendant(item, of: resolved.root, on: req.db) ? item : nil
     }
 
-    @Sendable
-    func page(req: Request) async throws -> Response {
-        let resolved: Resolved
-        switch try await self.resolve(req) {
-        case let .failure(response): return response
-        case let .success(value): resolved = value
-        }
-        guard Self.isUnlocked(resolved.link, req: req) else {
-            return try await self.passwordPage(resolved, error: nil, req: req)
-        }
-        if req.parameters.get("itemID") == nil { await Self.countView(resolved.link, req: req) }
-        if resolved.link.allowUpload { return try await self.requestPage(resolved, req: req) }
-        guard let item = try await self.target(resolved, req: req) else {
-            return try await Self.message(req, status: .notFound, heading: "Not found", message: "That isn't part of this link.")
-        }
-        let link = resolved.link
-        let token = link.token
-        let canDownload = link.allowDownload && !link.downloadsUsedUp
-        let rootID = try resolved.root.requireID()
-        let itemID = try item.requireID()
-        let zone = resolved.settings.timeZone
-        let sharer = try await UserRecord.find(link.createdBy, on: req.db)
-
-        // Breadcrumbs from the link's item down to this one.
-        var crumbs: [Web.Crumb] = []
-        var current = item.parentID
-        while let id = current, itemID != rootID, let parent = try await ItemRecord.find(id, on: req.db) {
-            let href = id == rootID ? "/files/\(token)" : "/files/\(token)/i/\(id.uuidString)"
-            crumbs.insert(Web.Crumb(id: id, name: parent.name, href: href), at: 0)
-            if id == rootID { break }
-            current = parent.parentID
-        }
-
-        var context = PageContext(
-            title: "\(item.name) – shared from Attic",
-            name: item.name,
-            serverName: resolved.settings.name,
-            crumbs: crumbs,
-            expires: link.expiresAt.map(Web.day),
-            downloadHref: nil,
-            isFolder: item.kind == .folder,
-            summary: "",
-            items: [],
-            preview: nil,
-            icon: Web.icon(item.kind, name: item.name),
-            sharedBy: sharer?.displayName ?? "",
-            sharerInitials: Web.initials(sharer?.displayName ?? ""),
-            sharedAt: Web.day(link.createdAt ?? Date()),
-            kind: Web.kindDescription(item.name),
-            size: Web.size(item.size),
-            modified: Web.date(item.modifiedAt, timeZone: zone),
-            access: canDownload ? "View and download" : "View only",
-        )
-        let base = LinkPreview.baseURL(resolved.settings, req: req)
-        if item.kind == .folder {
-            let (children, _) = try await req.store.children(of: itemID, after: nil, limit: 5000)
-            let sorted = children.sorted { ($0.kind == .folder ? 0 : 1, $0.name.lowercased()) < ($1.kind == .folder ? 0 : 1, $1.name.lowercased()) }
-            context.og = try await self.tags(link, item: item, itemID: itemID == rootID ? nil : itemID, childCount: sorted.count,
-                                             base: base, settings: resolved.settings, req: req)
-            context.summary = "\(sorted.count) items · \(Web.size(sorted.reduce(0) { $0 + ($1.kind == .file ? $1.size : 0) }))"
-            let visible = sorted.filter { !$0.name.hasPrefix(".") }
-            let media = visible.filter { $0.kind == .file && [.image, .video].contains(FileType.of($0.name)) }.count
-            context.isGallery = media >= 3 && Double(media) >= Double(visible.count) * 0.6
-            if canDownload, !visible.isEmpty {
-                context.zipHref = itemID == rootID ? "/files/\(token)/zip" : "/files/\(token)/zip/\(itemID.uuidString)"
-            }
-            context.items = try visible.map { child in
-                let childID = try child.requireID()
-                return Row(
-                    name: child.name,
-                    href: "/files/\(token)/i/\(childID.uuidString)",
-                    icon: Web.icon(child.kind, name: child.name),
-                    thumb: Self.thumb(child, token: token, size: .small),
-                    cover: Self.thumb(child, token: token, size: .large),
-                    isVideo: FileType.of(child.name) == .video,
-                    meta: Web.meta(child.kind, name: child.name, size: child.size),
-                    modified: Web.date(child.modifiedAt, timeZone: zone),
-                    size: child.kind == .folder ? "—" : Web.size(child.size),
-                    downloadHref: canDownload && child.kind == .file ? "/files/\(token)/download/\(childID.uuidString)" : nil,
-                )
-            }
-        } else {
-            context.og = try await self.tags(link, item: item, itemID: itemID == rootID ? nil : itemID, childCount: nil,
-                                             base: base, settings: resolved.settings, req: req)
-            if canDownload {
-                context.downloadHref = itemID == rootID ? "/files/\(token)/download" : "/files/\(token)/download/\(itemID.uuidString)"
-            }
-            var extra = [FilePreview.Detail(label: "Access", value: context.access)]
-            if let expires = context.expires { extra.append(FilePreview.Detail(label: "Expires", value: expires)) }
-            context.preview = try await FilePreview.make(
-                name: item.name,
-                size: item.size,
-                createdAt: item.createdAt,
-                modifiedAt: item.modifiedAt,
-                path: req.store.path(of: item),
-                inlineHref: "/files/\(token)/view/\(itemID.uuidString)",
-                downloadHref: context.downloadHref,
-                timeZone: zone,
-                extra: extra,
-            )
-        }
-        let response: Response = try await req.view.render("share", context).encodeResponse(for: req)
-        response.headers.replaceOrAdd(name: "Referrer-Policy", value: "no-referrer")
-        return response
-    }
-
     /// A link anyone can open shows what it shares; one with a password or a sign-in doesn't.
     /// The picture is drawn now (briefly waited for) so the tags can give its real size.
-    func tags(
+    static func tags(
         _ link: ShareLinkRecord, item: ItemRecord, itemID: UUID?, childCount: Int?, base: String,
         settings: ServerSettings, req: Request,
     ) async throws -> LinkPreview.OpenGraph {
@@ -375,7 +191,7 @@ struct SharePageController: RouteCollection {
             path = await images.privateCard()
         } else {
             let resolved = Resolved(link: link, root: root, settings: settings)
-            guard let item = try await self.target(resolved, req: req) else { throw Abort(.notFound) }
+            guard let item = try await Self.target(resolved, itemID: req.parameters.get("itemID"), req: req) else { throw Abort(.notFound) }
             var childCount: Int?
             if item.kind == .folder {
                 childCount = try await req.store.children(of: item.requireID(), after: nil, limit: 5000).0.count
@@ -389,18 +205,12 @@ struct SharePageController: RouteCollection {
     }
 
     private func file(_ req: Request, inline: Bool) async throws -> Response {
-        let resolved: Resolved
-        switch try await self.resolve(req) {
-        case let .failure(response): return response
-        case let .success(value): resolved = value
-        }
-        guard Self.isUnlocked(resolved.link, req: req) else { return req.redirect(to: "/files/\(resolved.link.token)") }
+        let resolved = try await self.unlocked(req)
         guard inline || resolved.link.allowDownload else { throw Abort(.forbidden) }
         if !inline, resolved.link.downloadsUsedUp {
-            return try await Self.message(req, status: .gone, heading: "No downloads left",
-                                          message: "This link has been downloaded as many times as its owner allowed.")
+            throw Abort(Problem.noDownloadsLeft.status, reason: Problem.noDownloadsLeft.message)
         }
-        guard let item = try await self.target(resolved, req: req), item.kind == .file else { throw Abort(.notFound) }
+        guard let item = try await Self.target(resolved, itemID: req.parameters.get("itemID"), req: req), item.kind == .file else { throw Abort(.notFound) }
         if !inline {
             resolved.link.downloadCount += 1
             try await resolved.link.update(on: req.db)
@@ -419,12 +229,8 @@ struct SharePageController: RouteCollection {
 
     @Sendable
     func thumb(req: Request) async throws -> Response {
-        let resolved: Resolved
-        switch try await self.resolve(req) {
-        case let .failure(response): return response
-        case let .success(value): resolved = value
-        }
-        guard Self.isUnlocked(resolved.link, req: req), let item = try await self.target(resolved, req: req) else {
+        guard case let .success(resolved) = try await Self.resolve(req, token: req.parameters.get("token")),
+              Self.isUnlocked(resolved.link, req: req), let item = try await Self.target(resolved, itemID: req.parameters.get("itemID"), req: req) else {
             throw Abort(.notFound)
         }
         return try await Thumbnails.response(for: item, req: req)
@@ -433,18 +239,12 @@ struct SharePageController: RouteCollection {
     /// A folder in the link, everything in it, as one zip. It counts as one download.
     @Sendable
     func zip(req: Request) async throws -> Response {
-        let resolved: Resolved
-        switch try await self.resolve(req) {
-        case let .failure(response): return response
-        case let .success(value): resolved = value
-        }
-        guard Self.isUnlocked(resolved.link, req: req) else { return req.redirect(to: "/files/\(resolved.link.token)") }
+        let resolved = try await self.unlocked(req)
         guard resolved.link.allowDownload else { throw Abort(.forbidden) }
         if resolved.link.downloadsUsedUp {
-            return try await Self.message(req, status: .gone, heading: "No downloads left",
-                                          message: "This link has been downloaded as many times as its owner allowed.")
+            throw Abort(Problem.noDownloadsLeft.status, reason: Problem.noDownloadsLeft.message)
         }
-        guard let folder = try await self.target(resolved, req: req), folder.kind == .folder else { throw Abort(.notFound) }
+        guard let folder = try await Self.target(resolved, itemID: req.parameters.get("itemID"), req: req), folder.kind == .folder else { throw Abort(.notFound) }
         let name = folder.name
         let zip = try await ZipStream(entries: req.store.zipEntries(of: folder, named: name))
         resolved.link.downloadCount += 1
@@ -478,12 +278,12 @@ struct SharePageController: RouteCollection {
     @Sendable
     func peaks(req: Request) async throws -> Response {
         let resolved: Resolved
-        switch try await self.resolve(req) {
-        case let .failure(response): return response
+        switch try await Self.resolve(req, token: req.parameters.get("token")) {
+        case let .failure(problem): throw Abort(problem.status)
         case let .success(value): resolved = value
         }
         guard Self.isUnlocked(resolved.link, req: req) else { throw Abort(.unauthorized) }
-        guard let item = try await self.target(resolved, req: req) else { throw Abort(.notFound) }
+        guard let item = try await Self.target(resolved, itemID: req.parameters.get("itemID"), req: req) else { throw Abort(.notFound) }
         return try await AudioPeaks.response(for: item, req: req)
     }
 }

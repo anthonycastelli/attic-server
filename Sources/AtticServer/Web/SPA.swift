@@ -18,8 +18,9 @@ enum SPA {
         ResourcePaths.directory(app) + "Web/"
     }
 
-    /// Paths that are never pages: a miss there is a real 404, not the app.
-    static let serverPrefixes = ["/api/", "/auth/", "/oauth/", "/.well-known/", "/mcp", "/s/", "/_dev/"]
+    /// Paths that are never pages: a miss there is a real 404, not the app. (`/oauth/` isn't
+    /// one: the MCP consent page is the app's `/oauth/consent`; the OAuth endpoints are routes.)
+    static let serverPrefixes = ["/api/", "/auth/", "/.well-known/", "/mcp", "/s/", "/_dev/"]
 
     /// Served when `Resources/Web` has no build (running from source, and the tests): the
     /// head tags still go in, and the page says how to get the app.

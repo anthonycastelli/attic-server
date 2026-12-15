@@ -4,7 +4,8 @@ import Fluent
 import Vapor
 
 /// OAuth 2.1 for MCP clients: metadata discovery, dynamic registration, a consent screen
-/// signed in with Attic, and PKCE-only authorization codes. Tokens are ordinary Attic
+/// signed in with Attic (the web app's `/oauth/consent`, backed by `OAuthConsentAPI`), and
+/// PKCE-only authorization codes. Tokens are ordinary Attic
 /// device tokens, so each connected assistant shows in Account › Devices and can be
 /// signed out there.
 struct OAuthController: RouteCollection {
@@ -15,7 +16,6 @@ struct OAuthController: RouteCollection {
         let oauth = routes.grouped("oauth")
         oauth.post("register", use: self.register)
         oauth.get("authorize", use: self.authorizePage)
-        oauth.post("authorize", use: self.authorize)
         oauth.post("token", use: self.token)
     }
 
@@ -135,24 +135,6 @@ struct OAuthController: RouteCollection {
         var scope: String?
     }
 
-    struct ScopeChoice: Encodable {
-        var name: String
-        var title: String
-        var detail: String
-        var checked: Bool
-    }
-
-    struct ConsentContext: Encodable {
-        var title = "Connect an assistant – Attic"
-        var serverName: String
-        var clientName: String
-        var redirectHost: String
-        var username: String
-        var scopes: [ScopeChoice]
-        var query: [Field]
-        var proof: String
-    }
-
     func validate(_ query: AuthorizeQuery, req: Request) async throws -> OAuthClientRecord {
         guard try await req.settings.current().mcpEnabled else { throw Abort(.forbidden, reason: "MCP is turned off on this server.") }
         guard let client = try await OAuthClientRecord.query(on: req.db).filter(\.$clientID == query.client_id).first() else {
@@ -176,90 +158,12 @@ struct OAuthController: RouteCollection {
         return Data(mac).base64EncodedString()
     }
 
+    /// The authorization endpoint clients open in a browser: it hands the request, unchanged,
+    /// to the web app's consent page, which checks it and asks the signed-in person.
     @Sendable
-    func authorizePage(req: Request) async throws -> View {
-        let query = try req.query.decode(AuthorizeQuery.self)
-        let client = try await self.validate(query, req: req)
-        guard let context = req.authContext else {
-            let next = req.url.string.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "/"
-            throw Abort.redirect(to: "/login?next=\(next)")
-        }
-        let settings = try await req.settings.current()
-        let requested = query.scope.map(Scope.parse) ?? [.read]
-        let adminAllowed = settings.mcpAdminScopeAllowed && context.user.role.isAdmin
-        var choices = [
-            ScopeChoice(name: "read", title: "Read your files", detail: "List, search and open files in your Attic.", checked: true),
-            ScopeChoice(name: "write", title: "Change your files", detail: "Create, edit, move and delete. Deleted files go to the trash.",
-                        checked: requested.contains(.write)),
-            ScopeChoice(name: "share", title: "Share links", detail: "Create links to your files.", checked: requested.contains(.share)),
-        ]
-        if adminAllowed {
-            choices.append(ScopeChoice(name: "admin", title: "Run the server", detail: "See people, storage and health.", checked: false))
-        }
-        var fields = [
-            "response_type": query.response_type, "client_id": query.client_id, "redirect_uri": query.redirect_uri,
-            "code_challenge": query.code_challenge, "code_challenge_method": query.code_challenge_method,
-        ]
-        if let state = query.state { fields["state"] = state }
-        return try await req.view.render("oauth-consent", ConsentContext(
-            serverName: settings.name,
-            clientName: client.name,
-            redirectHost: URL(string: query.redirect_uri)?.host() ?? query.redirect_uri,
-            username: context.user.username,
-            scopes: choices,
-            query: fields.sorted { $0.key < $1.key }.map { Field(name: $0.key, value: $0.value) },
-            proof: Self.consentProof(query, deviceID: context.deviceID, key: req.application.identity.signingKeyData),
-        ))
-    }
-
-    struct Field: Encodable {
-        var name: String
-        var value: String
-    }
-
-    struct ConsentForm: Content {
-        var decision: String
-        var proof: String
-        var scopes: [String]?
-    }
-
-    @Sendable
-    func authorize(req: Request) async throws -> Response {
-        let query = try req.content.decode(AuthorizeQuery.self)
-        let form = try req.content.decode(ConsentForm.self)
-        let client = try await self.validate(query, req: req)
-        guard let context = req.authContext else { throw Abort(.unauthorized) }
-        let expected = Self.consentProof(query, deviceID: context.deviceID, key: req.application.identity.signingKeyData)
-        guard form.proof == expected else { throw Abort(.forbidden, reason: "This consent form has expired. Try connecting again.") }
-
-        var redirect = URLComponents(string: query.redirect_uri)!
-        var items = redirect.queryItems ?? []
-        if let state = query.state { items.append(URLQueryItem(name: "state", value: state)) }
-        guard form.decision == "allow" else {
-            items.append(URLQueryItem(name: "error", value: "access_denied"))
-            redirect.queryItems = items
-            return req.redirect(to: redirect.string!)
-        }
-        let settings = try await req.settings.current()
-        var scopes = Set((form.scopes ?? []).compactMap(Scope.init(rawValue:))).intersection(Self.scopesOffered)
-        scopes.insert(.read)
-        if scopes.contains(.admin), !(settings.mcpAdminScopeAllowed && context.user.role.isAdmin) { scopes.remove(.admin) }
-
-        let code = RandomToken.make()
-        let record = OAuthCodeRecord()
-        record.codeHash = RandomToken.hash(code)
-        record.clientID = client.clientID
-        record.userID = context.userID
-        record.redirectURI = query.redirect_uri
-        record.codeChallenge = query.code_challenge
-        record.scopes = Scope.format(scopes)
-        record.expiresAt = Date().addingTimeInterval(600)
-        try await record.create(on: req.db)
-        await req.accounts.audit(user: context.user, action: "mcp_authorized", detail: "\(client.name): \(record.scopes)", ip: req.clientIP)
-
-        items.append(URLQueryItem(name: "code", value: code))
-        redirect.queryItems = items
-        return req.redirect(to: redirect.string!)
+    func authorizePage(req: Request) async throws -> Response {
+        let query = req.url.query.map { "?" + $0 } ?? ""
+        return req.redirect(to: "/oauth/consent" + query)
     }
 
     // MARK: Tokens

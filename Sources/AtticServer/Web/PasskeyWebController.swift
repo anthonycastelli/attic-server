@@ -132,16 +132,15 @@ struct PasskeyWebController: RouteCollection {
         }
     }
 
+    /// Answers JSON like the other passkey routes: the web app's Account page calls it.
     @Sendable
     func remove(req: Request) async throws -> Response {
-        if let site = req.headers.first(name: "Sec-Fetch-Site"), site == "cross-site" { throw Abort(.forbidden) }
+        try Self.checkSameSite(req)
         let context = try Web.requireUser(req)
         guard let id = req.parameters.get("passkeyID", as: UUID.self) else { throw Abort(.notFound) }
-        do {
+        return try await Self.answering {
             try await req.accounts.removePasskey(id, from: context.user, ip: req.clientIP)
-            return req.redirect(to: "/account?passkey=removed")
-        } catch let error as AtticError {
-            return req.redirect(to: "/account?error=" + (error.reason.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+            return try Self.json(Redirect(redirect: "/account?passkey=removed"))
         }
     }
 

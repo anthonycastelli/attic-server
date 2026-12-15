@@ -1,4 +1,4 @@
-// The admin pages, and the pages people reach from an admin's invitation.
+// The admin pages.
 import { confirmDialog } from "../lib/dialogs.js";
 import { toast } from "../lib/toast.js";
 import { wireNewPerson } from "./new-person.js";
@@ -16,10 +16,8 @@ export function wireAdmin() {
   if (new URLSearchParams(location.search).get("welcome")) toast("Welcome to Attic. Your space is ready.");
 }
 
-/// Joining from an invite, and an admin setting someone's password.
+/// An admin setting someone's password.
 function wireOtherPasswordForms() {
-  const join = document.querySelector("[data-join]");
-  if (join) { wirePasswordFields(join); return; }
   const password = document.querySelector("form.settings input[name=password]");
   if (password) wirePasswordFields(password.form);
 }

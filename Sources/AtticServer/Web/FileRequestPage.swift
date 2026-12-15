@@ -3,36 +3,9 @@ import Fluent
 import Vapor
 
 /// A file request: a link to a folder that lets anyone with it add files, and see nothing.
-/// Uploads use the same chunked sessions as the apps, made for the link's owner.
+/// Uploads use the same chunked sessions as the apps, made for the link's owner. The page is
+/// the web app's (`ShareLinkAPI` describes it); these are the routes it sends files to.
 extension SharePageController {
-    struct RequestContext: Encodable {
-        var title: String
-        var serverName: String
-        var folderName: String
-        var askedBy: String
-        var expires: String?
-        var token: String
-        var og: LinkPreview.OpenGraph?
-    }
-
-    func requestPage(_ resolved: Resolved, req: Request) async throws -> Response {
-        let owner = try await UserRecord.find(resolved.link.createdBy, on: req.db)
-        let folderName = try await req.store.displayName(of: resolved.root)
-        let base = LinkPreview.baseURL(resolved.settings, req: req)
-        let context = RequestContext(
-            title: "Send files to \(owner?.displayName ?? "Attic")",
-            serverName: resolved.settings.name,
-            folderName: folderName,
-            askedBy: owner?.displayName ?? "Someone",
-            expires: resolved.link.expiresAt.map(Web.day),
-            token: resolved.link.token,
-            og: LinkPreview.privateTags(token: resolved.link.token, base: base, needsSignIn: resolved.link.requireSignIn),
-        )
-        let response: Response = try await req.view.render("file-request", context).encodeResponse(for: req)
-        response.headers.replaceOrAdd(name: "Referrer-Policy", value: "no-referrer")
-        return response
-    }
-
     /// Counts an opening of the link's page, leaving out apps fetching a link preview.
     static func countView(_ link: ShareLinkRecord, req: Request) async {
         let agent = req.headers.first(name: .userAgent)?.lowercased() ?? ""
@@ -59,7 +32,7 @@ extension SharePageController {
 
     /// The link, checked as one that takes files right now.
     private func requestLink(_ req: Request) async throws -> Resolved {
-        guard case let .success(resolved) = try await self.resolve(req), resolved.link.allowUpload,
+        guard case let .success(resolved) = try await Self.resolve(req, token: req.parameters.get("token")), resolved.link.allowUpload,
               Self.isUnlocked(resolved.link, req: req)
         else { throw Abort(.notFound) }
         return resolved
