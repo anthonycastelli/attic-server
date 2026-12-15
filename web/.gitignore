@@ -1,1 +1,3 @@
 node_modules/
+# TypeScript's incremental-build cache, written by `tsc -b`.
+*.tsbuildinfo
