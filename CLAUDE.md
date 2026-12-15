@@ -24,3 +24,10 @@ type checker (build them with `+=` a piece at a time).
   and date, commit `Release X.Y.Z`, push, then run `server.yml` with that version. The
   workflow refuses a version with no changelog section, and puts the section in the
   annotated `vX.Y.Z` tag and its GitHub release.
+
+## Web app
+
+- The browser UI is the React app in `web/` (see `web/README.md`). Swift is only the API:
+  no HTML in Swift beyond the SPA's `index.html` and its link-preview head tags.
+- Endpoints only the web needs go under `/api/v1/web` in `Sources/AtticServer/WebAPI/`.
+- Before pushing web changes, run `npm run build` in `web/` (it type-checks first).

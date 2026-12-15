@@ -28,8 +28,10 @@ The Mac and iPhone app has its own build notes in the
 | --- | --- |
 | `Sources/AtticServer/` | The server: `App`, `API`, `Auth`, `Store`, `Watcher`, `Sync`, `Share`, `Web`, `MCP` (with OAuth), `Setup`, `Commands`, `Jobs`, `Helpers`, `Dev` |
 | `Sources/attic/` | The `attic` binary (`serve`, `doctor`, `backup`, `restore`, `setup reset`) |
-| `Resources/Views/` | Leaf templates for share pages, the file browser, admin and account; `setup/` holds one partial per setup step |
-| `Resources/Public/` | Static files. `attic.css` imports the styles in `css/`, one file per area; `js/main.js` loads the scripts in `js/`, plain ES modules. No build step: edit and reload |
+| `Sources/AtticServer/WebAPI/` | The JSON endpoints only the web app uses, under `/api/v1/web`, one controller per area |
+| `web/` | The web app: React, TypeScript and React Router, built with Vite. See [web/README.md](../web/README.md) |
+| `Resources/Web/` | The web app's build (not committed). The server serves it, and answers any other page address with its `index.html` |
+| `Resources/Public/` | Logos, icons and the link-preview card, served as they are and used by the server to draw share pictures |
 | `deploy/` | Compose files for production and local development, the container start script, `install.sh` and `upgrade.sh` |
 | `Tools/` | Dev stack scripts |
 | `docs/` | These guides, with their screenshots and images |
@@ -63,6 +65,22 @@ Variables dev mode reads:
 | `ATTIC_WATCHER` | off |
 | `ATTIC_DEV_SETUP` | off. `1` skips the seeded data and starts in the setup wizard |
 
+### The web app
+
+The server is only the API; the browser UI is the React app in `web/`. Work on it with
+Vite's dev server beside `swift run attic serve --dev`:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite reloads as you edit and sends the API, downloads and
+sign-in callbacks to the server on `:8080` (`ATTIC_SERVER` points it elsewhere). To have the
+server serve the app itself, as the image does, run `npm run build` once: it writes
+`Resources/Web`.
+
 The Mac and iOS apps can sign in to a dev server at `http://127.0.0.1:8080`. The iOS
 Simulator reaches the Mac's localhost directly.
 
@@ -78,6 +96,9 @@ deletes its folder.
 ```bash
 swift test
 ```
+
+The web app has no unit tests yet; `npm run build` in `web/` type-checks it, and CI runs
+that on every push.
 
 The tests run against an in-memory index and a temporary data folder. Cloudflare
 provisioning is tested with a fake API client; nothing in the tests reaches the internet.

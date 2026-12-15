@@ -1,4 +1,5 @@
 **/.build
+**/node_modules
 **/.swiftpm
 **/.git
 **/.attic-dev

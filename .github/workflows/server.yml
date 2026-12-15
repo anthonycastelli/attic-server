@@ -64,6 +64,24 @@ jobs:
       - name: Test the shared API code
         run: swift test --package-path AtticAPI
 
+  web:
+    name: Check and build the web app
+    if: github.event_name == 'push' || !inputs.publish
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # Type-checks, then builds: what the Docker image does.
+      - run: npm run build
+
   # A release doesn't rerun the tests: the push of this same commit already ran them.
   verify:
     name: Check the version and the commit's tests

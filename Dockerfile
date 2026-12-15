@@ -32,6 +32,17 @@ RUN --mount=type=cache,id=attic-swift-build-${TARGETARCH},target=/src/Server/.bu
     && cp "$(swift build -c release --swift-sdk "$sdk" --show-bin-path)/attic" /staging/attic \
     && cp -R Resources /staging/Resources
 
+# ---- The web app: React, built with Vite into Resources/Web ----
+# The output is the same on every architecture, so it builds once, on the build machine.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
+WORKDIR /src/Server/web
+COPY Server/web/package.json Server/web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY Server/web ./
+# Vite reads the icons and logos from Resources/Public (it doesn't copy them: Vapor serves them).
+COPY Server/Resources/Public /src/Server/Resources/Public
+RUN npm run build
+
 # ---- Caddy with the Cloudflare DNS module (for a Let's Encrypt certificate at home) ----
 FROM --platform=$BUILDPLATFORM caddy:2-builder AS caddy
 ARG TARGETOS TARGETARCH
@@ -61,6 +72,7 @@ COPY --from=caddy /out/caddy /usr/bin/caddy
 RUN setcap cap_net_bind_service=+ep /usr/bin/caddy
 COPY --from=build /staging/attic /usr/local/bin/attic
 COPY --from=build /staging/Resources /opt/attic/Resources
+COPY --from=web /src/Server/Resources/Web /opt/attic/Resources/Web
 # Starts Attic as the owner of the files folder (see the script).
 COPY Server/deploy/attic-start.sh /usr/local/bin/attic-start
 RUN mkdir -p /data

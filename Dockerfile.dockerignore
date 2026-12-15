@@ -4,6 +4,8 @@
 !AtticAPI
 !Server
 **/.build
+**/node_modules
+Server/Resources/Web
 **/.swiftpm
 **/.git
 **/.dev-stack
