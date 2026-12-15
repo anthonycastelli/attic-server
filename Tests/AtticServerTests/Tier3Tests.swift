@@ -103,19 +103,18 @@ struct GalleryLinkTests {
                 try await client.upload(Data(name.utf8), name: name, in: folder.id)
             }
             let link: ShareLinkDTO = try await client.send(.POST, Endpoint.itemLinks(folder.id), body: ShareTests.publicLink, expect: .created)
-            try await app.testing().test(.GET, "files/\(link.token)") { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("class=\"gallery\""))
-                #expect(res.body.string.contains("/files/\(link.token)/zip"))
-            }
+            let page = try await WebJSON.link(app, link.token)
+            #expect(page.status == .ok)
+            #expect(page["isGallery"] as? Bool == true)
+            #expect(page["zipHref"] as? String == "/files/\(link.token)/zip")
             let viewOnly = CreateShareLinkRequest(kind: .public, password: nil, expiresInDays: nil, requireSignIn: false, allowDownload: false)
             let other = try await client.folder("Docs")
             let docs: ShareLinkDTO = try await client.send(.POST, Endpoint.itemLinks(other.id), body: viewOnly, expect: .created)
             try await client.upload(Data("x".utf8), name: "x.txt", in: other.id)
-            try await app.testing().test(.GET, "files/\(docs.token)") { res in
-                #expect(!res.body.string.contains("class=\"gallery\""))
-                #expect(!res.body.string.contains("/zip"))
-            }
+            let docsPage = try await WebJSON.link(app, docs.token)
+            #expect(docsPage["isGallery"] as? Bool == false)
+            #expect(docsPage["zipHref"] == nil)
+            #expect(!docsPage.body.contains("/zip"))
             try await app.testing().test(.GET, "files/\(docs.token)/zip") { res in
                 #expect(res.status == .forbidden)
             }

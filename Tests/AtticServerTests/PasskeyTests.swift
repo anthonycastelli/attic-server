@@ -159,11 +159,10 @@ import VaporTesting
             #expect(status == .ok, "\(answer)")
             #expect(answer["redirect"] as? String == "/browse/abc")
             let session = try #require(cookie)
-            try await app.testing().test(.GET, "account", headers: self.headers(cookie: session)) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("Passkeys"))
-                #expect(res.body.string.contains(Self.host))
-            }
+            let account = try await WebJSON.get(app, "api/v1/web/account", headers: self.headers(cookie: session))
+            #expect(account.status == .ok)
+            #expect(account["passkeysAvailable"] as? Bool == true)
+            #expect((account["passkeys"] as? [[String: Any]])?.first?["address"] as? String == Self.host)
 
             // The same ticket can't be used twice.
             let (replayed, _, _) = try await self.post(app, "login/passkey", [
@@ -250,9 +249,10 @@ import VaporTesting
             let session = try await self.passwordSession(app)
             try await self.addPasskey(app, authenticator, cookie: session)
             let id = try #require(try await PasskeyRecord.query(on: app.db).first()?.requireID())
-            try await app.testing().test(.POST, "account/passkeys/\(id)/remove", headers: self.headers(cookie: session)) { res in
-                #expect(res.headers.first(name: .location) == "/account?passkey=removed")
-            }
+            let (removed, answer, _) = try await self.post(app, "account/passkeys/\(id)/remove", [:], cookie: session)
+            #expect(removed == .ok)
+            #expect(answer["redirect"] as? String == "/account?passkey=removed")
+            #expect(try await PasskeyRecord.query(on: app.db).count() == 0)
             let (_, options, _) = try await self.post(app, "login/passkey/options", [:])
             let (ticket, challenge) = try self.challenge(options)
             let (status, _, _) = try await self.post(app, "login/passkey", [

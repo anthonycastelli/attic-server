@@ -62,6 +62,7 @@ import VaporTesting
                 #expect(self.meta(html, "og:image:width") == "1200")
                 #expect(self.meta(html, "og:image:height") == "630")
                 #expect(self.meta(html, "twitter:card") == "summary_large_image")
+                #expect(self.meta(html, "referrer") == "no-referrer")
             }
         }
     }
@@ -139,16 +140,28 @@ import VaporTesting
             let card = try self.bundledCard(app)
             let file = try await client.upload(Data("x".utf8), name: "Taxes 2026.pdf")
             let link = try await self.link(client, file.id, password: "boathouse", signIn: true)
-            var location = ""
+            // The link's own page carries the generic card; the app then asks to sign in.
             try await app.testing().test(.GET, "files/\(link.token)") { res in
-                #expect(res.status == .seeOther)
-                location = res.headers.first(name: .location) ?? ""
-            }
-            try await app.testing().test(.GET, String(location.dropFirst())) { res in
                 let html = res.body.string
                 #expect(!html.contains("Taxes 2026"))
                 #expect(self.meta(html, "og:description") == "Sign in to Attic to open it.")
                 #expect(self.meta(html, "og:image") == "\(Self.home)/files/\(link.token)/preview.jpg")
+            }
+            let page = try await WebJSON.link(app, link.token)
+            #expect(page.status == .unauthorized)
+            #expect(page.code == "needsSignIn")
+            #expect(!page.body.contains("Taxes 2026"))
+            // So does the sign-in page it sends people to.
+            try await app.testing().test(.GET, "login?next=%2Ffiles%2F\(link.token)") { res in
+                let html = res.body.string
+                #expect(!html.contains("Taxes 2026"))
+                #expect(self.meta(html, "og:description") == "Sign in to Attic to open it.")
+                #expect(self.meta(html, "og:image") == "\(Self.home)/files/\(link.token)/preview.jpg")
+            }
+            // The link's downloads send people to sign in too.
+            try await app.testing().test(.GET, "files/\(link.token)/download") { res in
+                #expect(res.status == .seeOther)
+                #expect(res.headers.first(name: .location)?.hasPrefix("/login?next=") == true)
             }
             try await app.testing().test(.GET, "files/\(link.token)/preview.jpg") { res in
                 #expect(Data(buffer: res.body) == card)
@@ -171,9 +184,11 @@ import VaporTesting
             record.expiresAt = Date().addingTimeInterval(-60)
             try await record.update(on: app.db)
             try await app.testing().test(.GET, "files/\(link.token)") { res in
-                #expect(res.status == .gone)
                 #expect(self.meta(res.body.string, "og:image") == nil)
             }
+            let page = try await WebJSON.link(app, link.token)
+            #expect(page.status == .gone)
+            #expect(page.code == "expired")
             try await app.testing().test(.GET, "files/\(link.token)/preview.jpg") { res in
                 #expect(res.status == .gone)
             }

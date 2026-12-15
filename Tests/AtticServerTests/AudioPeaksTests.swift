@@ -79,9 +79,8 @@ struct AudioPeaksTests {
             var request = ShareTests.publicLink
             request.allowDownload = false
             let link: ShareLinkDTO = try await client.send(.POST, Endpoint.itemLinks(song.id), body: request, expect: .created)
-            try await app.testing().test(.GET, "files/\(link.token)") { res in
-                #expect(res.body.string.contains("data-peaks=\"/files/\(link.token)/peaks/\(song.id.uuidString)\""))
-            }
+            let page = try await WebJSON.link(app, link.token)
+            #expect((page["preview"] as? [String: Any])?["peaksHref"] as? String == "/files/\(link.token)/peaks/\(song.id.uuidString)")
             try await app.testing().test(.GET, "files/\(link.token)/peaks/\(song.id.uuidString)") { res in
                 #expect(res.status == .ok)
                 let peaks = try JSONDecoder().decode(AudioPeaks.Peaks.self, from: Data(buffer: res.body))

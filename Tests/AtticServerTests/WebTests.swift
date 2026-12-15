@@ -122,10 +122,19 @@ struct WebTests {
             let photo = try await client.upload(Data("jpeg".utf8), name: "Lake sunset.jpg", in: folder.id)
             let link: ShareLinkDTO = try await client.send(.POST, Endpoint.itemLinks(folder.id), body: ShareTests.publicLink, expect: .created)
 
+            // The page is the app; what it shows comes from the API, to anyone.
             try await app.testing().test(.GET, "files/\(link.token)") { res in
                 #expect(res.status == .ok)
-                #expect(res.body.string.contains("Lake sunset.jpg"))
+                #expect(res.body.string.contains("<div id=\"root\">"))
             }
+            let page = try await WebJSON.link(app, link.token)
+            #expect(page.status == .ok)
+            #expect(page["kind"] as? String == "folder")
+            #expect(page.body.contains("Lake sunset.jpg"))
+            #expect(page.headers.first(name: "Referrer-Policy") == "no-referrer")
+            let photoPage = try await WebJSON.link(app, link.token, item: photo.id)
+            #expect(photoPage["kind"] as? String == "file")
+            #expect((photoPage["crumbs"] as? [[String: Any]])?.first?["href"] as? String == "/files/\(link.token)")
             try await app.testing().test(.GET, "files/\(link.token)/download/\(photo.id.uuidString)") { res in
                 #expect(res.status == .ok)
                 #expect(res.body.string == "jpeg")
@@ -136,8 +145,15 @@ struct WebTests {
             try await app.testing().test(.GET, "files/\(link.token)/download/\(other.id.uuidString)") { res in
                 #expect(res.status == .notFound)
             }
+            let outside = try await WebJSON.link(app, link.token, item: other.id)
+            #expect(outside.status == .notFound)
+            #expect(outside.code == "notInLink")
+            #expect(!outside.body.contains("diary"))
             #expect(try await client.status(.DELETE, Endpoint.link(link.id)) == .noContent)
-            try await app.testing().test(.GET, "files/\(link.token)") { res in
+            let revoked = try await WebJSON.link(app, link.token)
+            #expect(revoked.status == .gone)
+            #expect(revoked.code == "revoked")
+            try await app.testing().test(.GET, "files/\(link.token)/download/\(photo.id.uuidString)") { res in
                 #expect(res.status == .gone)
             }
         }
@@ -152,21 +168,34 @@ struct WebTests {
 
             try await app.testing().test(.GET, "files/\(link.token)/download") { res in
                 #expect(res.status == .seeOther)
+                #expect(res.headers.first(name: .location) == "/files/\(link.token)")
             }
-            try await app.testing().test(.POST, "files/\(link.token)", beforeRequest: { req in
-                try req.content.encode(["password": "wrong one"], as: .urlEncodedForm)
-            }, afterResponse: { res in
-                #expect(res.status == .unauthorized)
-            })
+            // The page says nothing about the file until the password is in.
+            let locked = try await WebJSON.link(app, link.token)
+            #expect(locked.status == .unauthorized)
+            #expect(locked.code == "needsPassword")
+            #expect(!locked.body.contains("plans"))
+
+            let unlock = "api/v1/web/links/\(link.token)/unlock"
+            #expect(try await WebJSON.send(app, .POST, unlock, body: ["password": "boathouse"], webHeader: false).status == .forbidden)
+            let wrong = try await WebJSON.send(app, .POST, unlock, body: ["password": "wrong one"])
+            #expect(wrong.status == .unauthorized)
+            #expect(wrong.code == "wrongPassword")
             var proof = ""
-            try await app.testing().test(.POST, "files/\(link.token)", beforeRequest: { req in
-                try req.content.encode(["password": "boathouse"], as: .urlEncodedForm)
+            try await app.testing().test(.POST, unlock, headers: ["X-Attic-Web": "1"], beforeRequest: { req in
+                try req.content.encode(["password": "boathouse"], as: .json)
             }, afterResponse: { res in
-                #expect(res.status == .seeOther)
-                proof = res.headers.setCookie?[SharePageController.cookieName(link.token)]?.string ?? ""
+                #expect(res.status == .noContent)
+                let cookie = res.headers.setCookie?[SharePageController.cookieName(link.token)]
+                #expect(cookie?.isHTTPOnly == true)
+                #expect(cookie?.path == "/")
+                proof = cookie?.string ?? ""
             })
             var headers = HTTPHeaders()
             headers.add(name: .cookie, value: "\(SharePageController.cookieName(link.token))=\(proof)")
+            let unlocked = try await WebJSON.link(app, link.token, headers: headers)
+            #expect(unlocked.status == .ok)
+            #expect(unlocked["name"] as? String == "plans.pdf")
             try await app.testing().test(.GET, "files/\(link.token)/download", headers: headers) { res in
                 #expect(res.status == .ok)
                 #expect(res.body.string == "plans")
@@ -203,11 +232,11 @@ struct WebTests {
             try await app.testing().test(.GET, "login") { res in
                 #expect(!res.body.string.contains("Sign in with Google"))
             }
-            try await app.testing().test(.GET, "account", headers: self.cookieHeaders(cookie)) { res in
-                #expect(res.status == .ok)
-                #expect(res.body.string.contains("Sign-in methods"))
-                #expect(!res.body.string.contains("intent=link"))
-            }
+            let before = try await WebJSON.get(app, "api/v1/web/account", headers: self.cookieHeaders(cookie))
+            #expect(before.status == .ok)
+            #expect(before["canConnectGoogle"] as? Bool == false)
+            #expect(before["canConnectApple"] as? Bool == false)
+            #expect(before["setUpHint"] as? Bool == true)
             try await app.settings.update {
                 $0.remoteAdminAllowed = true
                 $0.remoteURL = "https://files.example.com"
@@ -233,10 +262,9 @@ struct WebTests {
                 #expect(res.body.string.contains("Sign in with Google"))
                 #expect(res.body.string.contains("Sign in with Apple"))
             }
-            try await app.testing().test(.GET, "account", headers: self.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains("Connect Google"))
-                #expect(res.body.string.contains("Connect Apple"))
-            }
+            let after = try await WebJSON.get(app, "api/v1/web/account", headers: self.cookieHeaders(cookie))
+            #expect(after["canConnectGoogle"] as? Bool == true)
+            #expect(after["canConnectApple"] as? Bool == true)
         }
     }
 

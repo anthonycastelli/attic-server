@@ -6,18 +6,6 @@ import Testing
 import VaporTesting
 
 struct MCPTests {
-    struct Consent: Content {
-        var response_type = "code"
-        var client_id: String
-        var redirect_uri: String
-        var code_challenge: String
-        var code_challenge_method = "S256"
-        var state = "xyz"
-        var decision: String
-        var proof: String
-        var scopes: [String]
-    }
-
     struct TokenRequest: Content {
         var grant_type = "authorization_code"
         var code: String
@@ -42,27 +30,46 @@ struct MCPTests {
         let challenge = OAuthController.challenge(for: Self.verifier)
         var headers = HTTPHeaders()
         headers.add(name: .cookie, value: "\(AuthenticateMiddleware.sessionCookie)=\(cookie)")
-        var proof = ""
         let query = "response_type=code&client_id=\(clientID)&redirect_uri=\(Self.redirect.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)&code_challenge=\(challenge)&code_challenge_method=S256&state=xyz&scope=read%20write"
+        // The authorization endpoint hands the request to the web app's consent page.
         try await app.testing().test(.GET, "oauth/authorize?\(query)", headers: headers) { res in
-            #expect(res.status == .ok)
-            #expect(res.body.string.contains("Test Assistant"))
-            let html = res.body.string
-            if let range = html.range(of: #"name="proof" value="([^"]+)""#, options: .regularExpression) {
-                proof = String(html[range]).replacingOccurrences(of: #"name="proof" value=""#, with: "").replacingOccurrences(of: "\"", with: "")
-            }
-        }
-        #expect(!proof.isEmpty)
-        var code = ""
-        try await app.testing().test(.POST, "oauth/authorize", headers: headers, beforeRequest: { req in
-            try req.content.encode(Consent(client_id: clientID, redirect_uri: Self.redirect, code_challenge: challenge,
-                                           decision: "allow", proof: proof, scopes: scopes), as: .urlEncodedForm)
-        }, afterResponse: { res in
             #expect(res.status == .seeOther)
-            let location = URLComponents(string: res.headers.first(name: .location) ?? "")
-            #expect(location?.queryItems?.first { $0.name == "state" }?.value == "xyz")
-            code = location?.queryItems?.first { $0.name == "code" }?.value ?? ""
-        })
+            #expect(res.headers.first(name: .location) == "/oauth/consent?\(query)")
+        }
+        try await app.testing().test(.GET, "oauth/consent?\(query)", headers: headers) { res in
+            #expect(res.status == .ok)
+            #expect(res.body.string.contains("<div id=\"root\">"))
+        }
+        // Signed out, the page's data isn't there.
+        #expect(try await WebJSON.get(app, "api/v1/web/oauth/consent?\(query)").status == .unauthorized)
+        let consent = try await WebJSON.get(app, "api/v1/web/oauth/consent?\(query)", headers: headers)
+        #expect(consent.status == .ok)
+        #expect(consent["clientName"] as? String == "Test Assistant")
+        #expect(consent["redirectHost"] as? String == "localhost")
+        let offered = (consent["scopes"] as? [[String: Any]]) ?? []
+        #expect(offered.first { $0["name"] as? String == "write" }?["checked"] as? Bool == true)
+        let proof = consent["proof"] as? String ?? ""
+        #expect(!proof.isEmpty)
+
+        func decide(_ decision: String, proof: String) async throws -> WebJSON.Answer {
+            try await WebJSON.send(app, .POST, "api/v1/web/oauth/consent", headers: headers, body: [
+                "response_type": "code", "client_id": clientID, "redirect_uri": Self.redirect, "code_challenge": challenge,
+                "code_challenge_method": "S256", "state": "xyz", "decision": decision, "proof": proof, "scopes": scopes,
+            ])
+        }
+        // A forged or stale proof is refused; refusing sends the browser back with an error.
+        #expect(try await decide("allow", proof: "forged").status == .forbidden)
+        let denied = URLComponents(string: try await decide("deny", proof: proof)["redirect"] as? String ?? "")
+        #expect(denied?.queryItems?.first { $0.name == "error" }?.value == "access_denied")
+        #expect(denied?.queryItems?.first { $0.name == "state" }?.value == "xyz")
+
+        let allowed = try await decide("allow", proof: proof)
+        #expect(allowed.status == .ok)
+        let location = URLComponents(string: allowed["redirect"] as? String ?? "")
+        #expect(location?.host == "localhost")
+        #expect(location?.queryItems?.first { $0.name == "state" }?.value == "xyz")
+        let code = location?.queryItems?.first { $0.name == "code" }?.value ?? ""
+        #expect(!code.isEmpty)
         var token = ""
         try await app.testing().test(.POST, "oauth/token", beforeRequest: { req in
             try req.content.encode(TokenRequest(code: code, redirect_uri: Self.redirect, client_id: clientID, code_verifier: Self.verifier), as: .urlEncodedForm)

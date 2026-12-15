@@ -35,18 +35,18 @@ struct StorageMeterTests {
             let owner = try await TestClient.owner(app)
             let web = WebTests()
             let cookie = try await web.signIn(app)
-            try await app.testing().test(.GET, "account", headers: web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains(#"class="meter normal""#))
-                #expect(!res.body.string.contains("storage-warning"))
-            }
+            // The sidebar draws the meter from the session.
+            let before = try await WebJSON.get(app, "api/v1/web/session", headers: web.cookieHeaders(cookie))
+            let user = before["user"] as? [String: Any]
+            #expect(user?["storageLevel"] as? String == "normal")
+            #expect(user?["storageWarning"] == nil)
             _ = try await owner.upload(Data(repeating: 1, count: 960), name: "big.bin")
             try await UserRecord.query(on: app.db).filter(\.$username == "anthony").set(\.$quotaBytes, to: 1000).update()
-            try await app.testing().test(.GET, "account", headers: web.cookieHeaders(cookie)) { res in
-                let body = res.body.string
-                #expect(body.contains(#"class="meter critical""#))
-                #expect(body.contains("960 bytes of 1 KB"))
-                #expect(body.contains(#"<span class="storage-warning critical">Almost full · 96%</span>"#))
-            }
+            let after = try await WebJSON.get(app, "api/v1/web/session", headers: web.cookieHeaders(cookie))["user"] as? [String: Any]
+            #expect(after?["storageLevel"] as? String == "critical")
+            #expect(after?["usage"] as? String == "960 bytes of 1 KB")
+            #expect(after?["storageWarning"] as? String == "Almost full")
+            #expect(after?["storagePercent"] as? Int == 96)
         }
     }
 }

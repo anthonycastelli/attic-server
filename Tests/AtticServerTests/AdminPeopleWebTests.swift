@@ -86,20 +86,20 @@ struct AdminPeopleWebTests {
             #expect(taken.status == .badRequest)
             #expect(taken.body.contains("is taken"))
 
-            // In a browser: the Join page, then a password, then signed in.
+            // In a browser: the Join page (the web app's, see JoinWebTests), then a password, then signed in.
             let join = try self.joinPath(made.body)
-            let page = try await self.get(app, join)
+            let page = try await WebJSON.invite(app, path: join)
             #expect(page.status == .ok)
-            #expect(page.body.contains("Welcome to"))
-            #expect(page.body.contains("attic://join"))
-            let mismatch = try await self.post(app, join, ["displayName": "Sam R.", "email": "", "password": "a good long password", "confirm": "nope"])
+            #expect(page["isReset"] as? Bool == false)
+            #expect((page["appURL"] as? String)?.hasPrefix("attic://join") == true)
+            let mismatch = try await WebJSON.join(app, path: join, ["displayName": "Sam R.", "email": "", "password": "a good long password", "confirm": "nope"])
             #expect(mismatch.status == .badRequest)
-            #expect(mismatch.body.contains("match"))
-            let joined = try await self.post(app, join, ["displayName": "Sam R.", "email": "sam@new.example.com",
-                                                         "password": "a good long password", "confirm": "a good long password"])
-            #expect(joined.status == .seeOther)
-            #expect(joined.location == "/browse?welcome=1")
-            #expect(joined.cookie?.isEmpty == false)
+            #expect(mismatch.reason?.contains("match") == true)
+            let joined = try await WebJSON.join(app, path: join, ["displayName": "Sam R.", "email": "sam@new.example.com",
+                                                                  "password": "a good long password", "confirm": "a good long password"])
+            #expect(joined.status == .ok)
+            #expect(joined["next"] as? String == "/browse")
+            #expect(joined.session?.isEmpty == false)
             let fresh = try #require(try await UserRecord.find(user.requireID(), on: app.db))
             #expect(fresh.status == .active)
             #expect(fresh.displayName == "Sam R.")
@@ -107,7 +107,7 @@ struct AdminPeopleWebTests {
             _ = try await TestClient.login(app, username: "sam", password: "a good long password")
 
             // The code works once.
-            #expect(try await self.get(app, join).status == .notFound)
+            #expect(try await WebJSON.invite(app, path: join).status == .notFound)
         }
     }
 
@@ -141,7 +141,7 @@ struct AdminPeopleWebTests {
             // A sign-in link for someone who already has a password resets it in the browser.
             let code = try await self.post(app, "server/people/\(id)/code", cookie: cookie, [:])
             #expect(code.body.contains("New sign-in link"))
-            #expect(try await self.get(app, try self.joinPath(code.body)).body.contains("Choose a New Password"))
+            #expect(try await WebJSON.invite(app, path: try self.joinPath(code.body))["isReset"] as? Bool == true)
 
             // Turning off signs them out.
             #expect(try await self.post(app, "server/people/\(id)/status", cookie: cookie, ["status": "off"]).status == .seeOther)
@@ -195,15 +195,6 @@ struct AdminPeopleWebTests {
             try await app.testing().test(.POST, "server/people/new", headers: cross, beforeRequest: { req in
                 try req.content.encode(["displayName": "Eve", "username": "eve"], as: .urlEncodedForm)
             }) { res in #expect(res.status == .forbidden) }
-        }
-    }
-
-    @Test func anUnknownInviteSaysItExpired() async throws {
-        try await withTestApp { app in
-            _ = try await TestClient.owner(app)
-            let page = try await self.get(app, "join/NOPE-NOPE")
-            #expect(page.status == .notFound)
-            #expect(page.body.contains("This invite has expired"))
         }
     }
 }

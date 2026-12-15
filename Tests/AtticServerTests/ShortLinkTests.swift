@@ -203,32 +203,27 @@ struct ShortLinkTests {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             let web = WebTests()
-            let cookie = try await web.signIn(app)
-            try await app.testing().test(.GET, "account", headers: web.cookieHeaders(cookie)) { res in
-                #expect(!res.body.string.contains("Short links"))
-            }
+            let cookie = web.cookieHeaders(try await web.signIn(app))
+            #expect((try await WebJSON.get(app, "api/v1/web/account", headers: cookie)["shortLinks"] as? [Any])?.isEmpty == true)
             try await app.settings.update {
                 $0.remoteURL = "https://attic.smithfamily.net"
                 $0.setShortLinkDomains(Self.domains("atc.li", "anth.io"))
             }
-            try await app.testing().test(.GET, "account", headers: web.cookieHeaders(cookie)) { res in
-                let body = res.body.string
-                #expect(body.contains("atc.li (the server&#39;s default)") || body.contains("atc.li (the server's default)"))
-                #expect(body.contains(#"value="atc.li" checked"#))
-            }
+            let options = try await WebJSON.get(app, "api/v1/web/account", headers: cookie)["shortLinks"] as? [[String: Any]] ?? []
+            #expect(options.map { $0["value"] as? String } == ["atc.li", "anth.io", ShortLinks.off])
+            #expect(options.first?["title"] as? String == "atc.li (the server's default)")
+            #expect(options.first?["selected"] as? Bool == true)
             for (choice, expected) in [("anth.io", "anth.io"), (ShortLinks.off, ShortLinks.off)] {
-                try await app.testing().test(.POST, "account/short-links", headers: web.cookieHeaders(cookie), beforeRequest: { req in
-                    try req.content.encode(["choice": choice], as: .urlEncodedForm)
-                }) { res in
-                    #expect(res.headers.first(name: .location) == "/account?saved=1")
-                }
+                let saved = try await WebJSON.send(app, .PUT, "api/v1/web/account/short-link", headers: cookie, body: ["choice": choice])
+                #expect(saved.status == .noContent)
                 #expect(try await UserRecord.query(on: app.db).filter(\.$username == "anthony").first()?.shortLinkDomain == expected)
             }
-            try await app.testing().test(.POST, "account/short-links", headers: web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(["choice": "evil.example"], as: .urlEncodedForm)
-            }) { res in
-                #expect(res.status == .badRequest)
-            }
+            let evil = try await WebJSON.send(app, .PUT, "api/v1/web/account/short-link", headers: cookie, body: ["choice": "evil.example"])
+            #expect(evil.status == .badRequest)
+            // Only Attic's own pages can change it.
+            let forged = try await WebJSON.send(app, .PUT, "api/v1/web/account/short-link", headers: cookie, body: ["choice": "anth.io"],
+                                                webHeader: false)
+            #expect(forged.status == .unauthorized)
         }
     }
 }

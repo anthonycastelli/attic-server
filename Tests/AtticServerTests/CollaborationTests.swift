@@ -112,14 +112,20 @@ struct CollaborationTests {
             #expect(link.isFileRequest == true)
             let token = link.token
 
+            let requestPage = try await WebJSON.link(app, token)
+            #expect(requestPage.status == .ok)
+            #expect(requestPage["kind"] as? String == "request")
+            #expect((requestPage["request"] as? [String: Any])?["askedBy"] as? String == "Anthony")
+            #expect(!requestPage.body.contains("secret.txt"))
+            let inside = try await WebJSON.link(app, token, item: inbox.id)
+            #expect(inside.status == .ok)
+            #expect(inside["kind"] as? String == "request")
+            #expect(!inside.body.contains("secret.txt"))
+            // Apps drawing a preview get only the generic card.
             try await app.testing().test(.GET, "files/\(token)") { res in
                 #expect(res.status == .ok)
-                #expect(res.body.string.contains("Send files to Anthony"))
-                #expect(!res.body.string.contains("secret.txt"))
-            }
-            try await app.testing().test(.GET, "files/\(token)/i/\(inbox.id.uuidString)") { res in
-                #expect(res.status == .ok)
-                #expect(!res.body.string.contains("secret.txt"))
+                #expect(res.body.string.contains("A private link – shared from Attic"))
+                #expect(!res.body.string.contains("Inbox"))
             }
 
             let content = Data("from grandma".utf8)
@@ -165,10 +171,11 @@ struct CollaborationTests {
                 #expect(res.status == .gone)
             }
             // The page still opens, without a download button.
-            try await app.testing().test(.GET, "files/\(link.token)") { res in
-                #expect(res.status == .ok)
-                #expect(!res.body.string.contains("/files/\(link.token)/download"))
-            }
+            let page = try await WebJSON.link(app, link.token)
+            #expect(page.status == .ok)
+            #expect(page["canDownload"] as? Bool == false)
+            #expect(page["downloadsUsedUp"] as? Bool == true)
+            #expect(!page.body.contains("/files/\(link.token)/download"))
             let fileRequestOnFile = try await owner.error(.POST, Endpoint.itemLinks(file.id),
                                                           body: CreateShareLinkRequest(kind: .public, isFileRequest: true))
             #expect(fileRequestOnFile.error == .badRequest)

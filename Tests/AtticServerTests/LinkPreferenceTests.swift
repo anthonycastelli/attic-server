@@ -67,41 +67,31 @@ struct LinkPreferenceTests {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             let web = WebTests()
-            let cookie = try await web.signIn(app)
-            try await app.testing().test(.GET, "account", headers: web.cookieHeaders(cookie)) { res in
-                let body = res.body.string
-                #expect(body.contains("Public links expire"))
-                #expect(body.contains(#"<option value="30" selected>"#))
-                // No limit by default, so Never can be chosen.
-                #expect(body.contains(#"<option value="0">Never"#))
+            let cookie = web.cookieHeaders(try await web.signIn(app))
+            func options() async throws -> [Int: [String: Any]] {
+                let list = try await WebJSON.get(app, "api/v1/web/account", headers: cookie)["linkExpiry"] as? [[String: Any]] ?? []
+                return Dictionary(uniqueKeysWithValues: list.map { ($0["value"] as? Int ?? -1, $0) })
             }
-            try await app.testing().test(.POST, "account/link-expiry", headers: web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(["days": "0"], as: .urlEncodedForm)
-            }) { res in
-                #expect(res.headers.first(name: .location) == "/account?expirySaved=1")
+            func save(_ days: Int) async throws -> HTTPStatus {
+                try await WebJSON.send(app, .PUT, "api/v1/me/link-preferences", headers: cookie, body: ["publicLinkExpiryDays": days]).status
             }
-            try await app.testing().test(.GET, "account?expirySaved=1", headers: web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains(#"<option value="0" selected>Never"#))
-            }
+            var offered = try await options()
+            #expect(offered.keys.sorted() == [0, 30, 60, 90])
+            #expect(offered[30]?["selected"] as? Bool == true)
+            // No limit by default, so Never can be chosen.
+            #expect(offered[0]?["title"] as? String == "Never")
+            #expect(offered[0]?["disabled"] as? Bool == false)
+            #expect(try await save(0) == .ok)
+            #expect(try await options()[0]?["selected"] as? Bool == true)
             try await app.settings.update { $0.maxLinkExpiryDays = 365 }
-            try await app.testing().test(.GET, "account", headers: web.cookieHeaders(cookie)) { res in
-                // Past the admin's 365-day limit.
-                #expect(res.body.string.contains(#"<option value="0" disabled>Never"#))
-            }
-            try await app.testing().test(.POST, "account/link-expiry", headers: web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(["days": "90"], as: .urlEncodedForm)
-            }) { res in
-                #expect(res.headers.first(name: .location) == "/account?expirySaved=1")
-            }
+            // Past the admin's 365-day limit.
+            offered = try await options()
+            #expect(offered[0]?["disabled"] as? Bool == true)
+            #expect(try await WebJSON.get(app, "api/v1/web/account", headers: cookie)["linkExpiryLimit"] as? Int == 365)
+            #expect(try await save(90) == .ok)
             #expect(try await UserRecord.query(on: app.db).filter(\.$username == "anthony").first()?.publicLinkExpiryDays == 90)
-            try await app.testing().test(.GET, "account?expirySaved=1", headers: web.cookieHeaders(cookie)) { res in
-                #expect(res.body.string.contains(#"<option value="90" selected>"#))
-            }
-            try await app.testing().test(.POST, "account/link-expiry", headers: web.cookieHeaders(cookie), beforeRequest: { req in
-                try req.content.encode(["days": "45"], as: .urlEncodedForm)
-            }) { res in
-                #expect(res.status == .badRequest)
-            }
+            #expect(try await options()[90]?["selected"] as? Bool == true)
+            #expect(try await save(45) == .badRequest)
         }
     }
 

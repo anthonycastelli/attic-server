@@ -91,11 +91,12 @@ struct PreviewTests {
             var request = ShareTests.publicLink
             request.allowDownload = false
             let link: ShareLinkDTO = try await client.send(.POST, Endpoint.itemLinks(notes.id), body: request, expect: .created)
-            try await app.testing().test(.GET, "files/\(link.token)") { res in
-                #expect(res.body.string.contains("hello from the lake"))
-                #expect(res.body.string.contains("View only"))
-                #expect(!res.body.string.contains("/download"))
-            }
+            let page = try await WebJSON.link(app, link.token)
+            let preview = page["preview"] as? [String: Any]
+            #expect(preview?["text"] as? String == "hello from the lake")
+            #expect(preview?["downloadHref"] == nil)
+            #expect(page["access"] as? String == "View only")
+            #expect(!page.body.contains("/download"))
         }
     }
 }
