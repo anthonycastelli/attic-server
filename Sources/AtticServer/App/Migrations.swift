@@ -14,5 +14,21 @@ enum Migrations {
         app.migrations.add(LiftDefaultLinkLimit())
         app.migrations.add(CreateContentIndex())
         app.migrations.add(CreateCollaboration())
+        app.migrations.add(AddPreviousRefreshToken())
+    }
+}
+
+/// Keeps the refresh token a device last used, so a lost refresh reply doesn't sign it out.
+struct AddPreviousRefreshToken: AsyncMigration {
+    func prepare(on database: any Database) async throws {
+        try await database.schema(DeviceRecord.schema)
+            .field("previous_refresh_token_hash", .string)
+            .update()
+    }
+
+    func revert(on database: any Database) async throws {
+        try await database.schema(DeviceRecord.schema)
+            .deleteField("previous_refresh_token_hash")
+            .update()
     }
 }

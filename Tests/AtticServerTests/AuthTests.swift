@@ -44,13 +44,31 @@ struct AuthTests {
         try await withTestApp { app in
             let client = try await TestClient.owner(app)
             let refreshed = try await app.accounts.refresh(client.tokens.refreshToken)
+            // Using the new token retires the one before it.
+            let next = try await app.accounts.refresh(refreshed.refreshToken)
             await #expect(throws: AtticError.self) {
                 _ = try await app.accounts.refresh(client.tokens.refreshToken)
             }
-            let current = TestClient(app: app, tokens: refreshed)
-            let status = try await current.status(.DELETE, Endpoint.myDevice(refreshed.deviceID))
+            let current = TestClient(app: app, tokens: next)
+            let status = try await current.status(.DELETE, Endpoint.myDevice(next.deviceID))
             #expect(status == .noContent)
             #expect(try await current.status(.GET, Endpoint.me) == .unauthorized)
+        }
+    }
+
+    @Test func aRefreshWhoseReplyWasLostCanBeRetried() async throws {
+        try await withTestApp { app in
+            let client = try await TestClient.owner(app)
+            // The server rotates, but the reply never reaches the device.
+            let lost = try await app.accounts.refresh(client.tokens.refreshToken)
+            // The device tries again with the token it still holds, and stays signed in.
+            let retried = try await app.accounts.refresh(client.tokens.refreshToken)
+            #expect(retried.refreshToken != lost.refreshToken)
+            await #expect(throws: AtticError.self) {
+                _ = try await app.accounts.refresh(lost.refreshToken)
+            }
+            let next = try await app.accounts.refresh(retried.refreshToken)
+            #expect(try await TestClient(app: app, tokens: next).status(.GET, Endpoint.me) == .ok)
         }
     }
 

@@ -63,6 +63,9 @@ final class DeviceRecord: Model, @unchecked Sendable {
     @Field(key: "name") var name: String
     @Field(key: "platform") var platform: DevicePlatform
     @Field(key: "refresh_token_hash") var refreshTokenHash: String
+    /// The refresh token this one replaced, still accepted once in case the device never
+    /// got the reply that carried the new one.
+    @OptionalField(key: "previous_refresh_token_hash") var previousRefreshTokenHash: String?
     /// For MCP clients: the OAuth client and its granted scopes.
     @OptionalField(key: "client_id") var clientID: String?
     @OptionalField(key: "scopes") var scopes: String?

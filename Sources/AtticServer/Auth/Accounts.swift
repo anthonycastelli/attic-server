@@ -236,11 +236,14 @@ struct Accounts {
         return try await self.tokenResponse(user: user, device: device, refresh: refresh)
     }
 
-    /// Swaps a refresh token for a new pair. The old refresh token stops working, so a
-    /// stolen one is only good until its owner next refreshes.
+    /// Swaps a refresh token for a new pair. The token it replaces stays good until the
+    /// device uses the new one: a reply lost to sleep or a dropped connection would
+    /// otherwise leave the device holding a dead token, signed out for good. A stolen
+    /// token is still only good until its owner next refreshes.
     func refresh(_ token: String) async throws -> TokenResponse {
+        let hash = RandomToken.hash(token)
         guard let device = try await DeviceRecord.query(on: self.db)
-            .filter(\.$refreshTokenHash == RandomToken.hash(token))
+            .group(.or, { $0.filter(\.$refreshTokenHash == hash).filter(\.$previousRefreshTokenHash == hash) })
             .filter(\.$revokedAt == nil)
             .with(\.$user)
             .first()
@@ -248,6 +251,10 @@ struct Accounts {
         let user = device.user
         guard user.status == .active else { throw AtticError(.forbidden, "This account is turned off.") }
         let refresh = RandomToken.make()
+        // The current token proves the device got the last reply, so the one before it
+        // retires. The previous token means that reply was lost: it stays, and the token
+        // the device never received is replaced.
+        if device.refreshTokenHash == hash { device.previousRefreshTokenHash = hash }
         device.refreshTokenHash = RandomToken.hash(refresh)
         device.lastSeenAt = Date()
         try await device.update(on: self.db)

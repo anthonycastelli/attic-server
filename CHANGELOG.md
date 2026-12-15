@@ -9,6 +9,12 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Fixed
+
+- Devices stay signed in when the reply to a sign-in renewal never reaches them (the Mac
+  slept, the network dropped): the token they still hold works once more, until they use
+  the new one. Before, they were signed out and the Mac's Attic folder left Finder.
+
 ## [0.2.1] - 2026-12-14
 
 ### Added
