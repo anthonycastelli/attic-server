@@ -64,9 +64,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /// Signs out and starts the app over on the sign-in screen, so nothing of the last
+  /// person's pages stays in memory.
   const signOut = useCallback(async () => {
     await post("web/logout");
-    setState((current) => (current ? { ...current, user: null } : current));
+    location.assign("/login");
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);

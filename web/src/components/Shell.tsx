@@ -9,7 +9,6 @@ import { Icon, Logo } from "./Icon";
 export function Shell() {
   const user = useUser();
   const { server, signOut } = useSession();
-  const navigate = useNavigate();
   const location = useLocation();
   const [unread, setUnread] = useState(0);
 
@@ -60,7 +59,7 @@ export function Shell() {
         <header className="topbar">
           <SearchBox />
           <ThemeButton />
-          <AccountMenu onSignOut={async () => { await signOut(); navigate("/login"); }} />
+          <AccountMenu onSignOut={() => void signOut()} />
         </header>
         <main className="main">
           <Outlet />

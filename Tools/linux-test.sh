@@ -42,7 +42,7 @@ case "${1:-}" in
 esac
 
 exec docker run --rm \
-    -v "$root/Server:/attic/Server" \
+    -v "$here:/attic/Server" \
     -v "$root/AtticAPI:/attic/AtticAPI" \
     -v attic-linux-server-build:/attic/Server/.build \
     -v attic-linux-api-build:/attic/AtticAPI/.build \
