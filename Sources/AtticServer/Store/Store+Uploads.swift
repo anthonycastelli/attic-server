@@ -188,7 +188,9 @@ extension Store {
             contentHash: hash,
             on: db,
         )
-        try await self.recomputeUsage(ownerID: access.ownerID, on: db)
+        // A new file only adds its size; summing every file on each commit got slower with
+        // every file synced. The nightly job recounts in case anything drifted.
+        try await self.addUsage(item.size, ownerID: access.ownerID, on: db)
         return item
     }
 

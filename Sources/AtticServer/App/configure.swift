@@ -12,7 +12,8 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
 
     if config.isTesting {
         app.identity = .ephemeral()
-        app.databases.use(.sqlite(.memory), as: .sqlite)
+        try config.createDirectories()
+        app.databases.use(.sqlite(config.testDatabaseOnDisk ? .file(config.databasePath) : .memory), as: .sqlite)
     } else {
         if config.isDevelopment, config.runsServer {
             // The dev index is in memory, so files from the last run would be strays.
@@ -77,7 +78,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
         _ = try await app.settings.update { _ = $0.moveHomeToHTTP(httpPort: config.httpPort) }
         app.logger.notice("The home address is now \(settings.lanURL ?? ""), so browsers don't warn about a certificate")
     }
-    if !config.isTesting, !config.isDevelopment {
+    if (!config.isTesting && !config.isDevelopment) || config.testDatabaseOnDisk {
         try await app.db.enableWAL()
     }
     try await MoveExport.restore(app)

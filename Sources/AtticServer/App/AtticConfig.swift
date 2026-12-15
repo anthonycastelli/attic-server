@@ -24,6 +24,8 @@ public struct AtticConfig: Sendable {
     public var isDevelopment: Bool
     /// Tests: in-memory database, no background jobs.
     public var isTesting: Bool
+    /// Tests only: an on-disk database in WAL mode, as on a NAS, for tests of concurrency.
+    public var testDatabaseOnDisk = false
     /// Start the inotify watcher and reconciliation scans.
     public var watcherEnabled: Bool
     /// Run Caddy, cloudflared and Tailscale as helper processes.

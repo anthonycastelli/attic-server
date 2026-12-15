@@ -9,6 +9,16 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Fixed
+
+- Uploads and folder listings stay fast as the index grows. Looking up a name in a folder
+  read the whole index, and every upload re-added up every file to update the space used;
+  with a code project syncing, each upload waited behind the others. With 60,000 items an
+  upload commit now takes less than half as long, and no longer slows down as files are
+  added.
+- Unexpected server errors show in the console's Recent Errors, with the request that hit
+  them, not only in the container log.
+
 ## [0.2.2] - 2026-12-15
 
 ### Fixed

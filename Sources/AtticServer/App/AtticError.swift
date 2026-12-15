@@ -59,6 +59,8 @@ struct APIErrorMiddleware: AsyncMiddleware {
                 status = .badRequest
             default:
                 request.logger.report(error: error)
+                // Shown in the console's health panel: the container log isn't at hand for most.
+                await request.application.recentErrors.add("\(request.method) \(request.url.path): \(String(reflecting: error))")
                 body = APIErrorBody(error: .internalError, reason: "Something went wrong on the server.")
                 status = .internalServerError
             }

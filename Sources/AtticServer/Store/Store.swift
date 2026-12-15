@@ -1,5 +1,6 @@
 import AtticAPI
 import Fluent
+import SQLKit
 import Foundation
 import Vapor
 
@@ -303,6 +304,21 @@ final class Store: Sendable {
         let used = files + versions
         try await UserRecord.query(on: db).filter(\.$id == ownerID).set(\.$usedBytes, to: used).update()
         return used
+    }
+
+    /// Adds to a user's used bytes in the same transaction as the write that used them.
+    func addUsage(_ bytes: Int64, ownerID: UUID, on db: any Database) async throws {
+        guard bytes != 0 else { return }
+        guard let sql = db as? any SQLDatabase else {
+            try await self.recomputeUsage(ownerID: ownerID, on: db)
+            return
+        }
+        try await sql.update(UserRecord.schema)
+            .set(SQLIdentifier("used_bytes"), to: SQLBinaryExpression(
+                left: SQLIdentifier("used_bytes"), op: SQLBinaryOperator.add, right: SQLBind(bytes),
+            ))
+            .where(SQLIdentifier("id"), .equal, SQLBind(ownerID))
+            .run()
     }
 
     /// Refuses a write that would take the space's owner over quota, or the volume below
