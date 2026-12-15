@@ -44,14 +44,13 @@ struct SpaceAccess: Sendable {
 /// pages, MCP and the watcher go through here, which keeps the change feed, quotas and
 /// share links reliable.
 final class Store: Sendable {
-    /// A connection from the pool. Resolved on each use, so work spreads over every event
-    /// loop's connections: one connection for the whole index let a long scan or commit hold
-    /// up every read behind it, until they failed after the pool's 10-second wait.
-    var database: any Database { self.makeDatabase(false) }
-    /// For long background work (folder scans, nightly jobs), on connections of its own so
-    /// requests never queue behind it. The same database as `database` when it's in memory.
-    var backgroundDatabase: any Database { self.makeDatabase(true) }
-    private let makeDatabase: @Sendable (_ background: Bool) -> any Database
+    /// The index for requests: one connection, so writers queue in order instead of
+    /// spinning on SQLite's lock (SQLiteNIO's busy handler retries without sleeping).
+    let database: any Database
+    /// For long background work (folder scans, nightly jobs, moves): a connection of its
+    /// own, so requests never queue behind a scan, which made them fail after the pool's
+    /// 10-second wait. The same database as `database` when it's in memory.
+    let backgroundDatabase: any Database
     let config: AtticConfig
     let settings: SettingsStore
     let notifier: ChangeNotifier
@@ -59,13 +58,15 @@ final class Store: Sendable {
     private let lock = AsyncLock()
 
     init(
-        database: @escaping @Sendable (_ background: Bool) -> any Database,
+        database: any Database,
+        backgroundDatabase: any Database,
         config: AtticConfig,
         settings: SettingsStore,
         notifier: ChangeNotifier,
         logger: Logger,
     ) {
-        self.makeDatabase = database
+        self.database = database
+        self.backgroundDatabase = backgroundDatabase
         self.config = config
         self.settings = settings
         self.notifier = notifier
@@ -359,15 +360,11 @@ extension Application {
 
     var store: Store {
         if let store = self.storage[StoreKey.self] { return store }
-        // An in-memory database (tests, --dev) stays on one connection: SQLite's shared
-        // in-memory cache locks whole tables instead of waiting, and there's no second copy.
-        let pinned = self.db
-        let spread = self.attic.usesDatabaseFile
+        // An in-memory database (tests, --dev) has no second copy to open.
+        let database = self.db
         let store = Store(
-            database: { [unowned self] background in
-                guard spread else { return pinned }
-                return background ? self.db(.background) : self.db
-            },
+            database: database,
+            backgroundDatabase: self.attic.usesDatabaseFile ? self.db(.background) : database,
             config: self.attic,
             settings: self.settings,
             notifier: self.changeNotifier,

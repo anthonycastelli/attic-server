@@ -107,10 +107,9 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
 
 enum DatabasePool {
     /// Opens the index twice: once for requests, once for background work (folder scans,
-    /// nightly jobs, moves). Fluent's SQLite driver keeps one connection per event loop and
-    /// ignores `maxConnectionsPerEventLoop`, so a long scan held the connection that every
-    /// request on its loop needed, and they failed after the pool's 10-second wait. Each ID
-    /// gets its own connections; WAL lets requests read while background work writes.
+    /// nightly jobs, moves). The store used one connection for everything, so a long scan
+    /// held it while requests queued, and they failed after the pool's 10-second wait. With
+    /// a connection each, WAL lets requests read while background work writes.
     static func use(file path: String, on app: Application) {
         app.databases.use(.sqlite(.file(path)), as: .sqlite, isDefault: true)
         app.databases.use(.sqlite(.file(path)), as: .background, isDefault: false)

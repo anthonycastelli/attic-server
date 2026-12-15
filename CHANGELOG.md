@@ -14,9 +14,9 @@ At release time, Unreleased is renamed to the version and date (see
 ### Fixed
 
 - Downloads and file lookups no longer fail with a server error while the server scans a
-  large folder. All requests shared one database connection, so a long scan or nightly job
+  large folder. Requests and background work shared one database connection, so a long scan or nightly job
   made them queue, and after 10 seconds they failed ("couldn't connect" in Finder).
-  Requests now use their own connections, apart from background work, and SQLite writes
+  Requests and background work now each have their own connection, and SQLite writes
   wait their turn instead of failing when two land at once.
 
 ## [0.2.3] - 2026-12-15
