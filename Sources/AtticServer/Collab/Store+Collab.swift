@@ -226,7 +226,32 @@ extension Store {
             .filter(\.$userID == userID).sort(\.$createdAt, .descending).limit(limit).all()
         let unread = try await NotificationRecord.query(on: self.database)
             .filter(\.$userID == userID).filter(\.$readAt == nil).count()
-        return try NotificationsPage(notifications: records.map { try $0.dto() }, unreadCount: unread)
+        // Several notifications are often about the same folder: walk up from each once.
+        var paths: [UUID: String?] = [:]
+        var notifications: [NotificationDTO] = []
+        for record in records {
+            var dto = try record.dto()
+            if let itemID = record.itemID {
+                if paths[itemID] == nil { paths[itemID] = .some(try? await self.displayPath(of: itemID, for: userID)) }
+                dto.itemPath = paths[itemID] ?? nil
+            }
+            notifications.append(dto)
+        }
+        return NotificationsPage(notifications: notifications, unreadCount: unread)
+    }
+
+    /// Where an item is, as this person sees it, ending with the item itself:
+    /// "My Attic/Projects/Traps_01". Throws when it's gone or they can no longer see it.
+    func displayPath(of itemID: UUID, for userID: UUID) async throws -> String {
+        var components: [String] = []
+        var next: UUID? = itemID
+        while let id = next, components.count < 50 {
+            let (item, _) = try await self.item(id, for: userID)
+            let dto = try await self.dto(item, for: userID)
+            components.insert(dto.parentID == nil ? "My Attic" : dto.name, at: 0)
+            next = dto.parentID
+        }
+        return components.joined(separator: "/")
     }
 
     func markNotificationsRead(_ ids: [UUID]?, for userID: UUID) async throws {

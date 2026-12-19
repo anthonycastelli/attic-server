@@ -81,6 +81,8 @@ export interface ItemList {
 export interface ActivityRow {
   id: string;
   text: string;
+  /** The folder or file it's about: "My Attic/Projects/Traps_01". */
+  path?: string;
   unread: boolean;
   when: string;
   href?: string;

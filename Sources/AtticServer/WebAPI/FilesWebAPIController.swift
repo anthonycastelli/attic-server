@@ -226,6 +226,7 @@ struct FilesWebAPIController: RouteCollection {
             FilesWeb.ActivityRow(
                 id: note.id,
                 text: note.text,
+                path: note.itemPath,
                 unread: note.readAt == nil,
                 when: Web.date(note.createdAt, timeZone: settings.timeZone),
                 href: note.itemID.map { "/browse/\($0.uuidString)" },

@@ -9,6 +9,10 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Added
+
+- Activity shows the path of the folder or file each entry is about ("My Attic/Projects/Traps_01") under its text, in the web app and in the API for the apps.
+
 ## [0.2.5] - 2026-12-15
 
 ### Added

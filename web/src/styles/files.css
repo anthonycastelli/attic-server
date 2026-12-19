@@ -93,3 +93,4 @@ table.list td.actions form { display: inline; }
 .comment-form textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; }
 .comment-form .row { display: flex; justify-content: flex-end; margin-top: 6px; }
 .star-mark { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; color: var(--highlight); }
+table.list .activity-path { display: block; margin-top: 2px; color: var(--ink-3); font-size: 12.5px; overflow-wrap: anywhere; }

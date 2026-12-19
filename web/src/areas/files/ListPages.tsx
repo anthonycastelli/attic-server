@@ -65,7 +65,17 @@ export function ActivityPage() {
       heading="Activity"
       lede="What others did in your shared folders, comments, and files sent through your file requests."
       columns={["", "When"]}
-      rows={data.map((note) => ({ key: note.id, cells: [(note.unread ? "● " : "") + note.text, note.when], href: note.href }))}
+      rows={data.map((note) => ({
+        key: note.id,
+        cells: [
+          <>
+            {(note.unread ? "● " : "") + note.text}
+            {note.path && <small className="activity-path">{note.path}</small>}
+          </>,
+          note.when,
+        ],
+        href: note.href,
+      }))}
       empty="Nothing yet. When someone adds files to a folder you share, comments, or sends files to your file request, it shows up here."
     />
   );

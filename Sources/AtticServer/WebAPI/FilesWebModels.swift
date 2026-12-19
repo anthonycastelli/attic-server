@@ -114,6 +114,8 @@ enum FilesWeb {
     struct ActivityRow: Encodable {
         var id: UUID
         var text: String
+        /// The folder or file it's about: "My Attic/Projects/Traps_01".
+        var path: String?
         var unread: Bool
         var when: String
         var href: String?
