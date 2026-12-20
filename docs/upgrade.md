@@ -11,12 +11,25 @@ one, admins see a banner in the web app's sidebar, and the Mac and iPhone apps s
 **Server › Update** shows the release notes and, if you allow it, installs the update for
 you: no SSH needed.
 
-To allow it, share Docker's socket with Attic's container and recreate it. In
-`compose.yml`, add this under `volumes:`, then run `docker compose up -d`:
+To allow it, share Docker's socket with Attic's container and recreate it. If you set
+Attic up with `install.sh` (or any `docker run`), run the upgrade script below with
+`--docker-socket` over SSH. It adds the socket, and upgrades to the newest release if
+there's one, with the same backup and rollback:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anthonycastelli/attic-server/main/deploy/upgrade.sh -o attic-upgrade.sh && sudo sh attic-upgrade.sh --docker-socket
+```
+
+With Docker Compose, add this under `volumes:` in `compose.yml` instead, then run
+`docker compose up -d`:
 
 ```yaml
       - /var/run/docker.sock:/var/run/docker.sock
 ```
+
+Not sure which you have? `sudo docker inspect attic --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}'`
+prints your compose file, or nothing for a `docker run` container. Later upgrades keep the
+socket, and `--no-docker-socket` takes it away again.
 
 Choosing **Install** starts a short-lived container, `attic-updater`, from Attic's own
 image. It runs the same `upgrade.sh` described below, with the same backup, health check

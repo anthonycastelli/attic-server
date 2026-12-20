@@ -181,6 +181,9 @@ function UpdateForm({ page, onChange }: { page: UpdatePage; onChange: (page: Upd
               <p>{page.installer.reason} To install updates from this page, add this line under <code>volumes:</code> in
                 Attic's <code>compose.yml</code>, then run <code>docker compose up -d</code>:</p>
               <pre className="log">{socketLine}</pre>
+              <p>Set Attic up with <code>install.sh</code> instead? Run this over SSH; it adds the socket, with the same backup and rollback as an update:</p>
+              <pre className="log">{`${page.command} --docker-socket`}</pre>
+              <CopyButton text={`${page.command} --docker-socket`} className="small">Copy Command</CopyButton>
               <p className="hint">That gives Attic full control of Docker on your NAS, and through it the NAS itself. Attic only uses it to
                 install the newest release, but a flaw in Attic would then reach beyond its container. <a href={page.docsURL} target="_blank" rel="noreferrer">More about the trade-off</a>.</p>
             </>

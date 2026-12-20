@@ -9,6 +9,12 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Added
+
+- `upgrade.sh --docker-socket` shares Docker's socket with a container set up by `install.sh`,
+  so Server › Update can install updates, without editing anything by hand.
+  `--no-docker-socket` takes it away again.
+
 ## [0.2.6] - 2026-12-20
 
 ### Added

@@ -4,6 +4,7 @@
 #   sudo sh upgrade.sh              # the newest release
 #   sudo sh upgrade.sh 0.1.3        # a given version
 #   sudo sh upgrade.sh --dry-run    # show every step and the new container, change nothing
+#   sudo sh upgrade.sh --docker-socket  # also share Docker's socket, for Server › Update
 #
 # It reads the running container's settings with `docker inspect`, so nothing is
 # hard-coded, and recreates it with the same ones on the new image:
@@ -31,6 +32,8 @@ FORCE=0
 KEEP_IMAGES=0
 BACKUP_DIR=
 TIMEOUT=180
+SOCKET=
+SOCKET_PATH=/var/run/docker.sock
 GITHUB_REPO=${ATTIC_GITHUB_REPO:-anthonycastelli/attic-server}
 HEALTH_URL=http://127.0.0.1:8080/api/v1/health
 
@@ -48,10 +51,16 @@ Options:
       --timeout SECS   How long to wait for the new version to report healthy (default: 180)
       --force          Reinstall the same version, or install an older one
       --keep-images    Leave Attic's older images on the NAS (they're removed by default)
+      --docker-socket  Share Docker's socket with Attic, so Server › Update in the web app
+                       can install updates. It gives Attic control of Docker, and so of the
+                       NAS, as root: read docs/upgrade.md first. Kept on later upgrades.
+      --no-docker-socket
+                       Stop sharing Docker's socket with Attic
   -h, --help           Show this help
 
 The newest release is the newest v* tag on GitHub when GITHUB_TOKEN is set (the repo is
-private), otherwise the version label of the image tagged "latest".
+private), otherwise the version label of the image tagged "latest". With --docker-socket
+or --no-docker-socket, a container already on the newest release is recreated anyway.
 EOF
 }
 
@@ -108,6 +117,8 @@ while [ $# -gt 0 ]; do
         -n | --dry-run) DRY_RUN=1 ;;
         --force) FORCE=1 ;;
         --keep-images) KEEP_IMAGES=1 ;;
+        --docker-socket) SOCKET=add ;;
+        --no-docker-socket) SOCKET=remove ;;
         --name) [ $# -ge 2 ] || die "--name needs a container name"; NAME=$2; shift ;;
         --name=*) NAME=${1#*=} ;;
         --backup-dir) [ $# -ge 2 ] || die "--backup-dir needs a folder"; BACKUP_DIR=$2; shift ;;
@@ -265,7 +276,21 @@ fi
 
 NEW_IMAGE=$REPO:$TARGET
 
-if [ "$CURRENT" = "$TARGET" ] && [ "$FORCE" = 0 ]; then
+# Whether the container shares Docker's socket now, and whether that's to change.
+HAS_SOCKET=0
+if cf '{{range .Mounts}}{{.Destination}}{{println}}{{end}}' | grep -Fxq -- "$SOCKET_PATH"; then HAS_SOCKET=1; fi
+SOCKET_CHANGE=0
+case $SOCKET in
+    add)
+        [ -S "$SOCKET_PATH" ] || die "There's no Docker socket at $SOCKET_PATH on this machine."
+        if [ "$HAS_SOCKET" = 1 ]; then info "Docker's socket is already shared with $NAME."; else SOCKET_CHANGE=1; fi
+        ;;
+    remove)
+        if [ "$HAS_SOCKET" = 0 ]; then info "Docker's socket isn't shared with $NAME."; else SOCKET_CHANGE=1; fi
+        ;;
+esac
+
+if [ "$CURRENT" = "$TARGET" ] && [ "$FORCE" = 0 ] && [ "$SOCKET_CHANGE" = 0 ]; then
     step "Attic is already on $TARGET. Nothing to do."
     exit 0
 fi
@@ -273,7 +298,19 @@ if is_version "$CURRENT" && version_lt "$TARGET" "$CURRENT" && [ "$FORCE" = 0 ];
     die "$TARGET is older than the running $CURRENT. Downgrades can break the index; pass --force to do it anyway."
 fi
 is_version "$CURRENT" || info "The running version isn't a release (${CURRENT:-unknown}); upgrading anyway."
-info "Upgrading ${CURRENT:-unknown} -> $TARGET"
+if [ "$CURRENT" = "$TARGET" ]; then
+    info "Recreating $TARGET"
+else
+    info "Upgrading ${CURRENT:-unknown} -> $TARGET"
+fi
+if [ "$SOCKET_CHANGE" = 1 ] && [ "$SOCKET" = add ]; then
+    info "Sharing Docker's socket ($SOCKET_PATH), so Server › Update can install updates."
+    if version_lt "$TARGET" 0.2.6; then
+        warn "Installing from the web app needs Attic 0.2.6 or later; $TARGET only gets the socket."
+    fi
+elif [ "$SOCKET_CHANGE" = 1 ]; then
+    info "No longer sharing Docker's socket."
+fi
 
 # ---- The new container's settings -----------------------------------------------------
 
@@ -320,6 +357,7 @@ while IFS='|' read -r type vname src dest rw; do
     [ -n "$type" ] || continue
     opt=
     [ "$rw" = false ] && opt=:ro
+    if [ "$dest" = "$SOCKET_PATH" ] && [ "$SOCKET" = remove ]; then continue; fi
     case $type in
         bind) add -v "$src:$dest$opt" ;;
         volume) add -v "$vname:$dest$opt" ;; # named or anonymous, so its data carries over
@@ -327,6 +365,7 @@ while IFS='|' read -r type vname src dest rw; do
         *) warn "Skipping a $type mount at $dest" ;;
     esac
 done <"$TMP/mounts"
+if [ "$SOCKET_CHANGE" = 1 ] && [ "$SOCKET" = add ]; then add -v "$SOCKET_PATH:$SOCKET_PATH"; fi
 
 [ -n "$NETWORK_MODE" ] && add --network "$NETWORK_MODE"
 case $NETWORK_MODE in
