@@ -60,6 +60,7 @@ let package = Package(
             dependencies: [
                 "AtticServer",
                 .product(name: "VaporTesting", package: "vapor"),
+                .product(name: "NIOPosix", package: "swift-nio"),
             ],
             swiftSettings: settings,
         ),

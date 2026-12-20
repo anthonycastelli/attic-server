@@ -18,6 +18,12 @@ At release time, Unreleased is renamed to the version and date (see
   `--no-docker-socket` takes it away again. Server › Update shows that command when the socket
   isn't shared, next to the line for Docker Compose.
 
+### Fixed
+
+- Server › Update can install updates on a NAS: Docker there refused every request from Attic
+  ("Docker has no container attic (400)"), because Attic left out a header Docker requires.
+  Install 0.2.7 over SSH once; later updates can come from the web app.
+
 ## [0.2.6] - 2026-12-20
 
 ### Added

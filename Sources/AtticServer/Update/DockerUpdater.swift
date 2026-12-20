@@ -336,6 +336,10 @@ actor DockerUpdater {
         let socket = self.socketPath.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? self.socketPath
         var request = HTTPClientRequest(url: "http+unix://\(socket)\(path)")
         request.method = method
+        // AsyncHTTPClient sends no Host header over a Unix socket, and Docker's own server
+        // answers a request without one with 400 (Docker Desktop and OrbStack let it pass).
+        // Docker's CLI sends a placeholder host too.
+        request.headers.replaceOrAdd(name: "Host", value: "localhost")
         if let json {
             request.headers.add(name: "Content-Type", value: "application/json")
             request.body = .bytes(ByteBuffer(data: try JSONEncoder().encode(json)))
@@ -349,7 +353,10 @@ actor DockerUpdater {
     func inspect(_ container: String, _ app: Application) async throws -> ContainerInfo {
         let answer = try await self.send(.GET, "/containers/\(container)/json", app)
         guard answer.status == .ok else {
-            throw AtticError(.notFound, "Docker has no container \(container) (\(answer.status.code)).")
+            if answer.status == .notFound {
+                throw AtticError(.notFound, "Docker has no container \(container).")
+            }
+            throw AtticError(.internalError, "Docker couldn't look up container \(container) (\(answer.status.code)): \(Self.message(answer.body))")
         }
         return try JSONDecoder().decode(ContainerInfo.self, from: answer.body)
     }
