@@ -9,11 +9,14 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-20
+
 ### Added
 
 - `upgrade.sh --docker-socket` shares Docker's socket with a container set up by `install.sh`,
   so Server › Update can install updates, without editing anything by hand.
-  `--no-docker-socket` takes it away again.
+  `--no-docker-socket` takes it away again. Server › Update shows that command when the socket
+  isn't shared, next to the line for Docker Compose.
 
 ## [0.2.6] - 2026-12-20
 
@@ -259,7 +262,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.7...HEAD
+[0.2.7]: https://github.com/anthonycastelli/attic-server/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/anthonycastelli/attic-server/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/anthonycastelli/attic-server/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/anthonycastelli/attic-server/compare/v0.2.3...v0.2.4
