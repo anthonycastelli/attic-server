@@ -9,6 +9,8 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-20
+
 ### Added
 
 - Update notices: Attic checks GitHub for a new release when it starts and every six hours,
@@ -251,7 +253,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/anthonycastelli/attic-server/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/anthonycastelli/attic-server/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/anthonycastelli/attic-server/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/anthonycastelli/attic-server/compare/v0.2.2...v0.2.3
