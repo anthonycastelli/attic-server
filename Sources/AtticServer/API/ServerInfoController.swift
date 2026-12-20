@@ -30,6 +30,7 @@ struct ServerInfoController: RouteCollection {
             lanSecureURL: app.attic.isDevelopment ? nil : settings.lanSecureURL(httpsPort: app.attic.httpsPort ?? settings.httpsPort),
             passkeys: true,
             features: Self.features,
+            latestRelease: await app.serverUpdates.latest?.api,
         )
     }
 
@@ -37,7 +38,7 @@ struct ServerInfoController: RouteCollection {
     static var features: [String] {
         var features: [ServerFeature] = [
             .contentSearch, .deletedItems, .rewind, .stars, .comments, .notifications, .fileRequests,
-            .itemIndex, .storageReport, .galleryLinks,
+            .itemIndex, .storageReport, .galleryLinks, .updates,
         ]
         if Thumbnails.toolsInstalled { features.append(.thumbnails) }
         return features.map(\.rawValue)

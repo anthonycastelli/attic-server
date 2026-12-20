@@ -121,8 +121,9 @@ actor BonjourAdvertiser {
                     continue
                 }
                 try await options.setIPMulticastIF(v4.address.sin_addr).get()
-                try await channel.setOption(.ipOption(.ip_multicast_ttl), value: 255)
-                try await channel.setOption(.ipOption(.ip_multicast_loop), value: 1)
+                // The future-returning overload, which both platforms have (Linux has no async one here).
+                try await (channel.setOption(.ipOption(.ip_multicast_ttl), value: 255) as EventLoopFuture<Void>).get()
+                try await (channel.setOption(.ipOption(.ip_multicast_loop), value: 1) as EventLoopFuture<Void>).get()
                 // Connected, it sends to the group and receives nothing.
                 try await channel.connect(to: Self.group).get()
                 senders.append(Sender(interface: interface, channel: channel))

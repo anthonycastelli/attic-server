@@ -4,6 +4,36 @@ Upgrading replaces the Attic container with a newer image. Your files are never 
 they stay where they are, and the index, version history and trash in the hidden `.attic`
 folder are backed up before anything changes.
 
+## Update from the web app
+
+Attic checks GitHub for a new release when it starts and every six hours. When there is
+one, admins see a banner in the web app's sidebar, and the Mac and iPhone apps say so.
+**Server › Update** shows the release notes and, if you allow it, installs the update for
+you: no SSH needed.
+
+To allow it, share Docker's socket with Attic's container and recreate it. In
+`compose.yml`, add this under `volumes:`, then run `docker compose up -d`:
+
+```yaml
+      - /var/run/docker.sock:/var/run/docker.sock
+```
+
+Choosing **Install** starts a short-lived container, `attic-updater`, from Attic's own
+image. It runs the same `upgrade.sh` described below, with the same backup, health check
+and rollback, so the page goes quiet for a minute or two while Attic restarts, then
+reloads on the new version. Server › Update keeps the last update's log. If the image is
+private, sign the NAS in once (`sudo docker login ghcr.io`): the updater reads those
+credentials from `/root/.docker`, read-only.
+
+**Think before you share the socket.** Whatever can use Docker's socket controls Docker,
+and through it the whole NAS, as root. Attic only uses it to run `upgrade.sh`, only for
+admins on the home network (unless you allow the Server pages from anywhere), and only for
+the newest release it found on GitHub. But a flaw in Attic, or in the tools it runs on
+uploaded files (ffmpeg, vips, Tesseract), would then reach the NAS rather than stopping at
+Attic's container. If that trade isn't worth skipping SSH for you, leave the socket out:
+the page shows the one command to run instead. Setting `ATTIC_UPDATE_CHECK=off` stops the
+release checks too, and nothing is sent to GitHub.
+
 ## Upgrade with one command
 
 [`deploy/upgrade.sh`](../deploy/upgrade.sh) moves the running container to the newest

@@ -25,6 +25,8 @@ struct SessionAPIController: RouteCollection {
         var version: String
         var needsSetup: Bool
         var signIn: SignIn
+        /// The newest release, when it's newer than this one: the sidebar's banner, for admins.
+        var update: String?
 
         struct SignIn: Content {
             var google: Bool
@@ -50,6 +52,13 @@ struct SessionAPIController: RouteCollection {
         var user: SessionUser?
     }
 
+    /// The newest release's version when it's newer than the running one.
+    static func availableUpdate(_ app: Application) async -> String? {
+        guard let latest = await app.serverUpdates.latest,
+              ReleaseVersion.isNewer(latest.version, than: app.attic.version) else { return nil }
+        return latest.version
+    }
+
     static func sessionUser(_ dto: UserDTO) -> SessionUser {
         let shell = Web.shellUser(dto)
         return SessionUser(
@@ -72,6 +81,7 @@ struct SessionAPIController: RouteCollection {
             server: ServerInfo(
                 name: settings.name, version: req.application.attic.version, needsSetup: needsSetup,
                 signIn: .init(google: availability.google, appleOnWeb: availability.appleOnWeb),
+                update: await Self.availableUpdate(req.application),
             ),
             user: user,
         )

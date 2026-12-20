@@ -6,6 +6,7 @@ import { People } from "./People";
 import { Person } from "./Person";
 import { Settings, SignIn } from "./Settings";
 import { Health, Links, Storage } from "./TablePages";
+import { Update } from "./Update";
 
 /// Addresses that were forms of their own open the same sheet over their page now.
 function SheetOn({ sheet }: { sheet: "password" | "delete" }) {
@@ -28,5 +29,6 @@ export const routes: AreaRoutes = {
     { path: "server/network", element: <Network /> },
     { path: "server/sign-in", element: <SignIn /> },
     { path: "server/move", element: <Move /> },
+    { path: "server/update", element: <Update /> },
   ],
 };

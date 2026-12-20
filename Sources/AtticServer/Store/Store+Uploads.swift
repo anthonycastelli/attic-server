@@ -79,7 +79,7 @@ extension Store {
         }
         try await self.checkRoom(forAdditional: request.size - replacedBytes, ownerID: ownerID, on: db)
         try await session.create(on: db)
-        FileManager.default.createFile(atPath: self.partPath(try session.requireID()), contents: nil)
+        _ = FileManager.default.createFile(atPath: self.partPath(try session.requireID()), contents: nil)
         return session
     }
 

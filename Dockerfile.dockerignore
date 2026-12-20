@@ -12,5 +12,6 @@ Server/Resources/Web
 **/*.xcodeproj
 Server/deploy
 !Server/deploy/attic-start.sh
+!Server/deploy/upgrade.sh
 Server/docs
 Server/Tools

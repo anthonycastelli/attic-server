@@ -25,6 +25,8 @@ let package = Package(
         .package(url: "https://github.com/swift-server/webauthn-swift.git", exact: "1.0.0-beta.2"),
         // Vapor's own; named so the Bonjour responder can open multicast sockets.
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),
+        // Vapor's own HTTP client; named for Docker's Unix socket, which updates go through.
+        .package(url: "https://github.com/swift-server/async-http-client.git", from: "1.21.0"),
     ],
     targets: [
         .target(name: "CAtticSystem"),
@@ -44,6 +46,7 @@ let package = Package(
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOConcurrencyHelpers", package: "swift-nio"),
+                .product(name: "AsyncHTTPClient", package: "async-http-client"),
             ],
             swiftSettings: settings,
         ),

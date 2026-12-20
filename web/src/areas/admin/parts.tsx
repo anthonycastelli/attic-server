@@ -16,6 +16,7 @@ const tabs = [
   { to: "/server/network", icon: "home", title: "Network" },
   { to: "/server/sign-in", icon: "key", title: "Sign-in" },
   { to: "/server/move", icon: "upload", title: "Move" },
+  { to: "/server/update", icon: "download", title: "Update" },
 ];
 
 /// The Server tabs. People is current on /server and on /server/people/….

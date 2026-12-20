@@ -166,3 +166,16 @@ table.list.people tr:hover .chevron { color: var(--ink-2); }
   .person-dialog .summary-card { display: none; }
   .invite-dialog .invite-card { flex-direction: column; }
 }
+
+/* Server › Update */
+.update-page section { margin-top: 28px; }
+.update-status { display: flex; align-items: flex-start; gap: 36px; margin: 20px 0 8px; }
+.update-status .value { font: 620 20px var(--display); margin: 2px 0; }
+.update-status .grow { flex: 1; }
+.update-page .notice.success .grow { flex: 1; }
+.update-page .notice { margin-top: 16px; }
+.update-log { margin-top: 12px; max-height: 320px; overflow-y: auto; }
+.update-page .release-notes { padding: 0; max-height: none; overflow: visible; font-size: 14.5px; }
+.update-page .release-notes > :first-child { margin-top: 4px; }
+.update-page .release-notes h3 { font-size: 16px; margin: 1.2em 0 .3em; }
+.update-page p code { white-space: nowrap; }

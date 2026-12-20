@@ -66,7 +66,7 @@ actor Thumbnails {
             guard let drawn, PreviewImages.isJPEG(drawn), (try? FileManager.default.moveItem(atPath: drawn, toPath: target)) != nil
                 || FileManager.default.fileExists(atPath: target)
             else {
-                FileManager.default.createFile(atPath: failed, contents: nil)
+                _ = FileManager.default.createFile(atPath: failed, contents: nil)
                 return nil
             }
             return target

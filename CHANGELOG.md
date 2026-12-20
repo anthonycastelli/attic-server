@@ -11,6 +11,11 @@ At release time, Unreleased is renamed to the version and date (see
 
 ### Added
 
+- Update notices: Attic checks GitHub for a new release when it starts and every six hours,
+  and admins see a banner in the web app's sidebar when there is one. Server › Update shows
+  the release notes, and installs the update in place when Docker's socket is shared with
+  Attic (opt-in; it gives Attic control of Docker, see docs/upgrade.md). Without it, the page
+  shows the command to run over SSH. `ATTIC_UPDATE_CHECK=off` turns the checks off.
 - Activity shows the path of the folder or file each entry is about ("My Attic/Projects/Traps_01") under its text, in the web app and in the API for the apps.
 
 ## [0.2.5] - 2026-12-15

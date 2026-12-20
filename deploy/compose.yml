@@ -18,6 +18,9 @@ services:
       - ${ATTIC_DATA:-/volume1/Attic}:/data
       # Optional: keep the index on an SSD share instead.
       # - /volume2/AtticSystem:/system
+      # Optional: install updates from Server › Update in the web app, with no SSH. This
+      # gives Attic full control of Docker on the NAS (see docs/upgrade.md before you add it).
+      # - /var/run/docker.sock:/var/run/docker.sock
     environment:
       TZ: ${TZ:-UTC}
       # Lets the setup wizard show where your files are on the NAS.

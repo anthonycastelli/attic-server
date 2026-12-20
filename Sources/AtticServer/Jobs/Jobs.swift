@@ -49,7 +49,7 @@ final class Jobs: @unchecked Sendable {
         let settings = try await app.settings.current()
         // Re-walk usage: corrects anything that drifted.
         for user in try await UserRecord.query(on: app.store.backgroundDatabase).all() {
-            try await app.store.exclusive {
+            _ = try await app.store.exclusive {
                 try await app.store.recomputeUsage(ownerID: user.requireID(), on: app.store.backgroundDatabase)
             }
         }

@@ -178,3 +178,26 @@ export interface MovePage {
   minimumLength: number;
   check?: FileCheck;
 }
+
+export interface UpdateRun {
+  /// installing, succeeded or failed.
+  state: string;
+  from?: string;
+  to?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  log?: string;
+}
+
+export interface UpdatePage {
+  currentVersion: string;
+  latest?: { version: string; url?: string; publishedAt?: string; notesHTML?: string };
+  updateAvailable: boolean;
+  checksEnabled: boolean;
+  checkedAt?: string;
+  checkError?: string;
+  installer: { available: boolean; reason?: string; fix?: string; containerName?: string; image?: string };
+  run?: UpdateRun;
+  command: string;
+  docsURL: string;
+}

@@ -36,6 +36,12 @@ export function Shell() {
         <Nav to="/account" icon="user">Account</Nav>
         {user.isAdmin && <Nav to="/server" icon="server">Server</Nav>}
         <div className="grow" />
+        {user.isAdmin && server.update && (
+          <Link className="update-banner" to="/server/update">
+            <Icon name="download" />
+            <span><strong>Attic {server.update} is available</strong><small>Update in Server › Update</small></span>
+          </Link>
+        )}
         <div className="storage">
           <div className="row">
             <Link className="quiet" to="/storage"><strong>Storage</strong></Link>

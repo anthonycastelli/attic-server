@@ -41,6 +41,9 @@ struct AdminWebAPIController: RouteCollection {
         admin.post("move", use: self.prepareMove)
         admin.post("move", "cancel", use: self.cancelMove)
         admin.post("move", "check", use: self.checkMoveFiles)
+        admin.get("update", use: self.update)
+        admin.post("update", "check", use: self.checkForUpdate)
+        admin.post("update", "install", use: self.installUpdate)
     }
 
     /// Open Graph tags put into the app's page for addresses that need them before any

@@ -75,6 +75,11 @@ COPY --from=build /staging/Resources /opt/attic/Resources
 COPY --from=web /src/Server/Resources/Web /opt/attic/Resources/Web
 # Starts Attic as the owner of the files folder (see the script).
 COPY Server/deploy/attic-start.sh /usr/local/bin/attic-start
+# Installing updates from Server › Update: Attic starts a helper container from this image
+# that runs upgrade.sh with the Docker CLI, when Docker's socket is shared with it. Keep
+# both in every release, or the release after it can't be installed from the page.
+RUN apk add --no-cache docker-cli
+COPY Server/deploy/upgrade.sh /opt/attic/upgrade.sh
 RUN mkdir -p /data
 
 # One folder is all an install needs: the index lives in /data/.attic/system unless a

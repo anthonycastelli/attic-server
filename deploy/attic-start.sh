@@ -28,5 +28,14 @@ if [ -d /system ] && [ "$(stat -c %u /system)" = "0" ] && [ -z "$(ls -A /system)
     chown "$uid:$gid" /system
 fi
 
+# Docker's socket, when it's shared so Attic can install updates itself: Attic joins the
+# socket's group, which is what lets it use it. (That's full control of Docker, and so of
+# the NAS; leave the socket out to keep updates to upgrade.sh over SSH.)
+groups=--clear-groups
+socket=/var/run/docker.sock
+if [ -S "$socket" ]; then
+    groups="--groups=$(stat -c %g "$socket")"
+fi
+
 export HOME="${HOME:-/tmp}"
-exec setpriv --reuid="$uid" --regid="$gid" --clear-groups --inh-caps=-all /usr/local/bin/attic "$@"
+exec setpriv --reuid="$uid" --regid="$gid" "$groups" --inh-caps=-all /usr/local/bin/attic "$@"

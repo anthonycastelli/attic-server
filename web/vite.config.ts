@@ -31,6 +31,16 @@ export default defineConfig({
     outDir: "../Resources/Web",
     emptyOutDir: true,
     copyPublicDir: false,
+    // React and the other libraries in a chunk of their own: they change less often than
+    // the app, so browsers keep them cached across updates, and neither chunk passes
+    // Vite's 500 kB warning.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: "vendor", test: /node_modules/ }],
+        },
+      },
+    },
   },
   server: {
     port: 5173,

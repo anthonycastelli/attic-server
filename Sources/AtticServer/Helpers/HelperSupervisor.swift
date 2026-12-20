@@ -97,7 +97,7 @@ public actor HelperSupervisor {
         environment.merge(running.spec.environment) { _, new in new }
         process.environment = environment
         let logPath = self.logDirectory + "/\(name).log"
-        FileManager.default.createFile(atPath: logPath, contents: nil)
+        _ = FileManager.default.createFile(atPath: logPath, contents: nil)
         if let handle = FileHandle(forWritingAtPath: logPath) {
             handle.seekToEndOfFile()
             process.standardOutput = handle

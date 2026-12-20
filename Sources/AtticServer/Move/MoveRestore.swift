@@ -183,7 +183,7 @@ enum MoveRestore {
         }
         try? manager.removeItem(atPath: self.restoredFile(config))
         try manager.moveItem(atPath: pending + "/restore.json", toPath: self.restoredFile(config))
-        manager.createFile(atPath: self.repairFlag(config), contents: Data())
+        _ = manager.createFile(atPath: self.repairFlag(config), contents: Data())
         try? manager.removeItem(atPath: pending)
         logger.notice("Restored the index and keys from the old NAS. What they replaced is in \(kept)")
     }

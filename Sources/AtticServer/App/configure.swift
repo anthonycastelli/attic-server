@@ -93,6 +93,7 @@ public func configure(_ app: Application, config: AtticConfig) async throws {
     if config.runsServer {
         app.lifecycle.use(HelpersLifecycle())
         app.lifecycle.use(BackgroundLifecycle())
+        app.lifecycle.use(UpdatesLifecycle())
         // The dev seed finishes setup, so it goes before the setup token is printed.
         if config.isDevelopment { app.lifecycle.use(DevSeedLifecycle()) }
         app.lifecycle.use(SetupLifecycle())

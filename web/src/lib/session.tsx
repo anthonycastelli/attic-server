@@ -23,6 +23,8 @@ export interface ServerInfo {
   /// Setup hasn't finished: every page goes to the wizard.
   needsSetup: boolean;
   signIn: { google: boolean; appleOnWeb: boolean };
+  /// The newest release, when it's newer than this server's version.
+  update?: string;
 }
 
 export interface SessionState {
