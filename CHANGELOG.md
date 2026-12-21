@@ -9,6 +9,8 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-21
+
 ### Changed
 
 - Attic answers faster when several people use it at once: browsing, syncing and
@@ -285,7 +287,8 @@ wizard, the MCP endpoint for AI assistants, Google and Apple sign-in, share link
 domains, Cloudflare tunnel and Tailscale remote access, Bonjour discovery, and the
 multi-arch Docker image.
 
-[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.7...HEAD
+[Unreleased]: https://github.com/anthonycastelli/attic-server/compare/v0.2.8...HEAD
+[0.2.8]: https://github.com/anthonycastelli/attic-server/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/anthonycastelli/attic-server/compare/v0.2.6...v0.2.7
 [0.2.6]: https://github.com/anthonycastelli/attic-server/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/anthonycastelli/attic-server/compare/v0.2.4...v0.2.5
