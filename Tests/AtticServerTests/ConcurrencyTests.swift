@@ -141,6 +141,55 @@ struct ConcurrencyTests {
         }
     }
 
+    /// The live failure: requests that write in passing (the minutely "last seen", an
+    /// upload's session row) waited for SQLite's write lock while a scan or nightly job held
+    /// it. Waiting there holds a pooled connection, SQLiteNIO spins until the lock frees, and
+    /// every request queued for that connection failed with a 500 after 10 seconds.
+    @Test func requestWritesDuringALongBackgroundWriteDontHoldUpReads() async throws {
+        try await withTestApp(databaseOnDisk: true) { app in
+            let client = try await TestClient.owner(app)
+            let file = try await client.upload(Data("hello".utf8), name: "readme.txt")
+            let port = Int.random(in: 20000..<40000)
+            try await app.server.start(address: .hostname("127.0.0.1", port: port))
+            let base = URL(string: "http://127.0.0.1:\(port)")!
+            // "Last seen" is a minute old, so the next request writes it.
+            try await DeviceRecord.query(on: app.db).set(\.$lastSeenAt, to: nil).update()
+            let writer = Task {
+                try await app.store.exclusive {
+                    try await app.store.backgroundDatabase.writeTransaction { _ in
+                        try await Task.sleep(for: .seconds(8))
+                        return Date()
+                    }
+                }
+            }
+            try await Task.sleep(for: .milliseconds(300))
+            // An upload starts meanwhile: it has to wait for the write, but only it.
+            let upload = Task {
+                try await Self.upload(Data("new".utf8), name: "new.txt", in: client.root, client: client, base: base)
+            }
+            try await Task.sleep(for: .milliseconds(200))
+            var failure: (any Error)?
+            do {
+                for _ in 0..<10 {
+                    _ = try await Self.send("GET", Endpoint.item(file.id), body: nil, json: false, client: client, base: base)
+                    _ = try await Self.send("GET", Endpoint.children(client.root), body: nil, json: false, client: client, base: base)
+                    _ = try await Self.send("GET", Endpoint.content(file.id), body: nil, json: false, client: client, base: base)
+                }
+            } catch {
+                failure = error
+            }
+            let readsDone = Date()
+            let written = await writer.result
+            let uploaded = await upload.result
+            await app.server.shutdown()
+            #expect(failure == nil, "\(String(describing: failure))")
+            let writeDone = try written.get()
+            #expect(readsDone < writeDone, "Reads waited for the write to finish")
+            // The upload still went through once the write finished.
+            #expect(try uploaded.get().name == "new.txt")
+        }
+    }
+
     struct Failed: Error, CustomStringConvertible {
         var status = 0
         var description: String

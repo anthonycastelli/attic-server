@@ -287,15 +287,16 @@ extension Store {
     /// Deletes trashed items for good once they've been in the trash `days` days.
     func purgeTrash(olderThan days: Int) async throws -> Int {
         let cutoff = Date().addingTimeInterval(-Double(days) * 86400)
-        let result = try await self.exclusive {
-            try await self.database.writeTransaction { db in
+        let (count, files) = try await self.exclusive {
+            try await self.backgroundDatabase.writeTransaction { db in
                 let roots = try await ItemRecord.query(on: db)
                     .filter(\.$isTrashRoot == true)
                     .filter(\.$deletedAt < cutoff)
                     .all()
                 var owners: Set<UUID> = []
+                var files: [String] = []
                 for root in roots {
-                    try await self.purge(root, on: db)
+                    files += try await self.purge(root, on: db)
                     if let space = try await SpaceRecord.find(root.spaceID, on: db) {
                         owners.insert(space.$owner.id)
                     }
@@ -303,20 +304,22 @@ extension Store {
                 for owner in owners {
                     try await self.recomputeUsage(ownerID: owner, on: db)
                 }
-                return roots.count
+                return (roots.count, files)
             }
         }
-        return result
+        Self.removeFiles(files)
+        return count
     }
 
     /// Empties the trash now (or one item of it).
     func emptyTrash(_ itemID: UUID?, by actor: Actor) async throws {
-        try await self.exclusive {
+        let files = try await self.exclusive {
             try await self.database.writeTransaction { db in
                 let entries = try await self.trashEntries(for: actor.userID, on: db).filter { itemID == nil || $0.id == itemID }
                 var owners: Set<UUID> = []
+                var files: [String] = []
                 for root in entries {
-                    try await self.purge(root, on: db)
+                    files += try await self.purge(root, on: db)
                     if let space = try await SpaceRecord.find(root.spaceID, on: db) {
                         owners.insert(space.$owner.id)
                     }
@@ -324,20 +327,32 @@ extension Store {
                 for owner in owners {
                     try await self.recomputeUsage(ownerID: owner, on: db)
                 }
+                return files
             }
         }
+        Self.removeFiles(files)
     }
 
-    private func purge(_ root: ItemRecord, on db: any Database) async throws {
+    /// Drops a trash root's rows. Returns the files to delete once the transaction commits:
+    /// deleting a big folder from disk takes long, and nothing else may write meanwhile.
+    private func purge(_ root: ItemRecord, on db: any Database) async throws -> [String] {
         let subtree = try await self.subtree(of: root, includeDeleted: true, on: db)
         let ids = subtree.compactMap(\.id)
-        try? FileManager.default.removeItem(atPath: self.config.trashPath + "/" + root.requireID().uuidString)
+        var files = [self.config.trashPath + "/" + (try root.requireID().uuidString)]
         for id in ids {
-            try? FileManager.default.removeItem(atPath: self.config.versionsPath + "/" + id.uuidString)
-            try? FileManager.default.removeItem(atPath: self.config.thumbnailsPath + "/" + id.uuidString.lowercased())
+            files.append(self.config.versionsPath + "/" + id.uuidString)
+            files.append(self.config.thumbnailsPath + "/" + id.uuidString.lowercased())
         }
         try await VersionRecord.query(on: db).filter(\.$itemID ~~ ids).delete()
         try await ShareLinkRecord.query(on: db).filter(\.$itemID ~~ ids).delete()
         try await ItemRecord.query(on: db).filter(\.$id ~~ ids).delete()
+        return files
+    }
+
+    /// Deletes files from disk, outside any transaction.
+    static func removeFiles(_ paths: [String]) {
+        for path in paths {
+            try? FileManager.default.removeItem(atPath: path)
+        }
     }
 }

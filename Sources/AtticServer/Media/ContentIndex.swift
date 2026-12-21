@@ -223,7 +223,10 @@ actor ContentIndexer {
     /// how many it looked at.
     @discardableResult
     func indexBatch(limit: Int = 25) async throws -> Int {
-        guard let app = self.app, !app.moveMode.isMoving, let sql = app.db as? any SQLDatabase else { return 0 }
+        // Background work: off the requests' connection, and writes behind the store's lock.
+        guard let app = self.app, !app.moveMode.isMoving else { return 0 }
+        let db = app.store.backgroundDatabase
+        guard let sql = db as? any SQLDatabase else { return 0 }
         let rows = try await sql.raw("""
         SELECT i.id AS id, i.name AS name, i.size AS size, i.content_version AS content_version
         FROM items i LEFT JOIN content_index c ON c.item_id = i.id
@@ -237,14 +240,16 @@ actor ContentIndexer {
             let size = try row.decode(column: "size", as: Int64.self)
             let version = try row.decode(column: "content_version", as: Int64.self)
             var text: String?
-            if TextExtractor.canRead(name), let item = try await ItemRecord.find(id, on: app.db), !item.isDeleted {
-                let path = try await app.store.path(of: item)
+            if TextExtractor.canRead(name), let item = try await ItemRecord.find(id, on: db), !item.isDeleted {
+                let path = try await app.store.path(of: item, on: db)
                 let work = self.workFolder + "/" + UUID().uuidString
                 try? FileManager.default.createDirectory(atPath: work, withIntermediateDirectories: true)
                 text = await TextExtractor.text(of: path, name: name, size: size, tools: self.tools, work: work)
                 try? FileManager.default.removeItem(atPath: work)
             }
-            try await Self.save(id: id, version: version, text: text, on: sql)
+            try await app.store.exclusive {
+                try await Self.save(id: id, version: version, text: text, on: sql)
+            }
         }
         return rows.count
     }

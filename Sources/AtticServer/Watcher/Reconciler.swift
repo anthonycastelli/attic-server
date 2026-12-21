@@ -231,7 +231,8 @@ final class Reconciler: Sendable {
     /// Deletes items that weren't found anywhere in the batch, after checking their
     /// last-known path one more time.
     private func finish(_ batch: Batch) async throws {
-        try await self.store.backgroundDatabase.writeTransaction { db in
+        let files = try await self.store.backgroundDatabase.writeTransaction { db -> [String] in
+            var files: [String] = []
             for (id, item) in batch.unseen where !batch.claimed.contains(id) {
                 guard let current = try await ItemRecord.find(id, on: db), !current.isDeleted else { continue }
                 let path = try await self.store.path(of: current, on: db)
@@ -243,9 +244,8 @@ final class Reconciler: Sendable {
                 for node in subtree {
                     try await self.store.recordChange(node, .delete, on: db)
                 }
-                for id in ids {
-                    try? FileManager.default.removeItem(atPath: self.store.config.versionsPath + "/" + id.uuidString)
-                }
+                // Deleted once the transaction commits, not while it holds the write lock.
+                files += ids.map { self.store.config.versionsPath + "/" + $0.uuidString }
                 try await VersionRecord.query(on: db).filter(\.$itemID ~~ ids).delete()
                 try await ShareLinkRecord.query(on: db).filter(\.$itemID ~~ ids).delete()
                 try await ItemRecord.query(on: db).filter(\.$id ~~ ids).delete()
@@ -261,7 +261,9 @@ final class Reconciler: Sendable {
             for owner in owners {
                 try await self.store.recomputeUsage(ownerID: owner, on: db)
             }
+            return files
         }
+        Store.removeFiles(files)
     }
 
     /// Hashes files the watcher found, in the background. Doesn't change versions.
@@ -274,7 +276,7 @@ final class Reconciler: Sendable {
             .all()
         var count = 0
         for item in pending {
-            let path = try await self.store.path(of: item)
+            let path = try await self.store.path(of: item, on: self.store.backgroundDatabase)
             guard let hash = try? Store.sha256(ofFile: path) else { continue }
             let version = item.contentVersion
             try await self.store.exclusive {

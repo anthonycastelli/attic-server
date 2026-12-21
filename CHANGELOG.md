@@ -9,6 +9,16 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Fixed
+
+- The apps, Finder and the signed-in web pages no longer fail with "Something went wrong on
+  the server" after a 10-second wait while Attic scans folders, indexes text, empties the
+  trash or runs its nightly jobs. A request that wrote in passing (an upload, or noting when
+  a device was last seen) waited for that work while holding a connection to the index, and
+  every request queued behind it timed out. Nightly cleanup, upload expiry and text indexing
+  now use the background connection, and files are deleted from disk after the index is
+  updated rather than while it's locked.
+
 ## [0.2.7] - 2026-12-20
 
 ### Added

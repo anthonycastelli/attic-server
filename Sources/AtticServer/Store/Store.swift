@@ -18,6 +18,13 @@ actor AsyncLock {
         await withCheckedContinuation { self.waiters.append($0) }
     }
 
+    /// Takes the lock only if nobody holds it.
+    func tryLock() -> Bool {
+        if self.locked { return false }
+        self.locked = true
+        return true
+    }
+
     func unlock() {
         if self.waiters.isEmpty {
             self.locked = false
@@ -46,6 +53,7 @@ struct SpaceAccess: Sendable {
 final class Store: Sendable {
     /// The index for requests: one connection, so writers queue in order instead of
     /// spinning on SQLite's lock (SQLiteNIO's busy handler retries without sleeping).
+    /// Background work stays off it: anything slow here holds up every request.
     let database: any Database
     /// For long background work (folder scans, nightly jobs, moves): a connection of its
     /// own, so requests never queue behind a scan, which made them fail after the pool's
@@ -73,7 +81,25 @@ final class Store: Sendable {
         self.logger = logger
     }
 
-    /// Runs `body` holding the store's write lock.
+    /// Runs `body` holding the store's write lock, or returns nil without running it if
+    /// someone else holds it. For best-effort writes that a request makes in passing.
+    func exclusiveIfIdle<T: Sendable>(_ body: () async throws -> T) async throws -> T? {
+        guard await self.lock.tryLock() else { return nil }
+        do {
+            let result = try await body()
+            await self.lock.unlock()
+            return result
+        } catch {
+            await self.lock.unlock()
+            throw error
+        }
+    }
+
+    /// Runs `body` holding the store's write lock. Every write that can take long (scans,
+    /// nightly jobs) holds it, so a request that waits here waits without a database
+    /// connection. Waiting on SQLite's own write lock instead holds the connection, and
+    /// SQLiteNIO's busy handler spins until the lock frees: every request queued for that
+    /// connection then fails after the pool's 10-second wait.
     func exclusive<T: Sendable>(_ body: () async throws -> T) async throws -> T {
         await self.lock.lock()
         do {

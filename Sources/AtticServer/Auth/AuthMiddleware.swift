@@ -134,15 +134,20 @@ struct AuthenticateMiddleware: AsyncMiddleware {
         )
     }
 
-    /// Updates "last seen" at most once a minute per device.
+    /// Updates "last seen" at most once a minute per device. Skipped while something else
+    /// writes (a scan, a nightly job): waiting for SQLite's write lock would hold this
+    /// request's connection, and every request behind it would time out. The next request
+    /// tries again.
     private func touch(_ device: DeviceRecord, request: Request) async throws {
         let now = Date()
         if let last = device.lastSeenAt, now.timeIntervalSince(last) < 60 { return }
-        device.lastSeenAt = now
-        try await device.update(on: request.db)
-        try await UserRecord.query(on: request.db)
-            .filter(\.$id == device.$user.id)
-            .set(\.$lastSeenAt, to: now)
-            .update()
+        _ = try await request.store.exclusiveIfIdle {
+            device.lastSeenAt = now
+            try await device.update(on: request.db)
+            try await UserRecord.query(on: request.db)
+                .filter(\.$id == device.$user.id)
+                .set(\.$lastSeenAt, to: now)
+                .update()
+        }
     }
 }

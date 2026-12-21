@@ -264,11 +264,14 @@ extension Store {
     /// Nightly: notifications older than 90 days go, read or not, and stars and comments
     /// of items purged from the trash.
     func pruneCollaboration() async throws {
-        try await NotificationRecord.query(on: self.database)
-            .filter(\.$createdAt < Date().addingTimeInterval(-90 * 86400)).delete()
-        if let sql = self.database as? any SQLDatabase {
-            try await sql.raw("DELETE FROM stars WHERE item_id NOT IN (SELECT id FROM items)").run()
-            try await sql.raw("DELETE FROM comments WHERE item_id NOT IN (SELECT id FROM items)").run()
+        let db = self.backgroundDatabase
+        try await self.exclusive {
+            try await NotificationRecord.query(on: db)
+                .filter(\.$createdAt < Date().addingTimeInterval(-90 * 86400)).delete()
+            if let sql = db as? any SQLDatabase {
+                try await sql.raw("DELETE FROM stars WHERE item_id NOT IN (SELECT id FROM items)").run()
+                try await sql.raw("DELETE FROM comments WHERE item_id NOT IN (SELECT id FROM items)").run()
+            }
         }
     }
 }

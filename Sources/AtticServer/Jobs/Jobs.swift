@@ -55,7 +55,7 @@ final class Jobs: @unchecked Sendable {
         }
         try await app.store.compactChanges()
         _ = try await app.store.purgeTrash(olderThan: settings.trashDays)
-        try await ContentIndexer.prune(on: app.store.backgroundDatabase)
+        try await app.store.exclusive { try await ContentIndexer.prune(on: app.store.backgroundDatabase) }
         try await app.store.pruneCollaboration()
         app.store.purgeDeletedUsers()
         try await Backup.run(app)

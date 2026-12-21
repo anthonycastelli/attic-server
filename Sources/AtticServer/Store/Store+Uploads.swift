@@ -78,7 +78,7 @@ extension Store {
             ownerID = access.ownerID
         }
         try await self.checkRoom(forAdditional: request.size - replacedBytes, ownerID: ownerID, on: db)
-        try await session.create(on: db)
+        try await self.exclusive { try await session.create(on: db) }
         _ = FileManager.default.createFile(atPath: self.partPath(try session.requireID()), contents: nil)
         return session
     }
@@ -118,7 +118,8 @@ extension Store {
             session.receivedBytes += Int64(expected)
         }
         session.receivedChunks = received
-        try await session.update(on: self.database)
+        // Behind the store's lock, so a scan's write waits here, not on a connection.
+        try await self.exclusive { try await session.update(on: self.database) }
         return session
     }
 
@@ -279,10 +280,11 @@ extension Store {
 
     /// Drops abandoned upload sessions and their partial files.
     func expireUploads() async throws {
-        let expired = try await UploadSessionRecord.query(on: self.database).filter(\.$expiresAt < Date()).all()
+        let db = self.backgroundDatabase
+        let expired = try await UploadSessionRecord.query(on: db).filter(\.$expiresAt < Date()).all()
         for session in expired {
             try? FileManager.default.removeItem(atPath: self.partPath(try session.requireID()))
-            try await session.delete(on: self.database)
+            try await self.exclusive { try await session.delete(on: db) }
         }
     }
 

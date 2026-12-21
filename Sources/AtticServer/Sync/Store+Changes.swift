@@ -66,7 +66,7 @@ extension Store {
     /// 410 and re-enumerates everything.
     func compactChanges(olderThan age: TimeInterval = Store.compactionAge) async throws {
         let cutoff = Date().addingTimeInterval(-age)
-        try await self.database.writeTransaction { db in
+        try await self.exclusive { try await self.backgroundDatabase.writeTransaction { db in
             guard let newest = try await ChangeRecord.query(on: db).filter(\.$at < cutoff).max(\.$id) else { return }
             try await ChangeRecord.query(on: db).filter(\.$id <= newest).delete()
             if let marker = try await MarkerRecord.find(Self.compactionMarker, on: db) {
@@ -75,6 +75,6 @@ extension Store {
             } else {
                 try await MarkerRecord(key: Self.compactionMarker, value: String(newest)).create(on: db)
             }
-        }
+        } }
     }
 }
