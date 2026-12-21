@@ -9,6 +9,13 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Changed
+
+- Attic answers faster when several people use it at once: browsing, syncing and
+  notifications now share all of the server's database connections (one per CPU core)
+  instead of queueing on one. In a test with six people syncing at once, it handled about a
+  third more requests a second, and the slowest requests took about a third less time.
+
 ### Fixed
 
 - The apps, Finder and the signed-in web pages no longer fail with "Something went wrong on

@@ -51,10 +51,12 @@ struct SpaceAccess: Sendable {
 /// pages, MCP and the watcher go through here, which keeps the change feed, quotas and
 /// share links reliable.
 final class Store: Sendable {
-    /// The index for requests: one connection, so writers queue in order instead of
-    /// spinning on SQLite's lock (SQLiteNIO's busy handler retries without sleeping).
-    /// Background work stays off it: anything slow here holds up every request.
-    let database: any Database
+    /// The index for requests, on one of the event loops' connections (one each): reads
+    /// from several people run side by side instead of queueing on a single connection.
+    /// Writes don't fight over SQLite's lock because they go through `exclusive`.
+    /// Background work stays off it, on `backgroundDatabase`.
+    var database: any Database { self.requestDatabase() }
+    private let requestDatabase: @Sendable () -> any Database
     /// For long background work (folder scans, nightly jobs, moves): a connection of its
     /// own, so requests never queue behind a scan, which made them fail after the pool's
     /// 10-second wait. The same database as `database` when it's in memory.
@@ -66,14 +68,14 @@ final class Store: Sendable {
     private let lock = AsyncLock()
 
     init(
-        database: any Database,
+        database: @escaping @Sendable () -> any Database,
         backgroundDatabase: any Database,
         config: AtticConfig,
         settings: SettingsStore,
         notifier: ChangeNotifier,
         logger: Logger,
     ) {
-        self.database = database
+        self.requestDatabase = database
         self.backgroundDatabase = backgroundDatabase
         self.config = config
         self.settings = settings
@@ -386,11 +388,13 @@ extension Application {
 
     var store: Store {
         if let store = self.storage[StoreKey.self] { return store }
-        // An in-memory database (tests, --dev) has no second copy to open.
-        let database = self.db
+        // An in-memory database (tests, --dev) has no second copy to open. Each use of
+        // `database` picks an event loop's connection, so requests spread over all of them.
+        let databases = self.databases
+        let logger = self.logger
         let store = Store(
-            database: database,
-            backgroundDatabase: self.attic.usesDatabaseFile ? self.db(.background) : database,
+            database: { databases.database(logger: logger, on: databases.eventLoopGroup.any())! },
+            backgroundDatabase: self.attic.usesDatabaseFile ? self.db(.background) : self.db,
             config: self.attic,
             settings: self.settings,
             notifier: self.changeNotifier,
