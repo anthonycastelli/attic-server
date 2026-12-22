@@ -229,10 +229,6 @@ struct AdminPeopleWebTests {
             // Changes signed only by the cookie (another site's form) are refused.
             #expect(try await owner.send(.POST, "people", ["displayName": "Eve", "username": "eve"], web: false).status == .unauthorized)
             #expect(try await UserRecord.query(on: app.db).filter(\.$username == "eve").first() == nil)
-
-            // Away from home, the console stays closed unless the owner allows it.
-            try await app.settings.update { $0.remoteAdminAllowed = false }
-            #expect(try await owner.get("people").status == .notFound)
         }
     }
 }

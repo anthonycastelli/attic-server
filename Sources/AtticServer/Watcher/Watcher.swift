@@ -14,6 +14,10 @@ actor Watcher {
     private var dirty: Set<String> = []
     private var needsFullScan = false
     private var flushTask: Task<Void, Never>?
+    /// When the oldest change still waiting for a scan came in.
+    private var waitingSince: ContinuousClock.Instant?
+    /// A folder that never goes quiet is still scanned this often.
+    private let longestWait: Duration = .seconds(15)
     private var periodicTask: Task<Void, Never>?
     private(set) var lastFullScan: Date?
     private(set) var watchLimitReached = false
@@ -50,7 +54,7 @@ actor Watcher {
             await onFullScan(Date())
             if summary.unsettled > 0 {
                 // Files still being written get another look soon.
-                self.schedule(self.roots)
+                self.schedule(Array(summary.unsettledFolders))
             }
         } catch {
             self.logger.error("Reconciliation failed: \(error)")
@@ -69,6 +73,10 @@ actor Watcher {
 
     private func schedule(_ folders: [String]) {
         self.dirty.formUnion(folders)
+        let now = ContinuousClock.now
+        let since = self.waitingSince ?? now
+        self.waitingSince = since
+        if self.flushTask != nil, now - since > self.longestWait { return }
         self.flushTask?.cancel()
         self.flushTask = Task {
             try? await Task.sleep(for: self.debounce)
@@ -78,6 +86,9 @@ actor Watcher {
     }
 
     private func flush() async {
+        // Changes from here on wait for the next scan, and don't cancel this one.
+        self.flushTask = nil
+        self.waitingSince = nil
         let folders = self.dirty
         let full = self.needsFullScan
         self.dirty = []
@@ -90,10 +101,13 @@ actor Watcher {
                 summary = try await self.reconciler.scan(folders: Array(folders), recursive: false)
             }
             if summary.unsettled > 0 {
-                self.schedule(Array(folders))
+                self.schedule(Array(summary.unsettledFolders))
             }
         } catch {
             self.logger.error("Folder scan failed: \(error)")
+            // Try again with the next change, or the next full scan.
+            self.dirty.formUnion(folders)
+            if full { self.needsFullScan = true }
         }
     }
 
@@ -113,8 +127,13 @@ actor Watcher {
                 self.watchLimitReached = true
                 self.logger.error("The inotify watch limit was reached; raise fs.inotify.max_user_watches on the host")
             }
+            let roots = self.roots
             let thread = Thread { [weak self] in
                 inotify.read { event in
+                    // Folders made while events were being dropped aren't watched yet.
+                    if case .overflow = event {
+                        for root in roots { inotify.watchTree(root) }
+                    }
                     guard let self else { return }
                     Task {
                         switch event {

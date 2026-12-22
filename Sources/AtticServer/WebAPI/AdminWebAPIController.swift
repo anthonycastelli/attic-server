@@ -7,8 +7,7 @@ import Vapor
 /// Registered under `/api/v1`; routes go under `web/` unless the apps' API already has
 /// what the page needs. Cookie-signed changes need `X-Attic-Web` (the web app always sends it).
 ///
-/// Everything here answers only from the home network (and Tailscale), unless the owner
-/// allows the Server pages from anywhere: away from home it's a 404, as the pages were.
+/// Everything here answers at every address Attic has, home or public, to a signed-in admin.
 struct AdminWebAPIController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let admin = routes.grouped("web", "admin")
@@ -52,13 +51,10 @@ struct AdminWebAPIController: RouteCollection {
 
     // MARK: - Shared
 
-    /// An admin, on the home network unless the owner allows the Server pages from anywhere.
+    /// An admin, and the settings most pages need.
     static func requireAdmin(_ req: Request) async throws -> (AuthContext, ServerSettings) {
         let context = try req.requireAdmin()
         let settings = try await req.settings.current()
-        guard Web.isLocal(req) || settings.remoteAdminAllowed else {
-            throw AtticError(.notFound, "The Server pages open only on the home network, unless the owner allows them from anywhere.")
-        }
         return (context, settings)
     }
 
@@ -218,7 +214,7 @@ struct AdminWebAPIController: RouteCollection {
         ))
     }
 
-    /// The apps' admin revoke, behind the home-network check.
+    /// The apps' admin revoke, for the web app.
     @Sendable
     func revokeLink(req: Request) async throws -> HTTPStatus {
         _ = try await Self.requireAdmin(req)

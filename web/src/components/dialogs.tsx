@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
+import { createContext, Fragment, type ReactNode, useCallback, useContext, useState } from "react";
 import { Modal } from "./Modal";
 
 // Promise-style confirm, alert and text prompts, in place of the browser's own.
@@ -30,7 +30,20 @@ interface Dialogs {
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   alert: (options: { title: string; message?: ReactNode; confirmTitle?: string }) => Promise<void>;
   askText: (options: AskTextOptions) => Promise<string | null>;
+  /// One of several answers, or null when cancelled.
+  choose: (options: ChooseOptions) => Promise<string | null>;
 }
+
+interface ChooseOptions {
+  title: string;
+  message?: ReactNode;
+  confirmTitle?: string;
+  cancelTitle?: string;
+  /// The first is chosen to start with.
+  options: { value: string; title: string; detail?: string }[];
+}
+
+let nextID = 1;
 
 const DialogsContext = createContext<Dialogs | null>(null);
 
@@ -41,12 +54,16 @@ export function useDialogs(): Dialogs {
 }
 
 export function DialogsProvider({ children }: { children: ReactNode }) {
-  const [current, setCurrent] = useState<ReactNode>(null);
-  const close = useCallback(() => setCurrent(null), []);
+  // A sheet asked for while another is open goes on top of it, and both get their answer.
+  const [open, setOpen] = useState<{ id: number; sheet: ReactNode }[]>([]);
+  const present = useCallback((sheet: (close: () => void) => ReactNode) => {
+    const id = nextID++;
+    setOpen((all) => [...all, { id, sheet: sheet(() => setOpen((now) => now.filter((one) => one.id !== id))) }]);
+  }, []);
 
   const confirm = useCallback((options: ConfirmOptions) => new Promise<boolean>((resolve) => {
     let confirmed = false;
-    setCurrent(
+    present((close) => (
       <Modal
         title={options.title}
         message={options.message}
@@ -54,26 +71,31 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
         destructive={options.destructive}
         onConfirm={async () => { await options.action?.(); confirmed = true; }}
         onClose={() => { close(); resolve(confirmed); }}
-      />,
-    );
-  }), [close]);
+      />
+    ));
+  }), [present]);
 
   const alert = useCallback((options: { title: string; message?: ReactNode; confirmTitle?: string }) => new Promise<void>((resolve) => {
-    setCurrent(
+    present((close) => (
       <Modal title={options.title} message={options.message} confirmTitle={options.confirmTitle ?? "OK"} cancelTitle={null}
-        onConfirm={() => undefined} onClose={() => { close(); resolve(); }} />,
-    );
-  }), [close]);
+        onConfirm={() => undefined} onClose={() => { close(); resolve(); }} />
+    ));
+  }), [present]);
 
   const askText = useCallback((options: AskTextOptions) => new Promise<string | null>((resolve) => {
     let result: string | null = null;
-    setCurrent(<AskText options={options} onDone={(text) => { result = text; }} onClose={() => { close(); resolve(result); }} />);
-  }), [close]);
+    present((close) => <AskText options={options} onDone={(text) => { result = text; }} onClose={() => { close(); resolve(result); }} />);
+  }), [present]);
+
+  const choose = useCallback((options: ChooseOptions) => new Promise<string | null>((resolve) => {
+    let result: string | null = null;
+    present((close) => <Choose options={options} onDone={(value) => { result = value; }} onClose={() => { close(); resolve(result); }} />);
+  }), [present]);
 
   return (
-    <DialogsContext.Provider value={{ confirm, alert, askText }}>
+    <DialogsContext.Provider value={{ confirm, alert, askText, choose }}>
       {children}
-      {current}
+      {open.map(({ id, sheet }) => <Fragment key={id}>{sheet}</Fragment>)}
     </DialogsContext.Provider>
   );
 }
@@ -111,6 +133,21 @@ function AskText({ options, onDone, onClose }: { options: AskTextOptions; onDone
           }}
         />
       </label>
+    </Modal>
+  );
+}
+
+function Choose({ options, onDone, onClose }: { options: ChooseOptions; onDone: (value: string) => void; onClose: () => void }) {
+  const [value, setValue] = useState(options.options[0].value);
+  return (
+    <Modal title={options.title} message={options.message} confirmTitle={options.confirmTitle ?? "OK"} cancelTitle={options.cancelTitle}
+      onClose={onClose} onConfirm={() => onDone(value)}>
+      {options.options.map((option) => (
+        <label className="option" key={option.value}>
+          <input type="radio" name="choice" value={option.value} checked={value === option.value} onChange={() => setValue(option.value)} />
+          <span><strong>{option.title}</strong>{option.detail && <small>{option.detail}</small>}</span>
+        </label>
+      ))}
     </Modal>
   );
 }

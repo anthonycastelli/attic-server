@@ -2,12 +2,12 @@
 
 /// The file's SHA-256 as lowercase hex.
 export async function sha256(file: Blob): Promise<string> {
-  // Browsers offer crypto.subtle only on HTTPS pages (and localhost).
-  if (window.crypto?.subtle) {
+  // Browsers offer crypto.subtle only on HTTPS pages (and localhost), and it takes the whole
+  // file in memory at once, which a video of a few gigabytes doesn't fit.
+  if (window.crypto?.subtle && file.size <= 128 * 1024 * 1024) {
     return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())));
   }
-  // Over plain http, as on the home address before HTTPS is set up: hash it here, a
-  // slice at a time, so a large file isn't read into memory at once.
+  // A large file, or plain http, as on the home address: hash it here, a slice at a time.
   const hasher = sha256Hasher();
   const slice = 8 * 1024 * 1024;
   for (let start = 0; start < file.size; start += slice) {

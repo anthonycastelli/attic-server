@@ -162,7 +162,7 @@ struct ItemsController: RouteCollection {
             modifiedBefore: req.query[String.self, at: "before"].flatMap(AtticJSON.parse),
             minSize: req.query[Int64.self, at: "minSize"],
             maxSize: req.query[Int64.self, at: "maxSize"],
-            limit: min(req.query[Int.self, at: "limit"] ?? 100, 500),
+            limit: min(max(req.query[Int.self, at: "limit"] ?? 100, 1), 500),
         )
         let hits = try await req.store.searchHits(query, for: context.userID)
         var dtos = try await req.store.dtos(hits.map(\.item), for: context.userID)

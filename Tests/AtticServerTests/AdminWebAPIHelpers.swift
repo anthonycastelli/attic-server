@@ -23,12 +23,9 @@ struct AdminWeb {
         func list(_ key: String) -> [[String: Any]] { self.json[key] as? [[String: Any]] ?? [] }
     }
 
-    /// Signs in (as the owner unless told otherwise) and lets the Server pages open from the
-    /// test's address, which doesn't count as home.
-    static func signIn(_ app: Application, username: String = "anthony", password: String = "correct horse battery",
-                       allowRemote: Bool = true) async throws -> AdminWeb {
-        if allowRemote { try await app.settings.update { $0.remoteAdminAllowed = true } }
-        return try await AdminWeb(app: app, cookie: WebSession.cookie(app, username: username, password: password))
+    /// Signs in (as the owner unless told otherwise).
+    static func signIn(_ app: Application, username: String = "anthony", password: String = "correct horse battery") async throws -> AdminWeb {
+        try await AdminWeb(app: app, cookie: WebSession.cookie(app, username: username, password: password))
     }
 
     func get(_ path: String) async throws -> Answer {

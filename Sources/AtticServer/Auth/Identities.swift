@@ -438,12 +438,12 @@ extension Accounts {
             throw AtticError(.twoFactorRequired, "Enter the code from your authenticator app.")
         }
         let limiter = self.app.signInLimiter
-        try await limiter.check(limiterKey)
+        try await limiter.begin(limiterKey)
         let secret = try self.app.identity.open(sealed)
         guard TOTP.verify(code, secret: secret) else {
-            await limiter.recordFailure(limiterKey)
             throw AtticError(.notAuthenticated, "That code isn't right.")
         }
+        await limiter.succeed(limiterKey)
     }
 
     /// Connects a provider account to `user`. One provider account belongs to one person.

@@ -11,7 +11,11 @@ extension Store {
     func changes(since: Int64, for userID: UUID, limit: Int = 500) async throws -> ChangesResponse {
         let db = self.database
         let compactedThrough = try await self.compactedThrough(on: db)
-        if since < compactedThrough {
+        // Read before the rows: a change that lands between the two is then sent next time,
+        // rather than skipped for good.
+        let latest = try await self.latestSeq(on: db)
+        // An anchor from the future is from before a backup was restored.
+        if since < compactedThrough || since > latest {
             throw AtticError(.anchorExpired, "The sync anchor is too old; enumerate everything again.")
         }
         let spaces = try await self.accessibleSpaces(for: userID, on: db)
@@ -39,7 +43,7 @@ extension Store {
         }
         let hasMore = rows.count == limit * 4 || (rows.last.map { ($0.id ?? 0) > anchor } ?? false)
         if rows.isEmpty {
-            anchor = max(since, try await self.latestSeq(on: db))
+            anchor = latest
         }
 
         let records = try await ItemRecord.query(on: db).filter(\.$id ~~ order).all()

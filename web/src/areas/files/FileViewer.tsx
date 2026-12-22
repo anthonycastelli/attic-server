@@ -57,14 +57,14 @@ export function FileViewer({ page, file, reload }: { page: ItemPage; file: FileP
               {copied
                 ? <button disabled>Link copied</button>
                 : <button className="icon-button" title="Copy Link" aria-label="Copy Link"
-                    onClick={async () => { if (await actions.copyLink(item.id)) { setCopied(true); changed(); } }}><Icon name="link" /></button>}
+                    onClick={async () => { if (await actions.copyLink(item.id)) { setCopied(true); setTimeout(() => setCopied(false), 1600); changed(); } }}><Icon name="link" /></button>}
               <button className="primary pill" onClick={() => actions.privateLink(item.id, item.name)}><Icon name="share" />Share</button>
             </>
           )}
         </div>
       </header>
       <div className="viewer-body">
-        <div className="viewer-stage"><Preview key={item.id} preview={preview} onProbe={onProbe} /></div>
+        <div className="viewer-stage"><Preview key={preview.inlineHref ?? item.id} preview={preview} onProbe={onProbe} /></div>
         <aside className="viewer-side">
           <h3>Details</h3>
           <FileDetails details={preview.details} probes={probes} />

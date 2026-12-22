@@ -35,6 +35,8 @@ struct SyncController: RouteCollection {
         let since = req.query[Int64.self, at: "since"] ?? 0
         let timeout = min(max(req.query[Int.self, at: "timeout"] ?? 60, 1), 60)
         let current = try await req.store.latestSeq()
+        // Ahead of the server: a backup was restored. Say so now, and `/changes` says to start over.
+        if since > current { return ChangesWaitResponse(changed: true, anchor: current) }
         let latest = await req.application.changeNotifier.wait(after: since, current: current, timeout: .seconds(timeout))
         return ChangesWaitResponse(changed: latest > since, anchor: latest)
     }
@@ -88,9 +90,7 @@ struct SyncController: RouteCollection {
     @Sendable
     func cancel(req: Request) async throws -> HTTPStatus {
         let context = try req.requireAuth(.write)
-        let session = try await req.store.uploadSession(Self.uploadID(req), for: context.userID)
-        try? FileManager.default.removeItem(atPath: req.store.partPath(Self.uploadID(req)))
-        try await session.delete(on: req.db)
+        try await req.store.cancelUpload(Self.uploadID(req), for: context.userID)
         return .noContent
     }
 }

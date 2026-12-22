@@ -13,7 +13,7 @@ enum LinkPreferences {
     static func capped(_ days: Int, settings: ServerSettings) -> Int {
         let max = settings.maxLinkExpiryDays
         guard max > 0 else { return days }
-        return days == 0 ? max : min(days, max)
+        return days <= 0 ? max : min(days, max)
     }
 
     static func dto(for user: UserRecord, settings: ServerSettings) -> LinkPreferencesDTO {

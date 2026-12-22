@@ -137,24 +137,34 @@ enum Web {
         return req.application.http.server.configuration.tlsConfiguration != nil
     }
 
-    /// The signed-in web user, or a redirect to the sign-in page.
-    static func requireUser(_ req: Request) throws -> AuthContext {
+    /// The signed-in web user, or a redirect to the sign-in page, which comes back here
+    /// with the same query (`/download/<id>?version=3`).
+    static func requireUser(_ req: Request, scope: Scope = .read) throws -> AuthContext {
         guard let context = req.authContext else {
-            let next = req.url.path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "/"
+            let here = req.url.query.map { req.url.path + "?" + $0 } ?? req.url.path
+            let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/")
+            let next = here.addingPercentEncoding(withAllowedCharacters: unreserved) ?? "/"
             throw Abort.redirect(to: "/login?next=\(next)")
         }
+        guard context.allows(scope) else { throw AtticError.forbidden }
         return context
+    }
+
+    /// The header that names a download. File names are other people's text: line breaks,
+    /// quotes and backslashes would let one add headers of its own.
+    static func contentDisposition(_ name: String, inline: Bool = false) -> String {
+        let encoded = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "download"
+        var ascii = ""
+        for scalar in name.unicodeScalars where (0x20 ..< 0x7F).contains(scalar.value) && scalar != "\"" && scalar != "\\" {
+            ascii.unicodeScalars.append(scalar)
+        }
+        return "\(inline ? "inline" : "attachment"); filename=\"\(ascii)\"; filename*=UTF-8''\(encoded)"
     }
 
     /// Sends a file from disk, as a download or for viewing in the page.
     static func stream(_ path: String, name: String, inline: Bool, req: Request) async throws -> Response {
         let response = try await req.fileio.asyncStreamFile(at: path)
-        let encoded = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "download"
-        let ascii = name.replacingOccurrences(of: "\"", with: "").unicodeScalars.filter(\.isASCII).map(String.init).joined()
-        response.headers.replaceOrAdd(
-            name: .contentDisposition,
-            value: "\(inline ? "inline" : "attachment"); filename=\"\(ascii)\"; filename*=UTF-8''\(encoded)",
-        )
+        response.headers.replaceOrAdd(name: .contentDisposition, value: self.contentDisposition(name, inline: inline))
         response.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
         if inline {
             // Shared files are someone else's content: never let them run as a page here.

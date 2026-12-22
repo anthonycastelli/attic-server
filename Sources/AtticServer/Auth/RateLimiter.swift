@@ -33,6 +33,22 @@ actor RateLimiter {
         self.failures[key] = kept.isEmpty ? nil : kept
     }
 
+    /// Counts a try as failed before its check runs, or throws 429 if a key is locked out.
+    /// Checking a password takes a moment, and tries sent all at once would otherwise all
+    /// get in before the first failure is counted. Call `succeed` once the check passes.
+    func begin(_ keys: String...) throws {
+        for key in keys { try self.check(key) }
+        for key in keys { self.recordFailure(key) }
+    }
+
+    /// Takes back the failure `begin` counted.
+    func succeed(_ keys: String...) {
+        for key in keys {
+            _ = self.failures[key]?.popLast()
+            if self.failures[key]?.isEmpty == true { self.failures[key] = nil }
+        }
+    }
+
     /// Throws 429 if the key is locked out.
     func check(_ key: String) throws {
         if self.isLocked(key) {

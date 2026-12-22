@@ -51,43 +51,43 @@ export function Network({ page, save, busy }: StepProps) {
       <div className="choice">
         <label className="option"><input type="radio" name="mode" value="domain" defaultChecked={homeMode === "domain"} /><span><strong>A name on your domain</strong><small>Points to this server at home, with a Let's Encrypt certificate, so browsers use HTTPS at home too.</small></span></label>
         <div className="choice-fields">
-          <label className="field">Name<input type="text" name="hostname" placeholder="attic.yourdomain.com" autoCapitalize="none" /></label>
+          <label className="field">Name<input type="text" name="hostname" defaultValue={n.homeHost} placeholder="attic.yourdomain.com" autoCapitalize="none" /></label>
         </div>
       </div>
       <div className="choice">
         <label className="option"><input type="radio" name="mode" value="own-proxy" defaultChecked={homeMode === "own-proxy"} /><span><strong>My reverse proxy handles HTTPS</strong><small>Pass Host, X-Forwarded-For and X-Forwarded-Proto to Attic's port {n.port.port}.</small></span></label>
         <div className="choice-fields">
-          <label className="field">Proxy address<input type="text" name="proxyURL" placeholder="https://files.example.com" autoCapitalize="none" /></label>
+          <label className="field">Proxy address<input type="text" name="proxyURL" defaultValue={n.homeProxyURL} placeholder="https://files.example.com" autoCapitalize="none" /></label>
         </div>
       </div>
 
       <h2>Away from home</h2>
       <p className="hint">How phones and laptops reach Attic when they're out, always over HTTPS. Share links use this address when it's on.</p>
       <div className="choice">
-        <label className="option"><input type="radio" name="remoteMode" value="home" defaultChecked /><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network.</small></span></label>
+        <label className="option"><input type="radio" name="remoteMode" value="home" defaultChecked={n.remoteMode === "home"} /><span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network.</small></span></label>
       </div>
       <div className="choice">
-        <label className="option"><input type="radio" name="remoteMode" value="cloudflare" /><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. The Server pages and setup stay home-only.</small></span></label>
+        <label className="option"><input type="radio" name="remoteMode" value="cloudflare" defaultChecked={n.remoteMode === "cloudflare"} /><span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. All of Attic opens there after signing in; only this setup stays home-only.</small></span></label>
         <div className="choice-fields">
           <div className="pair">
-            <label className="field">Cloudflare API token<input name="apiToken" type="password" autoComplete="off" placeholder="Tunnel, DNS and Zone access" /></label>
-            <label className="field">Public address<input type="text" name="publicHostname" placeholder="attic.yourdomain.com" autoCapitalize="none" /></label>
+            <label className="field">Cloudflare API token<input name="apiToken" type="password" autoComplete="off" placeholder={n.remoteMode === "cloudflare" ? "Saved. Paste one only to replace it" : "Tunnel, DNS and Zone access"} /></label>
+            <label className="field">Public address<input type="text" name="publicHostname" defaultValue={n.remoteMode === "cloudflare" ? n.remoteHost : undefined} placeholder="attic.yourdomain.com" autoCapitalize="none" /></label>
           </div>
         </div>
       </div>
       <div className="choice">
-        <label className="option"><input type="radio" name="remoteMode" value="tailscale" /><span><strong>Tailscale</strong><small>Only devices on your tailnet can reach Attic. Share links stay home-only.</small></span></label>
+        <label className="option"><input type="radio" name="remoteMode" value="tailscale" defaultChecked={n.remoteMode === "tailscale"} /><span><strong>Tailscale</strong><small>Only devices on your tailnet can reach Attic. Share links stay home-only.</small></span></label>
         <div className="choice-fields">
           <div className="pair">
-            <label className="field">Tailscale auth key<input name="authKey" type="password" autoComplete="off" placeholder="tskey-auth-…" /></label>
-            <label className="field">Machine's full name<input type="text" name="tailnetName" placeholder="attic.tail1234.ts.net" autoCapitalize="none" /></label>
+            <label className="field">Tailscale auth key<input name="authKey" type="password" autoComplete="off" placeholder={n.remoteMode === "tailscale" ? "Saved. Paste one only to replace it" : "tskey-auth-…"} /></label>
+            <label className="field">Machine's full name<input type="text" name="tailnetName" defaultValue={n.remoteMode === "tailscale" ? n.remoteHost : undefined} placeholder="attic.tail1234.ts.net" autoCapitalize="none" /></label>
           </div>
         </div>
       </div>
       <div className="choice">
-        <label className="option"><input type="radio" name="remoteMode" value="own-proxy" /><span><strong>Own proxy</strong><small>You already publish Attic another way.</small></span></label>
+        <label className="option"><input type="radio" name="remoteMode" value="own-proxy" defaultChecked={n.remoteMode === "own-proxy"} /><span><strong>Own proxy</strong><small>You already publish Attic another way.</small></span></label>
         <div className="choice-fields">
-          <label className="field">Public HTTPS address<input type="text" name="remoteProxyURL" placeholder="https://files.example.com" autoCapitalize="none" /></label>
+          <label className="field">Public HTTPS address<input type="text" name="remoteProxyURL" defaultValue={n.remoteProxyURL} placeholder="https://files.example.com" autoCapitalize="none" /></label>
         </div>
       </div>
       <div className="setup-actions">

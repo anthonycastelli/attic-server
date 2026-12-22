@@ -131,8 +131,20 @@ extension Store {
                 guard let space = try await SpaceRecord.find(spaceID, on: db), let rootID = space.rootItemID,
                       let root = try await ItemRecord.find(rootID, on: db)
                 else { return }
-                for node in try await self.subtree(of: root, on: db) {
+                let subtree = try await self.subtree(of: root, on: db)
+                for node in subtree {
                     try await self.recordChange(node, .delete, forUser: userID, on: db)
+                }
+                // Links they made would otherwise keep the folder open to them.
+                let mine = try await ShareLinkRecord.query(on: db)
+                    .filter(\.$createdBy == userID)
+                    .filter(\.$revokedAt == nil)
+                    .all()
+                for link in mine {
+                    guard let node = subtree.first(where: { $0.id == link.itemID }) else { continue }
+                    link.revokedAt = Date()
+                    try await link.update(on: db)
+                    try await self.recordChange(node, .upsert, on: db)
                 }
             }
         }
@@ -161,7 +173,9 @@ extension Store {
                 var name = space.diskName
                 if let rootParent = personal.rootItemID {
                     var attempt = 2
-                    while try await self.liveChild(named: name, in: rootParent, on: db) != nil {
+                    while try await self.liveChild(named: name, in: rootParent, on: db) != nil
+                        || DiskIO.exists(personalRootPath + "/" + name)
+                    {
                         name = "\(space.diskName) \(attempt)"
                         attempt += 1
                     }
@@ -176,8 +190,11 @@ extension Store {
                     }
                     try await node.save(on: db)
                 }
+                // What was already in the folder's trash comes along, or nobody could restore it
+                // and it would never be emptied.
+                try await ItemRecord.query(on: db).filter(\.$spaceID == spaceID).set(\.$spaceID, to: personalID).update()
                 try await VersionRecord.query(on: db)
-                    .filter(\.$itemID ~~ subtree.compactMap(\.id))
+                    .filter(\.$spaceID == spaceID)
                     .set(\.$spaceID, to: personalID)
                     .update()
                 try await space.delete(on: db)

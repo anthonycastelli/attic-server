@@ -79,7 +79,10 @@ struct WebController: RouteCollection {
 
     /// Only same-site paths, so the sign-in page can't be used to bounce people elsewhere.
     static func safeNext(_ next: String?) -> String {
-        guard let next, next.hasPrefix("/"), !next.hasPrefix("//"), !next.hasPrefix("/\\") else { return "/browse" }
+        guard let next, next.hasPrefix("/"), !next.hasPrefix("//"), !next.contains("\\"),
+              // Browsers drop line breaks and tabs, so "/<tab>/elsewhere.com" would lead away.
+              !next.unicodeScalars.contains(where: { $0.value < 0x20 })
+        else { return "/browse" }
         return next
     }
 

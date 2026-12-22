@@ -35,7 +35,8 @@ public struct ServerSettings: Codable, Sendable, Equatable {
     public var maxLinkExpiryDays = 0
     public var mcpEnabled = true
     public var mcpAdminScopeAllowed = false
-    /// Serve /server from the internet (off: LAN and tailnet only).
+    /// Unused since the Server pages open at every address. Still saved, because 0.2.8 and
+    /// earlier can't read settings without it, and going back to one must keep working.
     public var remoteAdminAllowed = false
     public var backupPath: String?
 
@@ -215,6 +216,9 @@ public actor SettingsStore {
     private let database: any Database
     private var cached: ServerSettings?
     private static let key = "server"
+    /// An actor lets other calls in at each `await`: without this, two changes made at once
+    /// both start from the same settings and the second drops the first.
+    private let updates = AsyncLock()
 
     init(database: any Database) {
         self.database = database
@@ -234,6 +238,18 @@ public actor SettingsStore {
 
     @discardableResult
     public func update(_ change: (inout ServerSettings) throws -> Void) async throws -> ServerSettings {
+        await self.updates.lock()
+        do {
+            let settings = try await self.updateAlone(change)
+            await self.updates.unlock()
+            return settings
+        } catch {
+            await self.updates.unlock()
+            throw error
+        }
+    }
+
+    private func updateAlone(_ change: (inout ServerSettings) throws -> Void) async throws -> ServerSettings {
         var settings = try await self.current()
         try change(&settings)
         let json = try String(decoding: JSONEncoder().encode(settings), as: UTF8.self)

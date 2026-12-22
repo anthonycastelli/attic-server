@@ -133,7 +133,8 @@ struct FilesWebAPIController: RouteCollection {
             createdAt: dto.createdAt,
             modifiedAt: dto.modifiedAt,
             path: req.store.path(of: record),
-            inlineHref: "/view/\(dto.id.uuidString)",
+            // The version makes a replaced file load again instead of showing the old one.
+            inlineHref: "/view/\(dto.id.uuidString)?v=\(dto.contentVersion)",
             downloadHref: "/download/\(dto.id.uuidString)",
             timeZone: timeZone,
             extra: versions.isEmpty ? [] : [FilePreview.Detail(label: "Versions", value: "\(versions.count + 1)")],

@@ -40,6 +40,14 @@ export function initials(name: string): string {
 
 /// Only same-site paths, so a `next` parameter can't bounce people elsewhere.
 export function safeNext(next: string | null | undefined, fallback = "/browse"): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
+  // Browsers drop control characters, so "/<tab>/elsewhere.com" would lead away.
+  // eslint-disable-next-line no-control-regex
+  if (!next || !next.startsWith("/") || next.startsWith("//") || /[\\\u0000-\u001f]/.test(next)) return fallback;
   return next;
+}
+
+/// Whether the server answers this path itself, with a file, rather than a page of this app:
+/// going there takes a real page load.
+export function isServerPath(path: string): boolean {
+  return /^\/(download|view|thumb|peaks)\/|^\/files\/[^/]+\/(download|zip|view)\b|^\/server\/move\/file\b/.test(path);
 }

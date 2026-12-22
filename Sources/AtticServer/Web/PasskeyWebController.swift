@@ -106,7 +106,7 @@ struct PasskeyWebController: RouteCollection {
     @Sendable
     func registrationOptions(req: Request) async throws -> Response {
         try Self.checkSameSite(req)
-        let context = try Web.requireUser(req)
+        let context = try Web.requireUser(req, scope: .full)
         return try await Self.answering {
             guard let relyingParty = PasskeyRelyingParty(req) else { throw Self.unavailable }
             let settings = try await req.settings.current()
@@ -119,7 +119,7 @@ struct PasskeyWebController: RouteCollection {
     @Sendable
     func register(req: Request) async throws -> Response {
         try Self.checkSameSite(req)
-        let context = try Web.requireUser(req)
+        let context = try Web.requireUser(req, scope: .full)
         return try await Self.answering {
             guard let relyingParty = PasskeyRelyingParty(req) else { throw Self.unavailable }
             let body = try req.content.decode(RegisterBody.self)
@@ -136,7 +136,7 @@ struct PasskeyWebController: RouteCollection {
     @Sendable
     func remove(req: Request) async throws -> Response {
         try Self.checkSameSite(req)
-        let context = try Web.requireUser(req)
+        let context = try Web.requireUser(req, scope: .full)
         guard let id = req.parameters.get("passkeyID", as: UUID.self) else { throw Abort(.notFound) }
         return try await Self.answering {
             try await req.accounts.removePasskey(id, from: context.user, ip: req.clientIP)

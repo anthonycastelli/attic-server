@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
-import { get, post } from "./api";
+import { get, post, signedOutEvent } from "./api";
 
 /// The signed-in person as the sidebar and menus show them (`GET /api/v1/web/session`).
 export interface SessionUser {
@@ -74,6 +74,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  // A session that ended (signed out from another device, or expired) shows up as a refused
+  // request. Ask again who's signed in: if it's nobody, the pages lead to sign-in and back.
+  // A wrong password is refused the same way, and then this changes nothing.
+  const signedIn = Boolean(state?.user);
+  useEffect(() => {
+    if (!signedIn) return;
+    const check = () => void refresh();
+    window.addEventListener(signedOutEvent, check);
+    return () => window.removeEventListener(signedOutEvent, check);
+  }, [refresh, signedIn]);
 
   if (!state) {
     return error

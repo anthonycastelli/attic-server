@@ -34,6 +34,12 @@ struct JoinAPI {
         code: "inviteExpired",
     )
 
+    /// Stops guessing codes, on the page and in the form alike.
+    func checkLimit(_ req: Request) async throws {
+        guard await req.application.signInLimiter.isLocked("ip:" + req.clientIP) else { return }
+        throw WebAPI.Problem(.tooManyRequests, "Too many tries. Wait a few minutes and try again.", code: "tooManyTries")
+    }
+
     func invitedUser(_ req: Request, code: String) async throws -> UserRecord {
         guard let user = try await req.accounts.invitedUser(code: code), user.status != .disabled else {
             await req.application.signInLimiter.recordFailure("ip:" + req.clientIP)
@@ -46,11 +52,7 @@ struct JoinAPI {
     func invite(req: Request) async throws -> Response {
         try await WebAPI.answering(req) {
             let code = try self.code(req)
-            do {
-                try await req.application.signInLimiter.check("ip:" + req.clientIP)
-            } catch {
-                throw WebAPI.Problem(.tooManyRequests, "Too many tries. Wait a few minutes and try again.", code: "tooManyTries")
-            }
+            try await self.checkLimit(req)
             let user = try await self.invitedUser(req, code: code)
             let settings = try await req.settings.current()
             let server = settings.publicBaseURL ?? URL(string: "http://\(req.headers.first(name: .host) ?? "attic.local")")!
@@ -82,6 +84,7 @@ struct JoinAPI {
             try WebAPI.requireWebHeader(req)
             let code = try self.code(req)
             let body = try req.content.decode(JoinBody.self)
+            try await self.checkLimit(req)
             let user = try await self.invitedUser(req, code: code)
             func fail(_ message: String, field: String?) -> WebAPI.Problem {
                 WebAPI.Problem(.badRequest, message, code: field ?? "invalid", field: field)

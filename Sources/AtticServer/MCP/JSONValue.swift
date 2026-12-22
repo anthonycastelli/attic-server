@@ -43,7 +43,7 @@ enum JSONValue: Codable, Sendable, Equatable {
     }
 
     var int: Int? {
-        if case let .number(value) = self { return Int(value) }
+        if case let .number(value) = self { return Int(exactly: value.rounded(.towardZero)) }
         return nil
     }
 

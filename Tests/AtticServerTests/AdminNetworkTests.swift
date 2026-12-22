@@ -164,12 +164,6 @@ struct AdminNetworkTests {
             #expect(try await self.save(member, ["remoteMode": "own-proxy", "remoteProxyURL": "https://files.example.com"]).status == .forbidden)
             #expect(try await member.send(.POST, "network/check").status == .forbidden)
             #expect(try await app.settings.current().remoteURL == nil)
-
-            // Away from home, the console stays closed unless the owner allows it.
-            let owner = try await AdminWeb.signIn(app, allowRemote: false)
-            try await app.settings.update { $0.remoteAdminAllowed = false }
-            #expect(try await owner.get("network").status == .notFound)
-            #expect(try await self.save(owner, ["remoteMode": "own-proxy", "remoteProxyURL": "https://files.example.com"]).status == .notFound)
         }
     }
 

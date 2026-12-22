@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../lib/api";
 
 export interface ModalProps {
@@ -26,6 +26,15 @@ export function Modal({
   const ref = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const pressedOutside = useRef(false);
+
+  // Whether the pointer is on the backdrop. Selecting text and letting go outside the sheet
+  // also ends as a click on the dialog, so the press has to start outside too.
+  const isOutside = (event: MouseEvent) => {
+    const box = ref.current?.getBoundingClientRect();
+    if (!box || event.target !== ref.current) return false;
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  };
 
   useEffect(() => {
     const dialog = ref.current;
@@ -56,7 +65,8 @@ export function Modal({
       className={className ?? "app-dialog" + (wide ? " wide" : "")}
       aria-label={title}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
-      onClick={(event) => { if (event.target === ref.current && !busy) onClose(); }}
+      onPointerDown={(event) => { pressedOutside.current = isOutside(event); }}
+      onClick={(event) => { if (pressedOutside.current && isOutside(event) && !busy) onClose(); }}
     >
       <form className="sheet-form" onSubmit={submit} noValidate={false}>
         <h2>{title}</h2>

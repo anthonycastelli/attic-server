@@ -326,7 +326,10 @@ final class Store: Sendable {
     }
 
     func latestSeq(on db: (any Database)? = nil) async throws -> Int64 {
-        try await ChangeRecord.query(on: db ?? self.database).max(\.$id) ?? 0
+        let db = db ?? self.database
+        // When every row has been compacted away, the log still goes on from there.
+        let newest = try await ChangeRecord.query(on: db).max(\.$id) ?? 0
+        return try await max(newest, self.compactedThrough(on: db))
     }
 
     // MARK: - Usage
@@ -368,7 +371,7 @@ final class Store: Sendable {
     func checkRoom(forAdditional bytes: Int64, ownerID: UUID, on db: any Database) async throws {
         guard bytes > 0 else { return }
         guard let owner = try await UserRecord.find(ownerID, on: db) else { throw AtticError.notFound("User") }
-        if let quota = owner.quotaBytes, owner.usedBytes + bytes > quota {
+        if let quota = owner.quotaBytes, bytes > quota - owner.usedBytes {
             throw AtticError(.quotaExceeded, "Not enough space on Attic.")
         }
         let settings = try await self.settings.current()

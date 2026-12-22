@@ -90,7 +90,7 @@ export function Storage({ page, save, busy }: StepProps) {
         {storage.folders.map((f) => <div key={f.name}><dt>{f.name}</dt><dd><code>{f.path}</code><small>{f.holds}</small></dd></div>)}
       </dl>
       <p className="hint">To use other folders, change <code>ATTIC_DATA</code> and <code>ATTIC_SYSTEM</code> in the compose file and restart Attic. Move what's already there first.</p>
-      <label className="field">Default quota per person (GB)<input type="text" name="quotaGB" inputMode="decimal" defaultValue="200" placeholder="No limit" /></label>
+      <label className="field">Default quota per person (GB)<input type="text" name="quotaGB" inputMode="decimal" defaultValue={storage.quotaGB} placeholder="No limit" /></label>
       <p className="hint">Leave empty for no limit. You can set each person's quota later.</p>
       <label className="field">Versions kept per file<input name="versions" type="number" min={0} max={100} defaultValue={storage.versions} /></label>
       <label className="field">Days in the trash<input name="trashDays" type="number" min={1} max={365} defaultValue={storage.trashDays} /></label>

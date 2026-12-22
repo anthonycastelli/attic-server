@@ -24,7 +24,7 @@ extension AdminWebAPIController {
             edit: person.role != .owner || iAmOwner,
             changeRole: iAmOwner && person.role != .owner,
             setPassword: !isMe && (person.role == .member || person.role == .guest || iAmOwner),
-            newCode: person.role != .owner,
+            newCode: person.role != .owner && (isMe || iAmOwner || !person.role.isAdmin),
             turnOff: person.role != .owner && !isMe,
             delete: person.role != .owner && !isMe,
             isMe: isMe,

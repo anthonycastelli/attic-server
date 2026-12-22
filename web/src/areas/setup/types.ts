@@ -88,7 +88,7 @@ export interface StepPage {
   steps: StepLink[];
   unlock?: { name: string; timeZones: string[]; selectedZone: string; suggestsZone: boolean };
   systemCheck?: SystemReport;
-  storage?: { folders: { name: string; path: string; holds: string }[]; versions: number; trashDays: number };
+  storage?: { folders: { name: string; path: string; holds: string }[]; versions: number; trashDays: number; quotaGB: string };
   network?: {
     mode: string;
     events: NetworkEvent[];
@@ -98,6 +98,12 @@ export interface StepPage {
     homeHTTPAddress: string;
     lanAddress?: string;
     localName: string;
+    /// What's saved, so saving the step again doesn't undo it.
+    homeHost?: string;
+    homeProxyURL?: string;
+    remoteMode: "home" | "cloudflare" | "tailscale" | "own-proxy";
+    remoteHost?: string;
+    remoteProxyURL?: string;
     port: { port: number; reason: "free" | "taken" | "chosen" | "fixed" };
   };
   owner?: { ownerExists: boolean; totpSecret?: string; totpKey?: string; totpURL?: string; totpQR?: string };

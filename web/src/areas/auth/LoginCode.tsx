@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Mark } from "../../components/Icon";
 import { errorMessage, get, post } from "../../lib/api";
+import { isServerPath } from "../../lib/format";
 import { useSession } from "../../lib/session";
 import { useTitle } from "../../lib/useTitle";
 import { PasskeyButton } from "./PasskeyButton";
@@ -17,6 +18,7 @@ export function LoginCode() {
   const [ready, setReady] = useState(false);
 
   async function finish(next: string) {
+    if (isServerPath(next)) return location.replace(next);
     await refresh();
     navigate(next, { replace: true });
   }

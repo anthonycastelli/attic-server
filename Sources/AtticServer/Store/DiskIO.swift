@@ -107,6 +107,24 @@ enum DiskIO {
         }
     }
 
+    /// Whether `path` is certainly gone, rather than unreadable for now: a disk that failed
+    /// or a folder without permission also can't be listed, but its files are still there.
+    static func isGone(_ path: String) -> Bool {
+        var info = Foundation.stat()
+        if lstat(path, &info) == 0 { return false }
+        return errno == ENOENT || errno == ENOTDIR
+    }
+
+    /// Moves something to a name that should be free. `rename(2)` replaces whatever is there
+    /// without a word, such as a file copied in over SMB that isn't in the index yet.
+    static func moveToFreeName(_ from: String, _ to: String) throws {
+        // The same file under both names: a change of case on a disk that ignores case.
+        if let there = self.stat(to), there.inode != self.stat(from)?.inode {
+            throw AtticError(.nameTaken, "An item named “\((to as NSString).lastPathComponent)” already exists there.")
+        }
+        try self.rename(from, to)
+    }
+
     static func exists(_ path: String) -> Bool {
         self.stat(path) != nil
     }

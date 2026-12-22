@@ -130,7 +130,9 @@ struct AdminController: RouteCollection {
     func resetInvite(req: Request) async throws -> InviteResponse {
         let context = try req.requireAdmin()
         guard let user = try await UserRecord.find(Self.userID(req), on: req.db) else { throw AtticError.notFound("User") }
-        if user.role == .owner, context.user.role != .owner { throw AtticError.forbidden }
+        // The code signs whoever holds it in as this person, so an admin can't get one for
+        // another admin or the owner.
+        guard context.user.role == .owner || !user.role.isAdmin || user.id == context.userID else { throw AtticError.forbidden }
         let code = try await req.accounts.resetInvite(user)
         await req.accounts.audit(user: context.user, action: "invite_reset", detail: user.username, ip: req.clientIP)
         return try await InviteResponse(inviteCode: code, inviteURL: Self.inviteURL(req: req, code: code))

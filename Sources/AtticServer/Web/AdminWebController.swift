@@ -3,8 +3,8 @@ import Vapor
 
 /// What's left of the Server pages on the server side: the move file's download, and the
 /// old `/admin` addresses. The pages themselves are the React app's (`web/src/areas/admin`),
-/// with their data from `AdminWebAPIController`. Reachable from the home network (and
-/// Tailscale) only, unless the owner allows it from anywhere.
+/// with their data from `AdminWebAPIController`. For signed-in admins, at any
+/// address.
 struct AdminWebController: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         routes.get("server", "move", "file", use: self.downloadMoveFile)
@@ -22,10 +22,6 @@ struct AdminWebController: RouteCollection {
     func requireAdmin(_ req: Request) async throws {
         let context = try Web.requireUser(req)
         guard context.user.role.isAdmin else { throw Abort(.forbidden) }
-        let settings = try await req.settings.current()
-        guard Web.isLocal(req) || settings.remoteAdminAllowed else {
-            throw Abort(.notFound)
-        }
     }
 
     @Sendable

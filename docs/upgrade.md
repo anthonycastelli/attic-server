@@ -40,8 +40,8 @@ credentials from `/root/.docker`, read-only.
 
 **Think before you share the socket.** Whatever can use Docker's socket controls Docker,
 and through it the whole NAS, as root. Attic only uses it to run `upgrade.sh`, only for
-admins on the home network (unless you allow the Server pages from anywhere), and only for
-the newest release it found on GitHub. But a flaw in Attic, or in the tools it runs on
+signed-in admins (at the public address too, if you set one up), and only for the newest
+release it found on GitHub. But a flaw in Attic, or in the tools it runs on
 uploaded files (ffmpeg, vips, Tesseract), would then reach the NAS rather than stopping at
 Attic's container. If that trade isn't worth skipping SSH for you, leave the socket out:
 the page shows the one command to run instead. Setting `ATTIC_UPDATE_CHECK=off` stops the

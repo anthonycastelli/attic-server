@@ -18,11 +18,28 @@ actor KeyedLocks {
     func remove(_ key: UUID) {
         self.locks[key] = nil
     }
+
+    /// Runs `body` with the session to itself: a chunk can't land in a file that's being
+    /// checked and moved into place, and a repeated commit waits for the first.
+    static func hold<T: Sendable>(_ key: UUID, _ body: () async throws -> T) async throws -> T {
+        let lock = await Store.uploadLocks.lock(for: key)
+        await lock.lock()
+        do {
+            let result = try await body()
+            await lock.unlock()
+            return result
+        } catch {
+            await lock.unlock()
+            throw error
+        }
+    }
 }
 
 extension Store {
     static let uploadLocks = KeyedLocks()
     static let uploadLifetime: TimeInterval = 24 * 3600
+    /// 1 PB.
+    static let largestUpload: Int64 = 1 << 50
 
     func partPath(_ sessionID: UUID) -> String {
         self.config.uploadsPath + "/" + sessionID.uuidString + ".part"
@@ -36,6 +53,9 @@ extension Store {
         guard request.size >= 0, request.sha256.count == 64 else {
             throw AtticError(.badRequest, "An upload needs its size and SHA-256.")
         }
+        // Past any real file. Sizes near Int64's limit would overflow the sums below, and
+        // anyone with a file request can send one.
+        guard request.size <= Self.largestUpload else { throw AtticError(.badRequest, "That file is too big.") }
         let db = self.database
         let session = UploadSessionRecord()
         session.id = UUID()
@@ -95,9 +115,12 @@ extension Store {
     /// Writes one chunk at its offset. Sending a chunk again overwrites it, so a client
     /// that isn't sure a chunk arrived can resend it.
     func writeChunk(_ sessionID: UUID, index: Int, data: ByteBuffer, for userID: UUID) async throws -> UploadSessionRecord {
-        let lock = await Self.uploadLocks.lock(for: sessionID)
-        await lock.lock()
-        defer { Task { await lock.unlock() } }
+        try await KeyedLocks.hold(sessionID) {
+            try await self.writeChunkAlone(sessionID, index: index, data: data, for: userID)
+        }
+    }
+
+    private func writeChunkAlone(_ sessionID: UUID, index: Int, data: ByteBuffer, for userID: UUID) async throws -> UploadSessionRecord {
         let session = try await self.uploadSession(sessionID, for: userID)
         guard index >= 0, index < session.chunkCount else {
             throw AtticError(.badRequest, "Chunk \(index) is out of range.")
@@ -128,6 +151,14 @@ extension Store {
     /// Verifies the hash and swaps the new content in, in one transaction: the version
     /// row, the item, used bytes and the change log.
     func commitUpload(_ sessionID: UUID, by actor: Actor) async throws -> ItemRecord {
+        let (item, isNew) = try await KeyedLocks.hold(sessionID) { try await self.commitAlone(sessionID, by: actor) }
+        await Self.uploadLocks.remove(sessionID)
+        await self.didCommitChanges()
+        if isNew { await self.notifyAdded(item, by: actor) }
+        return item
+    }
+
+    private func commitAlone(_ sessionID: UUID, by actor: Actor) async throws -> (ItemRecord, isNew: Bool) {
         let session = try await self.uploadSession(sessionID, for: actor.userID)
         guard session.receivedChunks.count == session.chunkCount || session.expectedSize == 0 else {
             throw AtticError(.uploadIncomplete, "\(session.chunkCount - session.receivedChunks.count) chunks are missing.")
@@ -137,26 +168,37 @@ extension Store {
         guard hash == session.sha256 else {
             throw AtticError(.hashMismatch, "The uploaded file doesn't match its SHA-256.")
         }
-        let item = try await self.exclusive {
+        let result = try await self.exclusive {
             try await self.database.writeTransaction { db in
-                let item = try await self.commit(session, part: part, hash: hash, by: actor, on: db)
+                let result = try await self.commit(session, part: part, hash: hash, by: actor, on: db)
                 try await session.delete(on: db)
-                return item
+                return result
             }
         }
+        // Still there when the server already had this very content.
+        try? FileManager.default.removeItem(atPath: part)
+        return result
+    }
+
+    /// Drops an upload and its partial file.
+    func cancelUpload(_ sessionID: UUID, for userID: UUID) async throws {
+        try await KeyedLocks.hold(sessionID) {
+            let session = try await self.uploadSession(sessionID, for: userID)
+            try? FileManager.default.removeItem(atPath: self.partPath(sessionID))
+            try await self.exclusive { try await session.delete(on: self.database) }
+        }
         await Self.uploadLocks.remove(sessionID)
-        await self.didCommitChanges()
-        if session.itemID == nil { await self.notifyAdded(item, by: actor) }
-        return item
     }
 
     private func commit(_ session: UploadSessionRecord, part: String, hash: String, by actor: Actor, on db: any Database)
-        async throws -> ItemRecord
+        async throws -> (ItemRecord, isNew: Bool)
     {
         if let itemID = session.itemID {
             let (item, access) = try await self.item(itemID, for: actor.userID, on: db)
             guard access.canWrite else { throw AtticError.forbidden }
             if let base = session.baseContentVersion, base != item.contentVersion {
+                // The same content is already there, such as from a try whose reply was lost.
+                if item.contentHash == hash { return (item, isNew: false) }
                 throw try await AtticError(
                     .versionConflict,
                     "The file changed on the server.",
@@ -165,7 +207,7 @@ extension Store {
             }
             try await self.replaceContent(of: item, with: part, hash: hash, on: db)
             try await self.recomputeUsage(ownerID: access.ownerID, on: db)
-            return item
+            return (item, isNew: false)
         }
         guard let parentID = session.parentID, let name = session.name else {
             throw AtticError(.badRequest, "The upload has no destination.")
@@ -173,26 +215,39 @@ extension Store {
         let (parent, access) = try await self.item(parentID, for: actor.userID, on: db)
         guard access.canWrite else { throw AtticError.forbidden }
         if let existing = try await self.liveChild(named: name, in: parentID, on: db) {
+            if existing.kind == .file, existing.contentHash == hash { return (existing, isNew: false) }
             throw try await AtticError(
                 .nameTaken,
                 "An item named “\(name)” already exists.",
                 item: self.dto(existing, for: actor.userID, on: db),
             )
         }
+        // Several uploads can each have fitted when they were declared.
+        if let owner = try await UserRecord.find(access.ownerID, on: db), let quota = owner.quotaBytes,
+           session.expectedSize > quota - owner.usedBytes
+        {
+            throw AtticError(.quotaExceeded, "Not enough space on Attic.")
+        }
         let path = try await self.path(of: parent, on: db) + "/" + name
-        try DiskIO.rename(part, path)
-        let item = try await self.indexNewItem(
-            at: path,
-            spaceID: parent.spaceID,
-            parentID: parentID,
-            name: name,
-            contentHash: hash,
-            on: db,
-        )
+        try DiskIO.moveToFreeName(part, path)
+        let item: ItemRecord
+        do {
+            item = try await self.indexNewItem(
+                at: path,
+                spaceID: parent.spaceID,
+                parentID: parentID,
+                name: name,
+                contentHash: hash,
+                on: db,
+            )
+        } catch {
+            try? DiskIO.rename(path, part)
+            throw error
+        }
         // A new file only adds its size; summing every file on each commit got slower with
         // every file synced. The nightly job recounts in case anything drifted.
         try await self.addUsage(item.size, ownerID: access.ownerID, on: db)
-        return item
+        return (item, isNew: true)
     }
 
     /// Replaces a file's bytes, keeping the old content as a version if versioning is on.
@@ -200,10 +255,22 @@ extension Store {
         let path = try await self.path(of: item, on: db)
         let itemID = try item.requireID()
         let keep = try await self.settings.current().versionsToKeep
-        if keep > 0, DiskIO.exists(path) {
-            let folder = self.config.versionsPath + "/" + itemID.uuidString
+        guard DiskIO.exists(newFile) else { throw AtticError.notFound("Upload") }
+        let folder = self.config.versionsPath + "/" + itemID.uuidString
+        let kept = folder + "/\(item.contentVersion)"
+        let keeps = keep > 0 && DiskIO.exists(path)
+        if keeps {
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-            try DiskIO.rename(path, folder + "/\(item.contentVersion)")
+            try DiskIO.rename(path, kept)
+        }
+        do {
+            try DiskIO.rename(newFile, path)
+        } catch {
+            // The file must never be left missing.
+            if keeps { try? DiskIO.rename(kept, path) }
+            throw error
+        }
+        if keeps {
             try await VersionRecord(
                 itemID: itemID,
                 spaceID: item.spaceID,
@@ -214,7 +281,6 @@ extension Store {
             ).create(on: db)
             try await self.pruneVersions(of: itemID, keep: keep, on: db)
         }
-        try DiskIO.rename(newFile, path)
         DiskIO.writeID(itemID, to: path)
         let stat = DiskIO.stat(path)
         item.size = stat?.size ?? 0
@@ -283,8 +349,12 @@ extension Store {
         let db = self.backgroundDatabase
         let expired = try await UploadSessionRecord.query(on: db).filter(\.$expiresAt < Date()).all()
         for session in expired {
-            try? FileManager.default.removeItem(atPath: self.partPath(try session.requireID()))
-            try await self.exclusive { try await session.delete(on: db) }
+            let id = try session.requireID()
+            try await KeyedLocks.hold(id) {
+                try? FileManager.default.removeItem(atPath: self.partPath(id))
+                try await self.exclusive { try await session.delete(on: db) }
+            }
+            await Self.uploadLocks.remove(id)
         }
     }
 

@@ -9,6 +9,46 @@ At release time, Unreleased is renamed to the version and date (see
 
 ## [Unreleased]
 
+### Changed
+
+- The Server pages open at the public address too, for signed-in admins, instead of saying
+  they open only on the home network. That covers Cloudflare Tunnel, your own proxy and
+  Tailscale. A tunnel Attic made earlier gets the new rules when Attic starts, or with
+  **Check Again** in Server › Network. If you use your own proxy and blocked `/server` and
+  `/admin` there, remove that. Only first-run setup still needs the home network.
+- Uploading a file whose name is already in the folder asks first: keep both, or replace it.
+
+### Fixed
+
+- Files changed directly on the NAS: a folder Attic can't read for a moment, or a disk that
+  isn't mounted, no longer makes its files look deleted. Uploads, moves, renames and restores
+  never overwrite a file on the disk that Attic hadn't indexed yet, and changes in busy
+  folders show up within 15 seconds.
+- Uploads: sending the same content twice at once, losing the reply to a finished upload, or
+  going over the storage limit with several uploads at a time are all handled. In the
+  browser, uploads try again after a dropped connection, large files no longer run out of
+  memory, and files added during an upload wait their turn.
+- Trash and Rewind: something deleted before its folder stays its own item in the trash,
+  a folder that stops being shared keeps its deleted files, and Rewind no longer trips over
+  names used again since.
+- Apps no longer miss a change that lands while they're syncing.
+- `attic restore` works when the index is too damaged to open.
+- Share links: a download limit holds when several people download at once, and link previews
+  don't use one up. Leaving a shared folder, or deleting a person, turns off the links they
+  made in it.
+- Sign-in: too many tries at once no longer get past the limit on passwords, two-factor
+  codes, link passwords and invites. After signing in you go on to the exact page or file
+  you opened, and only ever to one on this Attic. When a session ends, the browser goes to
+  sign-in instead of showing errors.
+- Only the owner can get a new sign-in code for another admin, and an app or assistant with
+  limited access can't change passwords, passkeys, devices or connected accounts.
+- A mistyped Cloudflare token no longer takes down the tunnel that works. Going back to the
+  Network or Storage step in setup shows what's saved, instead of turning the tunnel off or
+  resetting the storage limit when saved again.
+- In the browser: Copy works in dialogs on the plain-HTTP home address, selecting text past
+  a dialog's edge doesn't close it, a replaced file shows its new content, and opening
+  another folder never acts on the one before.
+
 ## [0.2.8] - 2026-12-21
 
 ### Changed

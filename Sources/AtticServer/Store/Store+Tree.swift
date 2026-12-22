@@ -35,6 +35,8 @@ extension Store {
                     )
                 }
                 let path = try await self.path(of: parent, on: db) + "/" + name
+                // On disk but not in the index yet: made over SMB a moment ago.
+                guard !DiskIO.exists(path) else { throw AtticError(.nameTaken, "An item named “\(name)” already exists.") }
                 try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
                 return try await self.indexNewItem(at: path, spaceID: parent.spaceID, parentID: parentID, name: name, on: db)
             }
@@ -103,7 +105,7 @@ extension Store {
                     let bytes = subtree.filter { $0.kind == .file }.reduce(Int64(0)) { $0 + $1.size }
                     try await self.checkRoom(forAdditional: bytes, ownerID: targetAccess.ownerID, on: db)
                 }
-                try DiskIO.rename(from, to)
+                try DiskIO.moveToFreeName(from, to)
 
                 item.name = name
                 item.parentID = targetParentID
@@ -144,7 +146,7 @@ extension Store {
         if try await SpaceRecord.query(on: db).filter(\.$kind == .shared).filter(\.$diskName == name).first() != nil {
             throw AtticError(.nameTaken, "A shared folder named “\(name)” already exists.")
         }
-        try DiskIO.rename(self.config.sharedPath + "/" + space.diskName, self.config.sharedPath + "/" + name)
+        try DiskIO.moveToFreeName(self.config.sharedPath + "/" + space.diskName, self.config.sharedPath + "/" + name)
         space.diskName = name
         try await space.update(on: db)
         item.name = name
@@ -248,7 +250,8 @@ extension Store {
                 }
                 var name = item.name
                 var attempt = 1
-                while try await self.liveChild(named: name, in: parentID, on: db) != nil {
+                let folder = try await self.path(of: parent, on: db)
+                while try await self.liveChild(named: name, in: parentID, on: db) != nil || DiskIO.exists(folder + "/" + name) {
                     let base = (item.name as NSString).deletingPathExtension
                     let ext = (item.name as NSString).pathExtension
                     let suffix = attempt == 1 ? " (restored)" : " (restored \(attempt))"
@@ -257,8 +260,7 @@ extension Store {
                 }
                 let subtree = try await self.subtree(of: item, includeDeleted: true, on: db)
                 let from = try self.config.trashPath + "/" + item.requireID().uuidString
-                let to = try await self.path(of: parent, on: db) + "/" + name
-                try DiskIO.rename(from, to)
+                try DiskIO.moveToFreeName(from, folder + "/" + name)
                 item.isTrashRoot = false
                 item.parentID = parentID
                 item.originalParentID = nil
@@ -336,8 +338,7 @@ extension Store {
     /// Drops a trash root's rows. Returns the files to delete once the transaction commits:
     /// deleting a big folder from disk takes long, and nothing else may write meanwhile.
     private func purge(_ root: ItemRecord, on db: any Database) async throws -> [String] {
-        let subtree = try await self.subtree(of: root, includeDeleted: true, on: db)
-        let ids = subtree.compactMap(\.id)
+        let ids = try await self.trashedSubtree(of: root, on: db).compactMap(\.id)
         var files = [self.config.trashPath + "/" + (try root.requireID().uuidString)]
         for id in ids {
             files.append(self.config.versionsPath + "/" + id.uuidString)
@@ -347,6 +348,22 @@ extension Store {
         try await ShareLinkRecord.query(on: db).filter(\.$itemID ~~ ids).delete()
         try await ItemRecord.query(on: db).filter(\.$id ~~ ids).delete()
         return files
+    }
+
+    /// What went to the trash with `root`. Something deleted from the folder before the
+    /// folder itself is in the trash on its own, with its own files and its own 30 days.
+    private func trashedSubtree(of root: ItemRecord, on db: any Database) async throws -> [ItemRecord] {
+        var result = [root]
+        var frontier = [try root.requireID()]
+        while !frontier.isEmpty {
+            let children = try await ItemRecord.query(on: db)
+                .filter(\.$parentID ~~ frontier)
+                .filter(\.$isTrashRoot == false)
+                .all()
+            result.append(contentsOf: children)
+            frontier = children.filter { $0.kind == .folder }.compactMap(\.id)
+        }
+        return result
     }
 
     /// Deletes files from disk, outside any transaction.

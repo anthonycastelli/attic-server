@@ -35,6 +35,44 @@ export const put = <T = unknown>(path: string, body?: unknown) => api<T>("PUT", 
 export const patch = <T = unknown>(path: string, body?: unknown) => api<T>("PATCH", path, body ?? {});
 export const del = <T = unknown>(path: string) => api<T>("DELETE", path);
 
+/// Sent on `window` when the server says the session has ended; SessionProvider checks.
+export const signedOutEvent = "attic:signed-out";
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/// Whether trying again may work: the connection dropped, or the server or the tunnel in
+/// front of it was busy or slow.
+export function isPassing(error: unknown): boolean {
+  if (error instanceof APIError) return error.status === 408 || error.status === 429 || (error.status >= 500 && error.status !== 507);
+  return error instanceof TypeError; // What fetch throws when it can't connect.
+}
+
+/// Runs `work`, and again after a wait (1, 2, 4, 8 and 16 seconds) while it fails in passing,
+/// so a moment without Wi-Fi doesn't cost a long upload.
+export async function retrying<T>(work: (attempt: number) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await work(attempt);
+    } catch (error) {
+      if (attempt >= 5 || !isPassing(error)) throw error;
+      await pause(1000 * 2 ** attempt);
+    }
+  }
+}
+
+/// Finishes an upload. When the reply to an earlier try was lost, the server may have
+/// finished it already, and then no longer knows the upload.
+export function committing<T>(work: () => Promise<T>): Promise<T | undefined> {
+  return retrying(async (attempt) => {
+    try {
+      return await work();
+    } catch (error) {
+      if (attempt > 0 && error instanceof APIError && error.status === 404) return undefined;
+      throw error;
+    }
+  });
+}
+
 /// Sends raw bytes (an upload chunk) to an absolute path.
 export async function putBytes(url: string, body: Blob): Promise<void> {
   const response = await fetch(url, {
@@ -53,10 +91,11 @@ export async function failure(response: Response): Promise<APIError> {
   try {
     const body = await response.json();
     reason = body.reason || reason;
-    code = body.code;
+    code = body.code ?? body.error;
   } catch {
     // Not JSON: keep the status text.
   }
+  if (response.status === 401) window.dispatchEvent(new Event(signedOutEvent));
   return new APIError(reason, response.status, code);
 }
 

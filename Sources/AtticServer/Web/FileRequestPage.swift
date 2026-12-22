@@ -85,10 +85,13 @@ extension SharePageController {
         return .created
     }
 
-    /// A name from someone else's computer, made safe: no slashes, no hidden files.
+    /// A name from someone else's computer, made safe: no slashes, line breaks or hidden files.
     static func safeName(_ raw: String) -> String {
-        var name = raw.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: "\0", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var plain = ""
+        for scalar in raw.unicodeScalars where scalar.properties.generalCategory != .control {
+            plain.unicodeScalars.append(scalar)
+        }
+        var name = plain.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
         while name.hasPrefix(".") { name.removeFirst() }
         while name.utf8.count > ItemName.maxBytes { name.removeFirst() }
         return ItemName.isValid(name) && !ItemName.isIgnored(name) ? name : "File"

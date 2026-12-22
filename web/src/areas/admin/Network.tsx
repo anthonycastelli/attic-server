@@ -84,12 +84,12 @@ function NetworkForm({ page, setPage, reload }: { page: NetworkPage; setPage: (p
       )}
 
       <form className="settings" onSubmit={save}>
-        <p className="hint">At home, devices use <strong>{page.homeAddress}</strong>.{!page.isLocal && " You're on the away-from-home address now: if you change it, open Attic again at the new one."}</p>
+        <p className="hint">At home, devices use <strong>{page.homeAddress}</strong>.{!page.isLocal && " You're on the away-from-home address now: if you change it, this page stops answering, and you open Attic again at the new one. Home only closes it until you're back home."}</p>
         <div className="choice">
           <label className="option">{option("home")}<span><strong>Home only</strong><small>Apps sync at home. Share links work only on your network. Turning this on removes the tunnel or leaves the tailnet.</small></span></label>
         </div>
         <div className="choice">
-          <label className="option">{option("cloudflare")}<span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. The Server pages stay home-only.</small></span></label>
+          <label className="option">{option("cloudflare")}<span><strong>Cloudflare Tunnel</strong><small>Attic creates the tunnel and one public address, then tests it from the internet. All of Attic opens there, these Server pages included, after signing in.</small></span></label>
           <div className="choice-fields">
             <div className="pair">
               <label className="field">Cloudflare API token

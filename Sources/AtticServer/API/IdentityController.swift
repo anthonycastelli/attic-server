@@ -78,7 +78,7 @@ struct IdentityController: RouteCollection {
 
     @Sendable
     func linkApple(req: Request) async throws -> IdentityDTO {
-        let context = try req.requireAuth(.write)
+        let context = try req.requireAuth(.full)
         let body = try req.content.decode(LinkAppleRequest.self)
         let identity = try await Self.verifyAppleFromApp(body.identityToken, nonce: body.nonce, req: req)
         return try await req.accounts.link(identity, to: context.user, ip: req.clientIP).dto()
@@ -87,7 +87,7 @@ struct IdentityController: RouteCollection {
     /// An address for the app to open in a browser sheet that connects a Google account.
     @Sendable
     func startGoogleLink(req: Request) async throws -> BrowserSignInStart {
-        let context = try req.requireAuth(.write)
+        let context = try req.requireAuth(.full)
         let availability = try await req.settings.current().signInAvailability
         guard availability.google, let base = availability.baseURL else {
             throw AtticError(.forbidden, "Google sign-in isn't set up on this server.")
@@ -100,7 +100,7 @@ struct IdentityController: RouteCollection {
 
     @Sendable
     func unlink(req: Request) async throws -> HTTPStatus {
-        let context = try req.requireAuth(.write)
+        let context = try req.requireAuth(.full)
         guard let id = req.parameters.get("identityID", as: UUID.self) else { throw AtticError.notFound("Sign-in method") }
         try await req.accounts.unlink(id, from: context.user, ip: req.clientIP)
         return .noContent

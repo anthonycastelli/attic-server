@@ -1,6 +1,6 @@
 import { type DragEvent, useRef, useState } from "react";
 import { Icon, Mark } from "../../components/Icon";
-import { failure } from "../../lib/api";
+import { committing, failure, retrying } from "../../lib/api";
 import { useSession } from "../../lib/session";
 import { sha256 } from "../../lib/sha256";
 import type { SharePageData } from "./types";
@@ -56,14 +56,14 @@ export function FileRequest({ page }: { page: SharePageData }) {
     try {
       update(id, { state: "Preparing…" });
       const hash = await sha256(file);
-      const session = (await call<UploadSession>("POST", "uploads", { name: file.name, size: file.size, sha256: hash }))!;
+      const session = (await retrying(() => call<UploadSession>("POST", "uploads", { name: file.name, size: file.size, sha256: hash })))!;
       for (let index = 0; index < session.chunkCount; index++) {
         const start = index * session.chunkSize;
         const chunk = file.slice(start, Math.min(file.size, start + session.chunkSize));
-        await call("PUT", `uploads/${session.id}/${index}`, chunk);
+        await retrying(() => call("PUT", `uploads/${session.id}/${index}`, chunk));
         update(id, { state: `${Math.round(((start + chunk.size) / Math.max(file.size, 1)) * 100)}%` });
       }
-      await call("POST", `uploads/${session.id}/commit`, { sender: senderRef.current });
+      await committing(() => call("POST", `uploads/${session.id}/commit`, { sender: senderRef.current }));
       update(id, { state: "Sent", result: "done" });
     } catch (failed) {
       update(id, { state: "Not sent", result: "failed" });

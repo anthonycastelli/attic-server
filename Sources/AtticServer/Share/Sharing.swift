@@ -29,6 +29,9 @@ struct Sharing {
         if let max = request.maxDownloads, max < 1 {
             throw AtticError(.badRequest, "A download limit has to be at least 1.")
         }
+        if let days = request.expiresInDays, !(0 ... 36500).contains(days) {
+            throw AtticError(.badRequest, "Choose how many days the link lasts, or 0 for never.")
+        }
         // A plain public link is reused, so Copy Link twice gives the same URL.
         if request.kind == .public, request.password == nil, request.expiresInDays == nil, !request.requireSignIn,
            !isFileRequest, request.maxDownloads == nil, request.allowDownload

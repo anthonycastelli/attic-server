@@ -1,6 +1,7 @@
 import AtticAPI
 import Crypto
 import Fluent
+import SQLKit
 import Vapor
 
 /// A share link's bytes: `/files/<token>/download`, `view`, `thumb`, `peaks`, `zip` and the
@@ -207,15 +208,32 @@ struct SharePageController: RouteCollection {
     private func file(_ req: Request, inline: Bool) async throws -> Response {
         let resolved = try await self.unlocked(req)
         guard inline || resolved.link.allowDownload else { throw Abort(.forbidden) }
-        if !inline, resolved.link.downloadsUsedUp {
-            throw Abort(Problem.noDownloadsLeft.status, reason: Problem.noDownloadsLeft.message)
-        }
+        if !inline, resolved.link.downloadsUsedUp { throw Self.noDownloadsLeft }
         guard let item = try await Self.target(resolved, itemID: req.parameters.get("itemID"), req: req), item.kind == .file else { throw Abort(.notFound) }
-        if !inline {
-            resolved.link.downloadCount += 1
-            try await resolved.link.update(on: req.db)
+        let response = try await Web.stream(req.store.path(of: item), name: item.name, inline: inline, req: req)
+        if !inline, response.status != .notModified { try await self.countDownload(resolved.link, req: req) }
+        return response
+    }
+
+    private static var noDownloadsLeft: Abort { Abort(Problem.noDownloadsLeft.status, reason: Problem.noDownloadsLeft.message) }
+
+    /// Counts one download, or refuses it when the link has none left. The database checks
+    /// the limit and counts in one step, so downloads started together can't all slip past.
+    /// Asking about the file (HEAD) isn't a download, and neither is carrying on with one,
+    /// except on a link with a limit: there every part asked for counts, or asking for all
+    /// but the first byte would be free.
+    private func countDownload(_ link: ShareLinkRecord, req: Request) async throws {
+        if req.method == .HEAD { return }
+        if link.maxDownloads == nil, let range = req.headers.first(name: .range), !range.hasPrefix("bytes=0-") { return }
+        guard let sql = req.db as? any SQLDatabase else { throw AtticError(.internalError, "Links need SQLite.") }
+        let id = try link.requireID()
+        let counted = try await req.store.exclusive {
+            try await sql.raw("""
+            UPDATE share_links SET download_count = download_count + 1
+            WHERE id = \(bind: id) AND (max_downloads IS NULL OR download_count < max_downloads) RETURNING id
+            """).all().count
         }
-        return try await Web.stream(req.store.path(of: item), name: item.name, inline: inline, req: req)
+        guard counted > 0 else { throw Self.noDownloadsLeft }
     }
 
     /// A file's picture inside a link: drawn when the server can, else the image itself.
@@ -241,25 +259,19 @@ struct SharePageController: RouteCollection {
     func zip(req: Request) async throws -> Response {
         let resolved = try await self.unlocked(req)
         guard resolved.link.allowDownload else { throw Abort(.forbidden) }
-        if resolved.link.downloadsUsedUp {
-            throw Abort(Problem.noDownloadsLeft.status, reason: Problem.noDownloadsLeft.message)
-        }
+        if resolved.link.downloadsUsedUp { throw Self.noDownloadsLeft }
         guard let folder = try await Self.target(resolved, itemID: req.parameters.get("itemID"), req: req), folder.kind == .folder else { throw Abort(.notFound) }
         let name = folder.name
         let zip = try await ZipStream(entries: req.store.zipEntries(of: folder, named: name))
-        resolved.link.downloadCount += 1
-        try await resolved.link.update(on: req.db)
+        try await self.countDownload(resolved.link, req: req)
 
         let fileio = req.fileio
         let logger = req.logger
         let response = Response(status: .ok, body: .init(managedAsyncStream: { writer in
             try await zip.write(to: writer, fileio: fileio, logger: logger)
         }, count: Int(zip.length)))
-        let encoded = (name + ".zip").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "attic.zip"
-        let ascii = name.replacingOccurrences(of: "\"", with: "").unicodeScalars.filter(\.isASCII).map(String.init).joined()
         response.headers.contentType = HTTPMediaType(type: "application", subType: "zip")
-        response.headers.replaceOrAdd(name: .contentDisposition,
-                                      value: "attachment; filename=\"\(ascii).zip\"; filename*=UTF-8''\(encoded)")
+        response.headers.replaceOrAdd(name: .contentDisposition, value: Web.contentDisposition(name + ".zip"))
         response.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
         return response
     }

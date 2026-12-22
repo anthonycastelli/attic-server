@@ -199,16 +199,15 @@ struct ShareLinkAPI {
             case let .success(value): resolved = value
             }
             guard let hash = resolved.link.passwordHash else { return Response(status: .noContent) }
+            let body = try req.content.decode(UnlockBody.self)
             let limiter = req.application.linkPasswordLimiter
             let key = "link:\(resolved.link.token):\(req.clientIP)"
             do {
-                try await limiter.check(key)
+                try await limiter.begin(key)
             } catch {
                 throw WebAPI.Problem(.tooManyRequests, "Too many tries. Wait a few minutes and try again.", code: "tooManyTries")
             }
-            let body = try req.content.decode(UnlockBody.self)
             guard try await req.password.async.verify(body.password, created: hash) else {
-                await limiter.recordFailure(key)
                 throw WebAPI.Problem(.unauthorized, "That password isn't right.", code: "wrongPassword")
             }
             await limiter.reset(key)

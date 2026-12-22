@@ -66,11 +66,15 @@ enum RemoteAccess {
             guard !token.isEmpty else {
                 throw AtticError(.badRequest, "Paste a Cloudflare API token and the public address, like attic.yourdomain.com.")
             }
+            // A mistyped token or address shouldn't cost the way in that works now.
+            let api = CloudflareAPI(token: token, client: client)
+            try await api.verifyToken()
+            _ = try await api.zone(for: host)
             // Cloudflare refuses a second tunnel of the same name and a second record for a
             // name, so the old ones go first.
             await Self.removeCloudflare(app: app, client: client, record: record)
             await Self.removeTailscale(app: app, record: record)
-            var provisioner = CloudflareProvisioner(app: app, api: CloudflareAPI(token: token, client: client))
+            var provisioner = CloudflareProvisioner(app: app, api: api)
             do {
                 let cloudflare = try await provisioner.provision(hostname: host)
                 _ = try await app.settings.update {
@@ -191,6 +195,7 @@ enum RemoteAccess {
     static func checkCloudflare(app: Application, client: any Client) async -> [Event] {
         guard let host = try? await app.settings.current().cloudflare?.hostname else { return [] }
         var provisioner = CloudflareProvisioner(app: app, api: CloudflareAPI(token: "", client: client))
+        if let updated = await CloudflareAPI.updateTunnelRules(app: app, client: client) { provisioner.events.append(updated) }
         await Self.noteCheck(await provisioner.verify(hostname: host), app: app)
         return provisioner.events
     }

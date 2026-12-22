@@ -33,6 +33,16 @@ extension Store {
         // Each step takes the write lock itself, and each leaves the tree whole, so a step
         // that fails (an item changed meanwhile) skips that item and the rest go on.
         var skipped = plan.skipped
+        // New things go first, so what comes back gets its own name rather than " (restored)".
+        // What's new inside a deleted folder can only go once the folder is back.
+        var removed: [RewindEntry] = []
+        var later: [RewindEntry] = []
+        for entry in plan.removed {
+            do {
+                try await self.trash(entry.id, by: actor)
+                removed.append(entry)
+            } catch { later.append(entry) }
+        }
         var restored: [RewindEntry] = []
         for entry in plan.restored {
             do {
@@ -40,8 +50,7 @@ extension Store {
                 restored.append(entry)
             } catch { skipped.append(entry) }
         }
-        var removed: [RewindEntry] = []
-        for entry in plan.removed {
+        for entry in later {
             do {
                 try await self.trash(entry.id, by: actor)
                 removed.append(entry)

@@ -75,6 +75,8 @@ struct SetupWebAPIController: RouteCollection {
         var folders: [SetupController.Folder]
         var versions: Int
         var trashDays: Int
+        /// Empty for no limit.
+        var quotaGB: String
     }
 
     struct Network: Encodable {
@@ -91,6 +93,13 @@ struct SetupWebAPIController: RouteCollection {
         var lanAddress: String?
         var localName: String
         var port: HTTPSPort.Suggestion
+        /// What's saved, for the form to start from: saving the step again with "Home only"
+        /// chosen would take the tunnel down.
+        var homeHost: String?
+        var homeProxyURL: String?
+        var remoteMode: String
+        var remoteHost: String?
+        var remoteProxyURL: String?
     }
 
     struct Owner: Encodable {
@@ -161,6 +170,7 @@ struct SetupWebAPIController: RouteCollection {
                     SetupController.Folder(name: "System", path: config.systemDisplayPath, holds: "The index, version history and backups"),
                 ],
                 versions: settings.versionsToKeep, trashDays: settings.trashDays,
+                quotaGB: settings.defaultQuotaBytes.map(AdminWebAPIController.gbString) ?? "",
             )
         case "home-network":
             page.network = try await self.network(req, settings: settings)
@@ -217,11 +227,17 @@ struct SetupWebAPIController: RouteCollection {
             config: req.attic, settings: settings,
             isInUse: { await HTTPSPort.isListening(port: $0, on: req.eventLoop) },
         )
+        let remoteMode = RemoteAccess.mode(of: settings)
         return Network(
             mode: settings.homeNetworkMode.rawValue, events: events, remoteResult: remoteResult,
             httpsHandoff: httpsHandoff, httpsAddress: httpsAddress,
             homeHTTPAddress: ServerSettings.homeHTTPURL(host: localName, port: SetupController.homeHTTPPort(req: req, settings: settings)),
             lanAddress: SetupLifecycle.lanAddress(), localName: localName, port: port,
+            homeHost: settings.homeNetworkMode == .domain ? settings.lanBaseURL?.host() : nil,
+            homeProxyURL: settings.homeNetworkMode == .ownProxy ? settings.lanURL : nil,
+            remoteMode: remoteMode.rawValue,
+            remoteHost: remoteMode == .ownProxy ? nil : settings.remoteBaseURL?.host(),
+            remoteProxyURL: remoteMode == .ownProxy ? settings.remoteURL : nil,
         )
     }
 

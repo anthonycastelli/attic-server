@@ -1,12 +1,19 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { Mark } from "../../components/Icon";
 import { errorMessage, post } from "../../lib/api";
-import { safeNext } from "../../lib/format";
+import { isServerPath, safeNext } from "../../lib/format";
 import { useSession } from "../../lib/session";
 import { useTitle } from "../../lib/useTitle";
 import { PasskeyButton } from "./PasskeyButton";
 import { AppleLogo, GoogleLogo } from "./ProviderLogos";
+
+/// On to where they were going: a page of the app, or a file the server sends.
+function GoTo({ path }: { path: string }) {
+  const leaves = isServerPath(path);
+  useEffect(() => { if (leaves) location.replace(path); }, [leaves, path]);
+  return leaves ? null : <Navigate to={path} replace />;
+}
 
 export function Login() {
   useTitle("Sign In");
@@ -21,7 +28,7 @@ export function Login() {
   const [busy, setBusy] = useState(false);
 
   if (server.needsSetup) return <Navigate to="/setup" replace />;
-  if (user) return <Navigate to={next} replace />;
+  if (user) return <GoTo path={next} />;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -32,8 +39,10 @@ export function Login() {
       if (result.status === "needsCode") {
         navigate("/login/code");
       } else {
+        const to = safeNext(result.next ?? next);
+        if (isServerPath(to)) return location.replace(to);
         await refresh();
-        navigate(result.next ?? next, { replace: true });
+        navigate(to, { replace: true });
       }
     } catch (failure) {
       setError(errorMessage(failure));

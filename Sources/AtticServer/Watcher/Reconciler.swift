@@ -29,6 +29,8 @@ final class Reconciler: Sendable {
         var deleted = 0
         var unsettled = 0
         var foldersScanned = 0
+        /// The folders with files still being written, to look at again.
+        var unsettledFolders: Set<String> = []
     }
 
     private final class Batch: @unchecked Sendable {
@@ -91,11 +93,23 @@ final class Reconciler: Sendable {
 
     /// Reconciles one folder's direct entries. Returns its subfolders' paths.
     private func reconcile(folder path: String, batch: Batch) async throws -> [String] {
-        try await self.store.backgroundDatabase.writeTransaction { db in
+        // A folder that can't be listed (its disk isn't mounted, say) is not an empty one:
+        // taking it for empty would drop everything in it, with its links and versions.
+        let entries: [String]
+        do {
+            entries = try FileManager.default.contentsOfDirectory(atPath: path)
+        } catch {
+            if !DiskIO.isGone(path) { self.logger.warning("Couldn't list \(path): \(error). Leaving its index as it is.") }
+            return []
+        }
+        // Who each entry says it is, known before any is matched by name.
+        var tags: [String: UUID] = [:]
+        for name in entries where !ItemName.isIgnored(name) { tags[name] = DiskIO.readID(path + "/" + name) }
+        let tagged = tags
+        return try await self.store.backgroundDatabase.writeTransaction { db in
             guard let folder = try await self.folderItem(at: path, on: db), folder.kind == .folder else { return [] }
             let folderID = try folder.requireID()
             batch.summary.foldersScanned += 1
-            let entries = (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? []
             let indexed = try await ItemRecord.query(on: db)
                 .filter(\.$parentID == folderID)
                 .filter(\.$deletedAt == nil)
@@ -108,7 +122,7 @@ final class Reconciler: Sendable {
                 let entryPath = path + "/" + name
                 guard let stat = DiskIO.stat(entryPath) else { continue }
                 if !ItemName.isValid(name) { continue }
-                let item = try await self.match(name: name, path: entryPath, stat: stat, folder: folder, batch: batch, on: db)
+                let item = try await self.match(name: name, path: entryPath, stat: stat, folder: folder, tags: tagged, batch: batch, on: db)
 
                 if let item {
                     let itemID = try item.requireID()
@@ -119,6 +133,7 @@ final class Reconciler: Sendable {
                         && (stat.size != item.size || stat.mtime != item.fsMtime)
                     if settling {
                         batch.summary.unsettled += 1
+                        batch.summary.unsettledFolders.insert(path)
                     } else if try await self.update(item, name: name, folder: folder, stat: stat, on: db) {
                         batch.touchedSpaces.insert(folder.spaceID)
                         batch.summary.updated += 1
@@ -127,6 +142,7 @@ final class Reconciler: Sendable {
                     if stat.isRegular, now - stat.mtime < self.settleInterval {
                         // Still being copied in over SMB: tell clients once it's stable.
                         batch.summary.unsettled += 1
+                        batch.summary.unsettledFolders.insert(path)
                         continue
                     }
                     let created = try await self.store.indexNewItem(
@@ -152,10 +168,11 @@ final class Reconciler: Sendable {
     }
 
     /// Which existing item a directory entry is, if any.
-    private func match(name: String, path: String, stat: DiskIO.Stat, folder: ItemRecord, batch: Batch, on db: any Database)
-        async throws -> ItemRecord?
-    {
-        if let id = DiskIO.readID(path), !batch.claimed.contains(id),
+    private func match(
+        name: String, path: String, stat: DiskIO.Stat, folder: ItemRecord, tags: [String: UUID], batch: Batch, on db: any Database,
+    ) async throws -> ItemRecord? {
+        let kind: ItemKind = stat.isDirectory ? .folder : stat.isSymlink ? .symlink : .file
+        if let id = tags[name], !batch.claimed.contains(id),
            let item = try await ItemRecord.find(id, on: db), !item.isDeleted
         {
             if item.inode == stat.inode || item.inode == nil {
@@ -172,14 +189,24 @@ final class Reconciler: Sendable {
             }
             return item
         }
-        // The attribute was stripped: fall back to the inode within the same space.
+        // The attribute was stripped: fall back to the inode within the same space. File
+        // systems give a deleted file's inode to a new one, so a file must also be unchanged.
         if let item = try await ItemRecord.query(on: db)
             .filter(\.$inode == stat.inode)
             .filter(\.$spaceID == folder.spaceID)
             .filter(\.$deletedAt == nil)
             .first(),
             let itemID = item.id, !batch.claimed.contains(itemID),
-            item.kind == (stat.isDirectory ? .folder : stat.isSymlink ? .symlink : .file)
+            item.kind == kind, kind != .file || (item.size == stat.size && item.fsMtime == stat.mtime)
+        {
+            DiskIO.writeID(itemID, to: path)
+            return item
+        }
+        // Deleted and written again under the same name, as many apps save over SMB: still
+        // the same item, with its links and versions. Unless the original is here under a
+        // new name, which its tag says.
+        if let item = try await self.store.liveChild(named: name, in: folder.requireID(), on: db), let itemID = item.id,
+           item.kind == kind, !batch.claimed.contains(itemID), !tags.values.contains(itemID)
         {
             DiskIO.writeID(itemID, to: path)
             return item
@@ -236,7 +263,13 @@ final class Reconciler: Sendable {
             for (id, item) in batch.unseen where !batch.claimed.contains(id) {
                 guard let current = try await ItemRecord.find(id, on: db), !current.isDeleted else { continue }
                 let path = try await self.store.path(of: current, on: db)
-                if DiskIO.exists(path), DiskIO.readID(path) == id { continue }
+                if DiskIO.exists(path) {
+                    if DiskIO.readID(path) == id { continue }
+                } else {
+                    // Only what's certainly deleted: not what a failed or unmounted disk hides.
+                    let root = try await self.store.spaceRoot(current.spaceID, on: db)
+                    guard DiskIO.isGone(path), DiskIO.stat(root)?.isDirectory == true else { continue }
+                }
                 // Gone from disk, so not in the trash either: drop the rows. The change log
                 // still names the IDs, and clients see them as deleted.
                 let subtree = try await self.store.subtree(of: current, on: db)

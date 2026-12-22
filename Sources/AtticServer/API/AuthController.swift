@@ -71,9 +71,12 @@ struct AuthController: RouteCollection {
             }
     }
 
+    // Changing the account itself takes a full sign-in: an assistant connected with some of
+    // the account's access (MCP) can't sign other devices out or change how they sign in.
+
     @Sendable
     func revokeDevice(req: Request) async throws -> HTTPStatus {
-        let context = try req.requireAuth()
+        let context = try req.requireAuth(.full)
         guard let id = req.parameters.get("deviceID", as: UUID.self),
               let device = try await DeviceRecord.find(id, on: req.db), device.$user.id == context.userID
         else { throw AtticError.notFound("Device") }
@@ -85,7 +88,7 @@ struct AuthController: RouteCollection {
 
     @Sendable
     func changePassword(req: Request) async throws -> HTTPStatus {
-        let context = try req.requireAuth()
+        let context = try req.requireAuth(.full)
         let body = try req.content.decode(ChangePasswordRequest.self)
         guard let hash = context.user.passwordHash,
               try await req.accounts.verifyPassword(body.currentPassword, hash: hash)
@@ -113,7 +116,7 @@ struct AuthController: RouteCollection {
     /// Sets how long this person's new public links last. Links already made keep their dates.
     @Sendable
     func updateLinkPreferences(req: Request) async throws -> LinkPreferencesDTO {
-        let context = try req.requireAuth()
+        let context = try req.requireAuth(.full)
         let body = try req.content.decode(UpdateLinkPreferencesRequest.self)
         guard LinkPreferencesDTO.choices.contains(body.publicLinkExpiryDays) else {
             throw AtticError(.badRequest, "Choose 30, 60 or 90 days, or never.")

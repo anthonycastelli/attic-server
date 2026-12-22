@@ -1,8 +1,12 @@
 # Remote access
 
 At home the apps talk to Attic directly. Away from home they switch to a public address,
-which you set up in step 5 of the setup wizard. Whichever you choose, the Server pages,
-the setup wizard and `/_dev` answer only on your home network.
+which you set up in the setup wizard or later in **Server › Network**. Everything works at
+the public address once you've signed in, the Server pages included (admins only). Only the
+first-run setup wizard answers just on your home network.
+
+Admins can manage the whole server from the public address, so give each admin account a strong
+password and two-factor, or a passkey.
 
 ## Cloudflare Tunnel (recommended)
 
@@ -19,7 +23,7 @@ Paste the token and the address you want (for example `files.example.com`) into 
 wizard. Attic then:
 
 1. creates a tunnel named after your server,
-2. routes the address to Attic, with `/server` (and its old address `/admin`), `/setup` and `/_dev` answering 404,
+2. routes the address to Attic, with only `/setup` and `/_dev` answering 404,
 3. adds a CNAME record pointing at the tunnel,
 4. starts `cloudflared` inside the container and tests the address from the internet.
 
@@ -38,11 +42,7 @@ TS_AUTHKEY=tskey-... docker compose --profile tailscale up -d
 ## Your own reverse proxy
 
 Point your proxy at `http://<server>:8080` and enter its public address in the wizard.
-Block these paths at the proxy so they stay home-only:
-
-```
-/server  /admin  /setup  /_dev
-```
+Block `/setup` at the proxy, so first-run setup stays home-only.
 
 The proxy must pass `Host` and `X-Forwarded-For`, allow request bodies of at least 10 MB
 (uploads are sent in 8 MB chunks), and allow requests to `/api/v1/changes/wait` to stay

@@ -108,17 +108,17 @@ struct CloudflareAPI: Sendable {
         }
     }
 
-    /// Everything goes to Attic except the Server pages, setup and dev pages, which stay
-    /// home-only even if Attic itself were misconfigured. `/admin` is the Server pages' old
-    /// address, which now only redirects; it stays blocked too.
+    /// Everything goes to Attic, the Server pages included (they need an admin's sign-in).
+    /// Only first-run setup and the dev page stay home-only, even if Attic itself were
+    /// misconfigured: before setup is done there's no account to protect the server.
     /// Short domains only pass `/` and `/<code>` through.
     /// Bumped whenever `ingress` changes, so tunnels made before get the new rules once.
-    /// 2: `/server` blocked as well as `/admin`.
-    static let ingressVersion = 2
+    /// 2: `/server` blocked as well as `/admin`. 3: both open.
+    static let ingressVersion = 3
 
     static func ingress(hostname: String, origin: String, shortHosts: [String] = []) -> [Ingress] {
         var rules = [
-            Ingress(hostname: hostname, path: "^/(server|admin|setup|_dev|api/v1/web/setup)(/.*)?$", service: "http_status:404"),
+            Ingress(hostname: hostname, path: "^/(setup|_dev|api/v1/web/setup)(/.*)?$", service: "http_status:404"),
             Ingress(hostname: hostname, path: nil, service: origin),
         ]
         for shortHost in shortHosts {
@@ -195,7 +195,7 @@ struct CloudflareProvisioner {
             let origin = "http://127.0.0.1:\(self.app.attic.httpPort)"
             try await self.api.configureTunnel(account: zone.account.id, tunnel: tunnel.id,
                                                ingress: CloudflareAPI.ingress(hostname: hostname, origin: origin))
-            self.log("ingress", "\(hostname)  /server /admin /setup → 404, everything else → attic")
+            self.log("ingress", "\(hostname)  /setup → 404, everything else → attic")
             let record = try await self.api.createCNAME(zone: zone.id, name: hostname, tunnel: tunnel.id)
             self.log("dns", "CNAME \(hostname) → tunnel")
             do {
@@ -227,8 +227,8 @@ struct CloudflareProvisioner {
     /// Tests the public paths through Cloudflare once the connector is running.
     mutating func verify(hostname: String) async -> Bool {
         var allGood = true
-        for (path, expected) in [("/files/check", [404, 410]), ("/mcp", [401, 405]), ("/server", [404])] {
-            let status = try? await self.app.client.get(URI(string: "https://\(hostname)\(path)")).status.code
+        for (path, expected) in [("/files/check", [404, 410]), ("/mcp", [401, 405]), ("/server", [200])] {
+            let status = try? await self.api.client.get(URI(string: "https://\(hostname)\(path)")).status.code
             let ok = status.map { expected.contains(Int($0)) } ?? false
             allGood = allGood && ok
             self.log("verify", "\(path) \(status.map(String.init) ?? "no answer")", ok: ok)
@@ -239,12 +239,13 @@ struct CloudflareProvisioner {
 
 extension CloudflareAPI {
     /// Gives a tunnel set up by an older Attic the current `ingress` rules, once. Best effort:
-    /// Attic itself refuses the home-only pages from away anyway, and it tries again at the
-    /// next start.
-    static func updateTunnelRules(app: Application, client: any Client) async {
+    /// it tries again at the next start, and with Check Again in Server › Network. Returns
+    /// what happened, or nil when the rules were already current.
+    @discardableResult
+    static func updateTunnelRules(app: Application, client: any Client) async -> CloudflareProvisioner.Event? {
         guard let settings = try? await app.settings.current(), let cloudflare = settings.cloudflare,
               cloudflare.ingressVersion != Self.ingressVersion,
-              let token = try? app.identity.open(cloudflare.sealedToken) else { return }
+              let token = try? app.identity.open(cloudflare.sealedToken) else { return nil }
         do {
             try await CloudflareAPI(token: token, client: client).configureTunnel(
                 account: cloudflare.accountID, tunnel: cloudflare.tunnelID,
@@ -253,8 +254,10 @@ extension CloudflareAPI {
             )
             _ = try? await app.settings.update { $0.cloudflare?.ingressVersion = Self.ingressVersion }
             app.logger.notice("Updated the Cloudflare tunnel's rules")
+            return RemoteAccess.event("ingress", "updated the tunnel's rules")
         } catch {
             app.logger.warning("Couldn't update the Cloudflare tunnel's rules: \(error). Attic tries again at the next start.")
+            return RemoteAccess.event("ingress", "couldn't update the tunnel's rules: \(error). If the token was removed in Cloudflare, paste a new one", ok: false)
         }
     }
 }

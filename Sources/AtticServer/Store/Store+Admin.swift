@@ -63,6 +63,11 @@ extension Store {
                         try DiskIO.rename(path, holding + "/" + space.diskName)
                     }
                     let items = try await ItemRecord.query(on: db).filter(\.$spaceID == spaceID).all()
+                    for item in items where item.isTrashRoot {
+                        let id = try item.requireID().uuidString
+                        let trashed = self.config.trashPath + "/" + id
+                        if DiskIO.exists(trashed) { try DiskIO.rename(trashed, holding + "/trash-" + id) }
+                    }
                     for item in items {
                         try await self.recordChange(item, .delete, on: db)
                         try? FileManager.default.removeItem(atPath: self.config.versionsPath + "/" + item.requireID().uuidString)
@@ -73,7 +78,8 @@ extension Store {
                     try await ItemRecord.query(on: db).filter(\.$spaceID == spaceID).delete()
                     try await space.delete(on: db)
                 }
-                // Trashed items of theirs that are sitting in .attic/trash.
+                // Links they made to things in other people's shared folders.
+                try await ShareLinkRecord.query(on: db).filter(\.$createdBy == userID).delete()
                 try await SpaceMemberRecord.query(on: db).filter(\.$user.$id == userID).delete()
                 try await DeviceRecord.query(on: db).filter(\.$user.$id == userID).delete()
                 try await IdentityRecord.query(on: db).filter(\.$user.$id == userID).delete()

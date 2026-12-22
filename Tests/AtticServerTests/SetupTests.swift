@@ -147,6 +147,22 @@ struct SetupTests {
             #expect(ownerDone["owner"]["ownerExists"] as? Bool == true)
             #expect(ownerDone["owner"]["totpSecret"] == nil)
 
+            // Going back shows what's saved, so saving again doesn't take the tunnel down.
+            _ = try await app.settings.update {
+                $0.cloudflare = .init(
+                    sealedToken: "", accountID: "a", zoneID: "z", zoneName: "example.com", hostname: "attic.example.com",
+                    tunnelID: "t", tunnelName: "attic", tunnelCreatedByAttic: true,
+                )
+                $0.remoteURL = "https://attic.example.com"
+                $0.defaultQuotaBytes = nil
+            }
+            let networkAgain = try await Self.call(app, .GET, "home-network", cookie: cookie)
+            #expect(networkAgain["network"]["remoteMode"] as? String == "cloudflare")
+            #expect(networkAgain["network"]["remoteHost"] as? String == "attic.example.com")
+            let storageAgain = try await Self.call(app, .GET, "storage", cookie: cookie)
+            #expect(storageAgain["storage"]["quotaGB"] as? String == "")
+            _ = try await app.settings.update { $0.cloudflare = nil; $0.remoteURL = nil }
+
             // Email: a mail server without a from address is refused, and the password isn't sent back.
             let badMail = try await self.post(app, "email", cookie: cookie, ["smtpHost": "smtp.example.com", "smtpPassword": "mail-secret-123", "smtpFrom": "nope"])
             #expect(badMail.0 == .badRequest)
@@ -303,19 +319,17 @@ struct SetupTests {
         #expect(!SetupToken.generate().contains("0"))
     }
 
-    @Test func theTunnelKeepsTheServerPagesAtHome() throws {
+    @Test func theTunnelOpensEverythingButSetup() throws {
         let ingress = CloudflareAPI.ingress(hostname: "attic.example.com", origin: "http://127.0.0.1:8080")
         let block = try #require(ingress.first)
         let regex = try Regex(block.path ?? "")
-        #expect("/server/storage".wholeMatch(of: regex) != nil)
-        #expect("/server".wholeMatch(of: regex) != nil)
-        // The old address only redirects now, but stays blocked too.
-        #expect("/admin/storage".wholeMatch(of: regex) != nil)
-        #expect("/servers".wholeMatch(of: regex) == nil)
+        for path in ["/", "/server", "/server/storage", "/admin/storage", "/server/move/file", "/api/v1/web/admin/people"] {
+            #expect(path.wholeMatch(of: regex) == nil, "\(path)")
+        }
+        #expect("/setup".wholeMatch(of: regex) != nil)
         #expect("/setup/unlock".wholeMatch(of: regex) != nil)
         #expect("/api/v1/web/setup/unlock".wholeMatch(of: regex) != nil)
         #expect("/api/v1/web/session".wholeMatch(of: regex) == nil)
-        #expect("/administrator".wholeMatch(of: regex) == nil)
         #expect("/files/abc".wholeMatch(of: regex) == nil)
         #expect(block.service == "http_status:404")
         #expect(ingress.last?.service == "http_status:404")
@@ -368,6 +382,28 @@ struct SetupTests {
             #expect(result.dnsRecordID == "r1")
             #expect(try app.identity.open(result.sealedTunnelToken ?? "") == "connector-token")
             #expect(fake.calls.contains("PUT /accounts/a1/cfd_tunnel/t1234567/configurations"))
+        }
+    }
+
+    @Test func anOlderTunnelGetsTheNewRulesOnce() async throws {
+        try await withTestApp { app in
+            let fake = FakeCloudflare(eventLoop: app.eventLoopGroup.any())
+            var provisioner = CloudflareProvisioner(app: app, api: CloudflareAPI(token: "cf-token", client: fake))
+            var old = try await provisioner.provision(hostname: "attic.example.com")
+            old.ingressVersion = 2
+            try await app.settings.update { [old] in $0.cloudflare = old }
+            let update = "PUT /accounts/a1/cfd_tunnel/t1234567/configurations"
+            fake.calls = []
+            // A failure says so and leaves it to try again.
+            fake.failOn = update
+            #expect(await CloudflareAPI.updateTunnelRules(app: app, client: fake)?.ok == false)
+            #expect(try await app.settings.current().cloudflare?.ingressVersion == 2)
+            fake.failOn = nil
+            // Check Again updates them too.
+            #expect(await RemoteAccess.checkCloudflare(app: app, client: fake).contains { $0.area == "ingress" && $0.ok })
+            #expect(try await app.settings.current().cloudflare?.ingressVersion == CloudflareAPI.ingressVersion)
+            #expect(await CloudflareAPI.updateTunnelRules(app: app, client: fake) == nil)
+            #expect(fake.calls.filter { $0 == update }.count == 2)
         }
     }
 

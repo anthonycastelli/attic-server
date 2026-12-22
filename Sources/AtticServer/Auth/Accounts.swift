@@ -163,16 +163,12 @@ struct Accounts {
     func login(_ request: LoginRequest, ip: String) async throws -> TokenResponse {
         let username = Self.normalizedUsername(request.username)
         let limiter = self.app.signInLimiter
-        try await limiter.check("user:" + username)
-        try await limiter.check("ip:" + ip)
+        try await limiter.begin("user:" + username, "ip:" + ip)
         guard let user = try await UserRecord.query(on: self.db).filter(\.$username == username).first(),
               let hash = user.passwordHash,
               try await self.verifyPassword(request.password, hash: hash)
-        else {
-            await limiter.recordFailure("user:" + username)
-            await limiter.recordFailure("ip:" + ip)
-            throw AtticError(.notAuthenticated, "The username or password is wrong.")
-        }
+        else { throw AtticError(.notAuthenticated, "The username or password is wrong.") }
+        await limiter.succeed("user:" + username, "ip:" + ip)
         guard user.status == .active else {
             throw AtticError(.forbidden, "This account is turned off. Ask the person who runs your Attic.")
         }

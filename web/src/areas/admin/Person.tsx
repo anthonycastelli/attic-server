@@ -322,6 +322,7 @@ function DeleteModal({ page, id, onClose, onDeleted }: { page: PersonPage; id: s
         if (!matches) throw new Error(`Type ${person.username} to confirm.`);
         await post(`web/admin/people/${id}/delete`, { confirmUsername: typed });
         onDeleted();
+        return false; // Closing would lead back to the page of someone who's gone.
       }}>
       {deletion && (
         <ul className="consequences">

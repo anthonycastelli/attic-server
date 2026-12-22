@@ -207,10 +207,9 @@ struct WebTests {
         try await withTestApp { app in
             _ = try await TestClient.owner(app)
             _ = try await TestClient.member(app, username: "riley")
-            // Test requests come from no address at all, so they don't count as home.
-            let admin = try await AdminWeb.signIn(app, allowRemote: false)
-            #expect(try await admin.get("people").status == .notFound)
-            try await app.settings.update { $0.remoteAdminAllowed = true }
+            // Test requests come from no address at all, so they don't count as home: the
+            // Server pages open away from home too.
+            let admin = try await AdminWeb.signIn(app)
             let people = try await admin.get("people")
             #expect(people.status == .ok)
             #expect(people.list("people").contains { $0["username"] as? String == "riley" })
@@ -241,10 +240,7 @@ struct WebTests {
             #expect(before["canConnectGoogle"] as? Bool == false)
             #expect(before["canConnectApple"] as? Bool == false)
             #expect(before["setUpHint"] as? Bool == true)
-            try await app.settings.update {
-                $0.remoteAdminAllowed = true
-                $0.remoteURL = "https://files.example.com"
-            }
+            try await app.settings.update { $0.remoteURL = "https://files.example.com" }
             let admin = AdminWeb(app: app, cookie: cookie)
             let page = try await admin.get("sign-in")
             #expect(page.status == .ok)

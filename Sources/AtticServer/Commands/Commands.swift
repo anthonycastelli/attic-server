@@ -89,15 +89,17 @@ struct BackupCommand: AsyncCommand {
 
 /// Puts a backup of the index back. Run with Attic stopped:
 /// `docker compose run --rm attic restore /system/backups/attic-….sqlite`.
-struct RestoreCommand: AsyncCommand {
-    struct Signature: CommandSignature {
+public struct RestoreCommand: AsyncCommand {
+    public struct Signature: CommandSignature {
         @Argument(name: "file", help: "The backup to restore")
         var file: String
+
+        public init() {}
     }
 
-    var help: String { "Replaces the index with a backup. Stop Attic first." }
+    public var help: String { "Replaces the index with a backup. Stop Attic first." }
 
-    func run(using context: CommandContext, signature: Signature) async throws {
+    public func run(using context: CommandContext, signature: Signature) async throws {
         let app = context.application
         let source = signature.file
         guard FileManager.default.fileExists(atPath: source) else {
@@ -111,15 +113,55 @@ struct RestoreCommand: AsyncCommand {
         let target = app.attic.databasePath
         // `--yes` (or `-y`) answers this for scripts.
         guard context.console.confirm("Replace the index at \(target) with \(source)? The current one is kept as a backup.") else { return }
-        // Keep what's there now, in case the backup is the wrong one.
-        let kept = try await Backup.run(app, to: app.attic.backupsPath + "/before-restore")
+        // Keep what's there now, in case the backup is the wrong one. A damaged index can't
+        // be backed up, but its files are kept as they are.
+        let backup = try? await Backup.run(app, to: app.attic.backupsPath + "/before-restore")
         try await app.asyncShutdownDatabases()
-        let manager = FileManager.default
-        for suffix in ["", "-wal", "-shm"] { try? manager.removeItem(atPath: target + suffix) }
-        try manager.copyItem(atPath: source, toPath: target)
+        let aside = try Self.replaceIndex(with: source, config: app.attic)
+        // The backup holds the same thing in one file.
+        if backup != nil { try? FileManager.default.removeItem(atPath: (aside as NSString).deletingLastPathComponent) }
+        let kept = backup ?? aside
         context.console.print("Restored \(source).")
         context.console.print("The previous index is at \(kept).")
         context.console.print("Start Attic again; it rescans /data and reconnects files to the restored index.")
+    }
+
+    /// Moves the index's files to a folder of their own and puts `source` in their place.
+    /// Returns where the old index went.
+    static func replaceIndex(with source: String, config: AtticConfig) throws -> String {
+        let manager = FileManager.default
+        let target = config.databasePath
+        let stamp = Int(Date().timeIntervalSince1970)
+        // Copied first, so a full disk leaves the old index where it was.
+        let incoming = target + ".restoring"
+        try? manager.removeItem(atPath: incoming)
+        try manager.copyItem(atPath: source, toPath: incoming)
+        let folder = config.backupsPath + "/before-restore/files-\(stamp)-\(UUID().uuidString.prefix(4))"
+        try manager.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let name = (target as NSString).lastPathComponent
+        for suffix in ["", "-wal", "-shm"] where manager.fileExists(atPath: target + suffix) {
+            try manager.moveItem(atPath: target + suffix, toPath: folder + "/" + name + suffix)
+        }
+        try manager.moveItem(atPath: incoming, toPath: target)
+        return folder + "/" + name
+    }
+
+    /// `attic restore <file>` when the index is too damaged for Attic to start at all, which
+    /// is when a restore is needed most. Returns false if the arguments name no usable backup.
+    public static func restoreWithoutIndex(arguments: [String], config: AtticConfig, reason: any Error) throws -> Bool {
+        let console = Terminal()
+        guard let command = arguments.firstIndex(of: "restore"),
+              let source = arguments[(command + 1)...].first(where: { !$0.hasPrefix("-") }),
+              FileManager.default.fileExists(atPath: source), Self.looksLikeSQLite(source)
+        else { return false }
+        console.warning("The index at \(config.databasePath) can't be opened: \(reason)")
+        if arguments.contains("--yes") || arguments.contains("-y") { console.confirmOverride = true }
+        guard console.confirm("Replace it with \(source)? The damaged one is kept.") else { return true }
+        let kept = try Self.replaceIndex(with: source, config: config)
+        console.print("Restored \(source).")
+        console.print("The damaged index is at \(kept).")
+        console.print("Start Attic again; it rescans /data and reconnects files to the restored index.")
+        return true
     }
 
     static func looksLikeSQLite(_ path: String) -> Bool {
