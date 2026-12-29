@@ -1,4 +1,5 @@
 @testable import AtticServer
+import Foundation
 import Testing
 
 struct HelpersTests {
@@ -22,5 +23,26 @@ struct HelpersTests {
         let file = Helpers.caddyfile(settings: settings, config: self.config)
         #expect(file.contains("attic.local, localhost, attic.smithfamily.net"))
         #expect(file.contains("dns cloudflare {env.CF_API_TOKEN}"))
+    }
+
+    @Test func theAppsGetTheRootOfCaddysOwnAuthority() throws {
+        let system = FileManager.default.temporaryDirectory.path + "/attic-root-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: system) }
+        let config = AtticConfig(dataPath: "/data", systemPath: system, httpsPort: 443, isTesting: true)
+        var settings = ServerSettings()
+        settings.homeNetworkMode = .atticLocal
+        // Caddy hasn't made it yet.
+        #expect(Helpers.lanRootCertificate(settings: settings, config: config) == nil)
+
+        let folder = config.helpersPath + "/caddy/pki/authorities/local"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let der = Data((0..<100).map { UInt8($0) })
+        let pem = "-----BEGIN CERTIFICATE-----\n" + der.base64EncodedString(options: [.lineLength64Characters, .endLineWithLineFeed]) + "\n-----END CERTIFICATE-----\n"
+        try pem.write(toFile: folder + "/root.crt", atomically: true, encoding: .utf8)
+        #expect(Helpers.lanRootCertificate(settings: settings, config: config) == der)
+
+        // A domain's certificate is one every device trusts already.
+        settings.homeNetworkMode = .domain
+        #expect(Helpers.lanRootCertificate(settings: settings, config: config) == nil)
     }
 }

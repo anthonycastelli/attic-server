@@ -31,6 +31,7 @@ struct ServerInfoController: RouteCollection {
             passkeys: true,
             features: Self.features,
             latestRelease: await app.serverUpdates.latest?.api,
+            lanRootCertificate: Helpers.lanRootCertificate(settings: settings, config: app.attic),
         )
     }
 

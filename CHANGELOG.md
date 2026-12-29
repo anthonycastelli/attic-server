@@ -20,6 +20,10 @@ At release time, Unreleased is renamed to the version and date (see
 
 ### Fixed
 
+- The Mac and iPhone apps stay on the home network. The home address's certificate is renewed
+  every week, and the apps then refused it and went through the public address, which made
+  downloads slow. The server now shares the root certificate behind it (needs the next app
+  release too).
 - Files changed directly on the NAS: a folder Attic can't read for a moment, or a disk that
   isn't mounted, no longer makes its files look deleted. Uploads, moves, renames and restores
   never overwrite a file on the disk that Attic hadn't indexed yet, and changes in busy

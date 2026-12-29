@@ -54,6 +54,20 @@ enum Helpers {
         """
     }
 
+    /// The root certificate (DER) of Caddy's own authority, for the apps to trust. Caddy sends
+    /// only the certificates under it, which it replaces every few days. Nil when Attic's home
+    /// address doesn't use that authority, or Caddy hasn't made it yet.
+    static func lanRootCertificate(settings: ServerSettings, config: AtticConfig) -> Data? {
+        guard settings.homeNetworkMode == .atticLocal else { return nil }
+        let path = config.helpersPath + "/caddy/pki/authorities/local/root.crt"
+        guard let pem = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        let lines = pem.split(whereSeparator: \.isNewline)
+        guard let start = lines.firstIndex(of: "-----BEGIN CERTIFICATE-----"),
+              let end = lines[start...].firstIndex(of: "-----END CERTIFICATE-----")
+        else { return nil }
+        return Data(base64Encoded: lines[(start + 1)..<end].joined())
+    }
+
     static func caddySpec(
         settings: ServerSettings,
         config: AtticConfig,
